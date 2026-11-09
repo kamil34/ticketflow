@@ -1,0 +1,14 @@
+bin/
+obj/
+*.user
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+TestResults/
+coverage*/
+*.trx
+node_modules/
+web/dist/
+.env
+.DS_Store

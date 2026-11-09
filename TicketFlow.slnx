@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TicketFlow.Api/TicketFlow.Api.csproj" />
+    <Project Path="src/TicketFlow.Application/TicketFlow.Application.csproj" />
+    <Project Path="src/TicketFlow.Contracts/TicketFlow.Contracts.csproj" />
+    <Project Path="src/TicketFlow.Domain/TicketFlow.Domain.csproj" />
+    <Project Path="src/TicketFlow.Infrastructure/TicketFlow.Infrastructure.csproj" />
+    <Project Path="src/TicketFlow.Worker/TicketFlow.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TicketFlow.IntegrationTests/TicketFlow.IntegrationTests.csproj" />
+    <Project Path="tests/TicketFlow.UnitTests/TicketFlow.UnitTests.csproj" />
+  </Folder>
+</Solution>
