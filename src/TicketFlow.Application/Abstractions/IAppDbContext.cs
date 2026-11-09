@@ -1,0 +1,30 @@
+using Microsoft.EntityFrameworkCore;
+using TicketFlow.Domain.Events;
+using TicketFlow.Domain.Reservations;
+using TicketFlow.Domain.Tickets;
+using TicketFlow.Domain.Users;
+
+namespace TicketFlow.Application.Abstractions;
+
+/// <summary>
+/// Pragmatic choice: handlers use EF Core directly (DbContext already is a Unit of Work + Repository),
+/// instead of wrapping it in generic repositories that would only hide LINQ.
+/// </summary>
+public interface IAppDbContext
+{
+    DbSet<User> Users { get; }
+    DbSet<Event> Events { get; }
+    DbSet<Seat> Seats { get; }
+    DbSet<Reservation> Reservations { get; }
+    DbSet<Ticket> Tickets { get; }
+
+    /// <exception cref="UniqueConstraintViolationException">A unique index was violated (e.g. a concurrent duplicate insert).</exception>
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>Provider-neutral translation of a unique index violation (PostgreSQL 23505), raised by the infrastructure.</summary>
+public sealed class UniqueConstraintViolationException(string? constraintName, Exception innerException)
+    : Exception($"Unique constraint '{constraintName}' was violated.", innerException)
+{
+    public string? ConstraintName { get; } = constraintName;
+}

@@ -1,0 +1,36 @@
+using TicketFlow.Domain.Reservations;
+
+namespace TicketFlow.Application.Reservations;
+
+public sealed record ReservationItemDto(Guid SeatId, string SeatLabel, decimal Price);
+
+public sealed record ReservationDto(
+    Guid Id,
+    Guid EventId,
+    string EventTitle,
+    DateTimeOffset EventStartsAt,
+    ReservationStatus Status,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset? ConfirmedAt,
+    bool TicketsIssued,
+    decimal TotalPrice,
+    IReadOnlyList<ReservationItemDto> Items);
+
+public sealed record TicketDto(Guid Id, string Code, string SeatLabel, decimal Price, DateTimeOffset IssuedAt);
+
+internal static class ReservationMapping
+{
+    public static ReservationDto ToDto(this Reservation r, string eventTitle, DateTimeOffset eventStartsAt) => new(
+        r.Id,
+        r.EventId,
+        eventTitle,
+        eventStartsAt,
+        r.Status,
+        r.CreatedAt,
+        r.ExpiresAt,
+        r.ConfirmedAt,
+        r.TicketsIssuedAt is not null,
+        r.TotalPrice,
+        [.. r.Items.Select(i => new ReservationItemDto(i.SeatId, i.SeatLabel, i.Price))]);
+}
