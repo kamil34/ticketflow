@@ -1,0 +1,77 @@
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Scalar.AspNetCore;
+using Serilog;
+using TicketFlow.Api;
+using TicketFlow.Api.Endpoints;
+using TicketFlow.Api.Realtime;
+using TicketFlow.Application;
+using TicketFlow.Infrastructure;
+
+Log.Logger = new LoggerConfiguration().WriteTo.Console(formatProvider: System.Globalization.CultureInfo.InvariantCulture).CreateBootstrapLogger();
+
+try
+{
+    var builder = WebApplication.CreateBuilder(args);
+
+    builder.Host.UseSerilog((context, services, logger) => logger
+        .ReadFrom.Configuration(context.Configuration)
+        .ReadFrom.Services(services)
+        .Enrich.FromLogContext());
+
+    builder.Services
+        .AddApplication()
+        .AddInfrastructure(builder.Configuration)
+        .AddApi(builder.Configuration);
+
+    var app = builder.Build();
+
+    app.UseForwardedHeaders();
+    app.UseExceptionHandler();
+    app.UseStatusCodePages();
+    app.UseSerilogRequestLogging();
+
+    if (app.Environment.IsDevelopment())
+    {
+        app.MapOpenApi();
+        app.MapScalarApiReference(); // interactive API docs at /scalar
+    }
+
+    app.UseCors(ApiServiceCollectionExtensions.CorsPolicy);
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.UseRateLimiter();
+
+    app.MapAuthEndpoints();
+    app.MapEventEndpoints();
+    app.MapReservationEndpoints();
+    app.MapHub<EventsHub>("/hubs/events");
+
+    // Liveness: the process is up. Readiness: dependencies (Postgres, RabbitMQ) are reachable.
+    app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+    app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains(TicketFlow.Infrastructure.DependencyInjection.ReadyTag) });
+
+    var migrateOnly = args.Contains("--migrate-only"); // used by the Kubernetes db-migrate Job
+    if (migrateOnly || app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+    {
+        await app.Services.MigrateDatabaseAsync(seed: app.Configuration.GetValue<bool>("Database:Seed"));
+        if (migrateOnly)
+        {
+            Log.Information("Migrations applied, exiting (--migrate-only)");
+            return;
+        }
+    }
+
+    await app.RunAsync();
+}
+catch (Exception ex) when (ex is not HostAbortedException)
+{
+    Log.Fatal(ex, "API terminated unexpectedly");
+    throw;
+}
+finally
+{
+    await Log.CloseAndFlushAsync();
+}
+
+/// <summary>Exposed for WebApplicationFactory in integration tests.</summary>
+public partial class Program;
