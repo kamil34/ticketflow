@@ -50,6 +50,25 @@ export interface EventSeatMap {
   seats: Seat[]
 }
 
+/** One row of the seat layout sent when creating an event (seats are numbered 1..seatCount). */
+export interface SeatRowDefinition {
+  row: string
+  seatCount: number
+  price: number
+}
+
+export interface CreateEventRequest {
+  title: string
+  venue: string
+  /** ISO 8601, must be in the future. */
+  startsAt: string
+  rows: SeatRowDefinition[]
+}
+
+export interface CreatedResource {
+  id: string
+}
+
 export interface ReservationItem {
   seatId: string
   seatLabel: string

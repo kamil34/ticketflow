@@ -12,7 +12,9 @@ worker issues the tickets and e-mails them. Every seat change is pushed to all o
 |---|---|
 | ![Seat map with held, sold and selected seats](docs/screenshots/seat-map.png) | ![Pending reservation with countdown and issued tickets](docs/screenshots/reservations.png) |
 
-![Upcoming events](docs/screenshots/events.png)
+| Upcoming events | Admin: create event with live hall preview |
+|---|---|
+| ![Upcoming events](docs/screenshots/events.png) | ![Admin create event form](docs/screenshots/admin-create-event.png) |
 
 I picked ticketing because it can't be done as plain CRUD. Some of the problems it forced me to solve:
 
@@ -23,6 +25,8 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 - The seat map has to update across several API replicas. SignalR hub fed by a per-instance RabbitMQ queue, so no sticky sessions.
 - One pending reservation per user and event, even with double clicks or two tabs. A partial unique index in PostgreSQL, mapped to `409`.
 - Bots and credential stuffing. ASP.NET Core rate limiting per user and per IP.
+- Testing messaging for real. Integration tests against a real RabbitMQ (Testcontainers): relay to consumer, duplicate delivery, poison message to DLQ.
+- Proof under load. k6 with 500 users on one seat gives exactly 1 sale, 499 x `409` and 0 errors ([results](tests/load/README.md#results-local-run-macbook-with-8-gb-ram-whole-stack-in-docker-compose)).
 
 ## Architecture
 
@@ -61,7 +65,9 @@ src/
   TicketFlow.Worker          Worker Service: outbox relay, expiry job, message consumers.
 tests/
   TicketFlow.UnitTests         xUnit, domain rules and message contracts.
-  TicketFlow.IntegrationTests  xUnit + WebApplicationFactory + Testcontainers (real PostgreSQL), incl. a concurrency test.
+  TicketFlow.IntegrationTests  xUnit + WebApplicationFactory + Testcontainers (real PostgreSQL), incl. a concurrency test;
+                               messaging tests against a real RabbitMQ (outbox -> broker -> Worker consumer, inbox, DLQ).
+  load/                        k6 scripts: same-seat contention (exactly one 201) and read throughput.
 web/                         React 19 + TypeScript + Vite, SignalR client.
 deploy/k8s/                  Kubernetes manifests (Kustomize): Deployments, probes, migration Job, Ingress.
 docs/adr/                    Architecture Decision Records.
@@ -78,14 +84,33 @@ stateDiagram-v2
     Confirmed --> Confirmed: worker issues tickets, sends e-mail
 ```
 
+## Observability
+
+API and Worker use OpenTelemetry (shared setup in `AddTicketFlowTelemetry`) and export over OTLP to Jaeger when
+`OTEL_EXPORTER_OTLP_ENDPOINT` is set. Compose sets it, otherwise nothing is exported.
+
+- Traces cover ASP.NET Core, HttpClient, Npgsql (SQL only inside an existing trace, so polling loops stay quiet) and a
+  custom `TicketFlow.Messaging` source with producer/consumer spans.
+- The W3C `traceparent` of the request is stored on the outbox row. The relay starts its `publish` span as a child of it
+  and injects it into the AMQP headers, and consumers extract it. So one trace covers `POST /confirm` -> outbox ->
+  publish -> `TicketIssuanceConsumer` -> outbox -> `tickets.issued.v1` -> e-mail consumer, even though those steps run
+  seconds apart in different processes.
+- Metrics: ASP.NET Core, HttpClient, .NET runtime, Npgsql. Serilog writes the `TraceId` on every console line.
+
+Open Jaeger at http://localhost:16686, pick service `ticketflow-api` and the `POST .../confirm` operation.
+
+![One trace across API and Worker: HTTP request, outbox publish, RabbitMQ consumers, SQL](docs/screenshots/jaeger-trace.png)
+
 ## Tech stack
 
 - Backend: C# 14, .NET 10 (LTS), ASP.NET Core Minimal APIs, EF Core 10, Npgsql, FluentValidation, Serilog, SignalR
+- Observability: OpenTelemetry (traces + metrics, OTLP), Jaeger, Serilog with trace/span ids
 - Messaging: RabbitMQ (RabbitMQ.Client 7, topic exchange, publisher confirms, DLQ), transactional outbox / inbox
 - Database: PostgreSQL 17 (EF Core migrations, `jsonb`, partial indexes, `xmin` concurrency token)
 - Security: JWT bearer auth, role-based authorization policies, PBKDF2 password hashing, rate limiting
 - Frontend: React 19, TypeScript, Vite, React Router, @microsoft/signalr
 - Testing: xUnit v3, Testcontainers, WebApplicationFactory, Microsoft.Testing.Platform, code coverage
+- Frontend testing: Vitest, Testing Library (React, user-event, jest-dom), jsdom
 - DevOps: Docker (multi-stage, non-root images), Docker Compose, Kubernetes (Kustomize), GitHub Actions CI (build, test, lint, push images to GHCR)
 - Practices: Clean Architecture, DDD (aggregates, domain events), CQRS, Result pattern, RFC 9457 ProblemDetails, health checks (liveness/readiness), central package management, warnings as errors with .NET analyzers
 
@@ -102,6 +127,7 @@ docker compose up --build
 - API docs (Scalar / OpenAPI): http://localhost:5080/scalar
 - RabbitMQ management: http://localhost:15672 (ticketflow / ticketflow)
 - Mailpit (ticket e-mails): http://localhost:8025
+- Jaeger (traces): http://localhost:16686
 
 Demo accounts (seeded): `demo@ticketflow.local` / `Demo1234!`, admin: `admin@ticketflow.local` / `Admin123!`.
 
@@ -111,7 +137,7 @@ and reserve a seat in one. It turns yellow in the other right away.
 ### Without containers for the apps
 
 ```bash
-docker compose -f docker-compose.infra.yml up -d     # PostgreSQL, RabbitMQ, Mailpit
+docker compose -f docker-compose.infra.yml up -d     # PostgreSQL, RabbitMQ, Mailpit, Jaeger
 dotnet run --project src/TicketFlow.Api              # http://localhost:5080 (migrates + seeds in Development)
 dotnet run --project src/TicketFlow.Worker
 cd web && npm install && npm run dev                 # http://localhost:5173 (proxies /api and /hubs)
@@ -122,9 +148,11 @@ cd web && npm install && npm run dev                 # http://localhost:5173 (pr
 ```bash
 dotnet test                                            # everything (integration tests need Docker running)
 dotnet test --project tests/TicketFlow.UnitTests       # fast, no Docker
+cd web && npm test                                    # frontend, Vitest + Testing Library
 ```
 
-The integration tests start a PostgreSQL container through Testcontainers.
+The integration tests start PostgreSQL and RabbitMQ containers through Testcontainers. Load tests (k6) are in
+[`tests/load`](tests/load/README.md).
 
 ### Database migrations
 
@@ -162,6 +190,5 @@ Errors are RFC 9457 `application/problem+json` with a stable `code` (e.g. `Seat.
 
 - [ ] Payment provider webhook (Stripe test mode) instead of the simulated confirm
 - [ ] Outbox retention job and `LISTEN/NOTIFY` to cut relay latency
-- [ ] OpenTelemetry tracing across API, RabbitMQ and Worker
 - [ ] Refresh tokens
-- [ ] Frontend tests (Vitest + Testing Library) and E2E (Playwright)
+- [ ] Frontend E2E tests (Playwright)
