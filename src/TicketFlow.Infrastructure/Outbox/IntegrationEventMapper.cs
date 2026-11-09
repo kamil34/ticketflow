@@ -1,0 +1,24 @@
+using TicketFlow.Contracts;
+using TicketFlow.Domain.Abstractions;
+using TicketFlow.Domain.Reservations;
+
+namespace TicketFlow.Infrastructure.Outbox;
+
+/// <summary>Translates internal domain events into public integration contracts.</summary>
+internal static class IntegrationEventMapper
+{
+    public static IntegrationEvent? Map(IDomainEvent domainEvent) => domainEvent switch
+    {
+        ReservationCreatedDomainEvent e => new ReservationCreatedV1(e.ReservationId, e.EventId, e.UserId, e.SeatIds, e.ExpiresAt)
+        { OccurredAt = e.OccurredAt },
+        ReservationConfirmedDomainEvent e => new ReservationConfirmedV1(e.ReservationId, e.EventId, e.UserId, e.SeatIds, e.TotalPrice)
+        { OccurredAt = e.OccurredAt },
+        ReservationExpiredDomainEvent e => new ReservationExpiredV1(e.ReservationId, e.EventId, e.UserId, e.SeatIds)
+        { OccurredAt = e.OccurredAt },
+        ReservationCancelledDomainEvent e => new ReservationCancelledV1(e.ReservationId, e.EventId, e.UserId, e.SeatIds)
+        { OccurredAt = e.OccurredAt },
+        TicketsIssuedDomainEvent e => new TicketsIssuedV1(e.ReservationId, e.EventId, e.UserId, e.TicketCount)
+        { OccurredAt = e.OccurredAt },
+        _ => null, // purely internal event, not published
+    };
+}

@@ -1,0 +1,84 @@
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using TicketFlow.Infrastructure.Messaging;
+using TicketFlow.Infrastructure.Persistence;
+
+namespace TicketFlow.Infrastructure.Outbox;
+
+public sealed class OutboxOptions
+{
+    public const string SectionName = "Outbox";
+    public int BatchSize { get; set; } = 50;
+    public TimeSpan PollingInterval { get; set; } = TimeSpan.FromMilliseconds(500);
+    public int MaxAttempts { get; set; } = 10;
+}
+
+public sealed class OutboxProcessor(
+    TicketFlowDbContext db,
+    IMessagePublisher publisher,
+    TimeProvider clock,
+    ILogger<OutboxProcessor> logger)
+{
+    /// <summary>
+    /// Claims a batch with FOR UPDATE SKIP LOCKED, so several worker replicas can relay in parallel
+    /// without publishing the same row concurrently. Guarantees: at-least-once delivery (consumers deduplicate
+    /// via the inbox), NO global ordering across replicas - consumers must not rely on message order.
+    /// Row locks are held while publishing; acceptable for small batches, revisit if batches grow.
+    /// </summary>
+    public async Task<int> ProcessBatchAsync(OutboxOptions options, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var messages = await db.OutboxMessages
+            .FromSql($"""
+                SELECT * FROM outbox_messages
+                WHERE "ProcessedAt" IS NULL AND "Attempts" < {options.MaxAttempts}
+                ORDER BY "OccurredAt"
+                LIMIT {options.BatchSize}
+                FOR UPDATE SKIP LOCKED
+                """)
+            .ToListAsync(cancellationToken);
+
+        var published = 0;
+#pragma warning disable CA1031 // any publish failure is recorded on the row and retried later
+        foreach (var message in messages)
+        {
+            try
+            {
+                await publisher.PublishAsync(message.RoutingKey, message.Id, Encoding.UTF8.GetBytes(message.Payload), cancellationToken);
+                message.ProcessedAt = clock.GetUtcNow();
+                published++;
+            }
+            catch (OperationCanceledException)
+            {
+                break; // shutting down - still persist what was already published (below)
+            }
+            catch (Exception ex)
+            {
+                message.Attempts++;
+                message.LastError = ex.Message.Length > 2000 ? ex.Message[..2000] : ex.Message;
+                if (message.Attempts >= options.MaxAttempts)
+                {
+                    logger.LogError(ex, "Outbox message {MessageId} ({RoutingKey}) gave up after {Attempts} attempts - needs manual action",
+                        message.Id, message.RoutingKey, message.Attempts);
+                }
+                else
+                {
+                    logger.LogWarning(ex, "Failed to publish outbox message {MessageId} ({RoutingKey}), attempt {Attempt}",
+                        message.Id, message.RoutingKey, message.Attempts);
+                }
+
+                break; // broker is probably down - don't hammer it with the rest of the batch
+            }
+        }
+
+#pragma warning restore CA1031
+
+        // CancellationToken.None on purpose: messages already published must be marked as processed,
+        // otherwise a shutdown in the middle of a batch would roll back and publish them again.
+        await db.SaveChangesAsync(CancellationToken.None);
+        await transaction.CommitAsync(CancellationToken.None);
+        return published;
+    }
+}
