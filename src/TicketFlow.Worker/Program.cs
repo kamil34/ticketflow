@@ -1,0 +1,24 @@
+using Serilog;
+using TicketFlow.Application;
+using TicketFlow.Infrastructure;
+using TicketFlow.Worker.Consumers;
+using TicketFlow.Worker.Jobs;
+
+var builder = Host.CreateApplicationBuilder(args);
+
+builder.Services.AddSerilog((services, logger) => logger
+    .ReadFrom.Configuration(builder.Configuration)
+    .ReadFrom.Services(services)
+    .Enrich.FromLogContext());
+
+builder.Services
+    .AddApplication()
+    .AddInfrastructure(builder.Configuration);
+
+builder.Services.AddHostedService<OutboxRelayService>();
+builder.Services.AddHostedService<ReservationExpiryService>();
+builder.Services.AddHostedService<TicketIssuanceConsumer>();
+builder.Services.AddHostedService<TicketEmailConsumer>();
+
+var host = builder.Build();
+await host.RunAsync();
