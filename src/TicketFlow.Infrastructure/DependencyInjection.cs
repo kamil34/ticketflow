@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +26,9 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<DomainEventsToOutboxInterceptor>();
         services.AddDbContext<TicketFlowDbContext>((sp, options) => options
-            .UseNpgsql(connectionString)
+            .UseNpgsql(connectionString, npgsql => npgsql.ConfigureDataSource(dataSource => dataSource.ConfigureTracing(tracing =>
+                // Only trace SQL that is part of a request/message trace - keeps polling loops out of Jaeger.
+                tracing.ConfigureCommandFilter(_ => Activity.Current is not null))))
             .AddInterceptors(sp.GetRequiredService<DomainEventsToOutboxInterceptor>()));
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<TicketFlowDbContext>());
         services.AddScoped<DbSeeder>();

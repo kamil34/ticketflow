@@ -13,4 +13,8 @@ internal sealed class OutboxMessage
     public DateTimeOffset? ProcessedAt { get; set; }
     public int Attempts { get; set; }
     public string? LastError { get; set; }
+
+    /// <summary>W3C trace context of the operation that produced the event, continued by the relay.</summary>
+    public string? TraceParent { get; init; }
+    public string? TraceState { get; init; }
 }

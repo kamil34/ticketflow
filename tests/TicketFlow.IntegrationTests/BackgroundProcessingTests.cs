@@ -99,7 +99,8 @@ public class BackgroundProcessingTests(ApiFactory factory)
     {
         public ConcurrentBag<Guid> Published { get; } = [];
 
-        public async Task PublishAsync(string routingKey, Guid messageId, ReadOnlyMemory<byte> body, CancellationToken cancellationToken)
+        public async Task PublishAsync(
+            string routingKey, Guid messageId, ReadOnlyMemory<byte> body, IDictionary<string, object?>? headers, CancellationToken cancellationToken)
         {
             await Task.Delay(2, cancellationToken); // widen the window in which both replicas compete
             Published.Add(messageId);

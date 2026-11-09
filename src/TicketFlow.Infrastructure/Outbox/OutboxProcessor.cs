@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using TicketFlow.Infrastructure.Messaging;
 using TicketFlow.Infrastructure.Persistence;
+using TicketFlow.Infrastructure.Telemetry;
 
 namespace TicketFlow.Infrastructure.Outbox;
 
@@ -44,9 +46,12 @@ public sealed class OutboxProcessor(
 #pragma warning disable CA1031 // any publish failure is recorded on the row and retried later
         foreach (var message in messages)
         {
+            // Continues the trace of the request that wrote the row; the span context goes out in AMQP headers.
+            using var activity = MessagingTelemetry.StartPublish(message.RoutingKey, message.Id, message.TraceParent, message.TraceState);
             try
             {
-                await publisher.PublishAsync(message.RoutingKey, message.Id, Encoding.UTF8.GetBytes(message.Payload), cancellationToken);
+                var headers = MessagingTelemetry.CreatePublishHeaders(activity, message.TraceParent, message.TraceState);
+                await publisher.PublishAsync(message.RoutingKey, message.Id, Encoding.UTF8.GetBytes(message.Payload), headers, cancellationToken);
                 message.ProcessedAt = clock.GetUtcNow();
                 published++;
             }
@@ -56,6 +61,7 @@ public sealed class OutboxProcessor(
             }
             catch (Exception ex)
             {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                 message.Attempts++;
                 message.LastError = ex.Message.Length > 2000 ? ex.Message[..2000] : ex.Message;
                 if (message.Attempts >= options.MaxAttempts)

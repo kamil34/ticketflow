@@ -6,6 +6,7 @@ using TicketFlow.Api.Endpoints;
 using TicketFlow.Api.Realtime;
 using TicketFlow.Application;
 using TicketFlow.Infrastructure;
+using TicketFlow.Infrastructure.Telemetry;
 
 Log.Logger = new LoggerConfiguration().WriteTo.Console(formatProvider: System.Globalization.CultureInfo.InvariantCulture).CreateBootstrapLogger();
 
@@ -21,6 +22,7 @@ try
     builder.Services
         .AddApplication()
         .AddInfrastructure(builder.Configuration)
+        .AddTicketFlowTelemetry(builder.Configuration, "ticketflow-api")
         .AddApi(builder.Configuration);
 
     var app = builder.Build();

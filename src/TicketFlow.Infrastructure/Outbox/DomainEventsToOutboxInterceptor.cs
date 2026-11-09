@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using TicketFlow.Contracts;
 using TicketFlow.Domain.Abstractions;
 using TicketFlow.Infrastructure.Messaging;
+using TicketFlow.Infrastructure.Telemetry;
 
 namespace TicketFlow.Infrastructure.Outbox;
 
@@ -30,13 +31,14 @@ internal sealed class DomainEventsToOutboxInterceptor : SaveChangesInterceptor
         return base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 
-    private static void WriteOutboxMessages(DbContext context)
+    internal static void WriteOutboxMessages(DbContext context)
     {
         var aggregates = context.ChangeTracker.Entries<AggregateRoot>()
             .Select(e => e.Entity)
             .Where(a => a.DomainEvents.Count > 0)
             .ToList();
 
+        var (traceParent, traceState) = MessagingTelemetry.CaptureCurrentContext();
         var messages = new List<OutboxMessage>();
         foreach (var aggregate in aggregates)
         {
@@ -48,6 +50,8 @@ internal sealed class DomainEventsToOutboxInterceptor : SaveChangesInterceptor
                     RoutingKey = MessageTopology.RoutingKeyFor(integrationEvent.GetType()),
                     Payload = MessageSerializer.Serialize(integrationEvent),
                     OccurredAt = integrationEvent.OccurredAt,
+                    TraceParent = traceParent,
+                    TraceState = traceState,
                 });
             }
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -6,6 +7,7 @@ using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using TicketFlow.Contracts;
 using TicketFlow.Infrastructure.Persistence;
+using TicketFlow.Infrastructure.Telemetry;
 
 namespace TicketFlow.Infrastructure.Messaging;
 
@@ -71,7 +73,7 @@ public abstract class RabbitMqConsumer(
         var queue = await DeclareTopologyAsync(channel, stoppingToken);
 
         var consumer = new AsyncEventingBasicConsumer(channel);
-        consumer.ReceivedAsync += (_, delivery) => OnMessageAsync(channel, delivery, stoppingToken);
+        consumer.ReceivedAsync += (_, delivery) => OnMessageAsync(channel, queue, delivery, stoppingToken);
 
         // Network failures (initiator = Library) are healed by the client's automatic recovery, which also
         // re-registers this consumer. We only rebuild the channel ourselves when the broker closed it (Peer).
@@ -114,13 +116,18 @@ public abstract class RabbitMqConsumer(
         return declared.QueueName;
     }
 
-    private async Task OnMessageAsync(IChannel channel, BasicDeliverEventArgs delivery, CancellationToken ct)
+    private async Task OnMessageAsync(IChannel channel, string queue, BasicDeliverEventArgs delivery, CancellationToken ct)
     {
+        // Continues the producer's trace; handler work (SQL, new outbox rows) becomes children of this span.
+        using var activity = MessagingTelemetry.StartProcess(
+            queue, delivery.RoutingKey, delivery.BasicProperties.MessageId, delivery.BasicProperties.Headers);
+
         var type = MessageTopology.TypeFor(delivery.RoutingKey);
         var message = type is null ? null : MessageSerializer.Deserialize(delivery.Body.Span, type);
         if (message is null)
         {
             logger.LogError("Unknown or malformed message with routing key {RoutingKey}, dead-lettering", delivery.RoutingKey);
+            activity?.SetStatus(ActivityStatusCode.Error, "Unknown or malformed message");
             await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, ct);
             return;
         }
@@ -145,17 +152,20 @@ public abstract class RabbitMqConsumer(
                 catch (PoisonMessageException ex)
                 {
                     logger.LogError(ex, "Poison message, dead-lettering without retry");
+                    activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                     await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, ct);
                     return;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     failure = ex;
+                    activity?.AddException(ex, new TagList { { "attempt", attempt } });
                 }
 
                 if (attempt >= MaxAttempts)
                 {
                     logger.LogError(failure, "Handling failed after {Max} attempts, dead-lettering", MaxAttempts);
+                    activity?.SetStatus(ActivityStatusCode.Error, failure.Message);
                     await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, ct);
                     return;
                 }
