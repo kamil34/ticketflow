@@ -61,6 +61,8 @@ services:
       Database__MigrateOnStartup: "true"
       Database__Seed: "true"
       OTEL_SERVICE_NAME: ticketflow-api
+      # Raise for load tests that register many users from one IP (tests/load/README.md).
+      RateLimiting__AuthPerMinute: ${AUTH_RATE_LIMIT_PER_MINUTE:-20}
     ports: ["5080:8080"]
     # The aspnet image has no curl - use bash's /dev/tcp. The port only opens after migrations finished.
     healthcheck:
