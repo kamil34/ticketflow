@@ -1,0 +1,97 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api } from '../api/client'
+import type { Reservation, Ticket } from '../api/types'
+import Countdown from '../components/Countdown'
+import { formatDate, formatMoney } from '../format'
+import { useEventsHub } from '../realtime/useEventsHub'
+
+const STATUS_LABEL: Record<Reservation['status'], string> = {
+  Pending: 'Oczekuje na płatność',
+  Confirmed: 'Opłacona',
+  Expired: 'Wygasła',
+  Cancelled: 'Anulowana',
+}
+
+export default function ReservationsPage() {
+  const [reservations, setReservations] = useState<Reservation[] | null>(null)
+  const [tickets, setTickets] = useState<Record<string, Ticket[]>>({})
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(() => {
+    api.myReservations().then(setReservations).catch((e: Error) => setError(e.message))
+  }, [])
+
+  useEffect(load, [load])
+
+  // Expiry, ticket issuing etc. happen in the background worker - the hub tells us when to refresh.
+  useEventsHub({ onReservationChanged: load })
+
+  // Fetch tickets once per reservation (guard against duplicate requests while one is in flight).
+  const requestedTickets = useRef(new Set<string>())
+  useEffect(() => {
+    reservations?.filter(r => r.ticketsIssued && !requestedTickets.current.has(r.id)).forEach(r => {
+      requestedTickets.current.add(r.id)
+      api.tickets(r.id)
+        .then(t => setTickets(prev => ({ ...prev, [r.id]: t })))
+        .catch((e: Error) => {
+          requestedTickets.current.delete(r.id)
+          setError(e.message)
+        })
+    })
+  }, [reservations])
+
+  const act = async (action: (id: string) => Promise<Reservation>, id: string) => {
+    setError(null)
+    try {
+      await action(id)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+    load()
+  }
+
+  if (!reservations) return <p className="muted">{error ?? 'Ładowanie…'}</p>
+
+  return (
+    <section>
+      <h1>Moje rezerwacje</h1>
+      {error && <p className="alert error">{error}</p>}
+      {reservations.length === 0 && <p className="muted">Nie masz jeszcze rezerwacji.</p>}
+      <div className="stack">
+        {reservations.map(r => (
+          <article key={r.id} className="card reservation">
+            <header>
+              <div>
+                <h2>{r.eventTitle}</h2>
+                <p className="muted">{formatDate(r.eventStartsAt)} · miejsca {r.items.map(i => i.seatLabel).join(', ')}</p>
+              </div>
+              <span className={`badge status-${r.status.toLowerCase()}`}>{STATUS_LABEL[r.status]}</span>
+            </header>
+
+            <div className="reservation-body">
+              <span className="total">{formatMoney(r.totalPrice)}</span>
+              {r.status === 'Pending' && (
+                <>
+                  <Countdown until={r.expiresAt} onElapsed={load} />
+                  <div className="actions">
+                    <button className="primary" onClick={() => act(api.confirm, r.id)}>Zapłać (symulacja)</button>
+                    <button onClick={() => act(api.cancel, r.id)}>Anuluj</button>
+                  </div>
+                </>
+              )}
+              {r.status === 'Confirmed' && !r.ticketsIssued && <span className="muted">Generowanie biletów…</span>}
+            </div>
+
+            {tickets[r.id] && (
+              <ul className="tickets">
+                {tickets[r.id].map(t => (
+                  <li key={t.id}><strong>{t.seatLabel}</strong> <code>{t.code}</code></li>
+                ))}
+              </ul>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}

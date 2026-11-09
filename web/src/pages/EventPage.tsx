@@ -1,0 +1,134 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { api, ApiError } from '../api/client'
+import type { EventSeatMap, Seat } from '../api/types'
+import { useAuth } from '../auth/useAuth'
+import { formatDate, formatMoney } from '../format'
+import { useEventsHub, type SeatsChanged } from '../realtime/useEventsHub'
+
+const MAX_SEATS = 6
+
+export default function EventPage() {
+  const { eventId = '' } = useParams()
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const [map, setMap] = useState<EventSeatMap | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  // Several loads can overlap (initial load, hub subscribed, reconnect) - only the newest one may win.
+  const latestLoad = useRef(0)
+  const loadMap = useCallback(async () => {
+    const id = ++latestLoad.current
+    try {
+      const fresh = await api.getSeatMap(eventId)
+      if (id === latestLoad.current) setMap(fresh)
+    } catch (e) {
+      if (id === latestLoad.current) setError((e as Error).message)
+    }
+  }, [eventId])
+
+  // Initial load also covers browsers where the WebSocket cannot connect.
+  useEffect(() => { void loadMap() }, [loadMap])
+
+  // Live updates: other users' holds/purchases change the map without a refresh.
+  const onSeatsChanged = useCallback((n: SeatsChanged) => {
+    const changed = new Set(n.seatIds)
+    setMap(m => m && { ...m, seats: m.seats.map(s => (changed.has(s.id) ? { ...s, status: n.status } : s)) })
+    setSelected(sel => {
+      if (n.status === 'Available') return sel
+      const next = new Set([...sel].filter(id => !changed.has(id)))
+      return next.size === sel.size ? sel : next
+    })
+  }, [])
+  useEventsHub({ eventId, onSeatsChanged, onSubscribed: loadMap })
+
+  const rows = useMemo(() => {
+    const grouped = new Map<string, Seat[]>()
+    map?.seats.forEach(s => grouped.set(s.row, [...(grouped.get(s.row) ?? []), s]))
+    return [...grouped.entries()]
+  }, [map])
+
+  const selectedSeats = map?.seats.filter(s => selected.has(s.id)) ?? []
+  const total = selectedSeats.reduce((sum, s) => sum + s.price, 0)
+
+  const toggle = (seat: Seat) => {
+    if (seat.status !== 'Available') return
+    setSelected(sel => {
+      const next = new Set(sel)
+      if (next.has(seat.id)) next.delete(seat.id)
+      else if (next.size < MAX_SEATS) next.add(seat.id)
+      return next
+    })
+  }
+
+  const reserve = async () => {
+    if (!user) {
+      navigate('/login', { state: { from: `/events/${eventId}` } })
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await api.reserve(eventId, [...selected])
+      navigate('/reservations')
+    } catch (e) {
+      setError(e instanceof ApiError && e.status === 409 ? `Ktoś był szybszy: ${e.message}` : (e as Error).message)
+      setSelected(new Set())
+      await loadMap()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!map) return <p className="muted">{error ?? 'Ładowanie…'}</p>
+
+  return (
+    <section>
+      <h1>{map.title}</h1>
+      <p className="muted">{map.venue} · {formatDate(map.startsAt)}</p>
+
+      <div className="stage">SCENA</div>
+      <div className="seat-map" role="grid" aria-label="Mapa miejsc">
+        {rows.map(([row, seats]) => (
+          <div key={row} className="seat-row" role="row">
+            <span className="row-label">{row}</span>
+            {seats.map(seat => (
+              <button key={seat.id} role="gridcell"
+                className={`seat ${seat.status.toLowerCase()} ${selected.has(seat.id) ? 'selected' : ''}`}
+                disabled={seat.status !== 'Available'}
+                title={`${seat.row}${seat.number} · ${formatMoney(seat.price)}`}
+                aria-pressed={selected.has(seat.id)}
+                onClick={() => toggle(seat)}>
+                {seat.number}
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      <div className="legend">
+        <span><i className="seat available" /> wolne</span>
+        <span><i className="seat selected" /> wybrane</span>
+        <span><i className="seat held" /> zarezerwowane</span>
+        <span><i className="seat sold" /> sprzedane</span>
+      </div>
+
+      {error && <p className="alert error">{error}</p>}
+
+      <div className="summary card">
+        <div>
+          <strong>{selectedSeats.length ? selectedSeats.map(s => `${s.row}${s.number}`).join(', ') : 'Wybierz miejsca'}</strong>
+          <p className="muted">Maks. {MAX_SEATS} miejsc · miejsca są trzymane przez 10 minut</p>
+        </div>
+        <div className="summary-actions">
+          <span className="total">{formatMoney(total)}</span>
+          <button className="primary" disabled={!selected.size || busy} onClick={reserve}>
+            {busy ? 'Rezerwuję…' : 'Zarezerwuj'}
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
