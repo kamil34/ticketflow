@@ -7,7 +7,9 @@
 name: ticketflow
 
 x-dotnet-env: &dotnet-env
-  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=ticketflow;Username=ticketflow;Password=${POSTGRES_PASSWORD:-ticketflow}
+  # PostgreSQL allows 100 connections in total; each process gets an explicit pool so api + worker stay below it.
+  # Under a burst, requests wait for a pooled connection instead of failing with "too many clients".
+  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=ticketflow;Username=ticketflow;Password=${POSTGRES_PASSWORD:-ticketflow};Maximum Pool Size=40
   RabbitMq__HostName: rabbitmq
   RabbitMq__UserName: ticketflow
   RabbitMq__Password: ${RABBITMQ_PASSWORD:-ticketflow}
