@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ticketflow-config
+data:
+  RabbitMq__HostName: rabbitmq
+  RabbitMq__UserName: ticketflow
+  Smtp__Host: mailpit
+  Smtp__Port: "1025"
+  Database__MigrateOnStartup: "false" # migrations run in the db-migrate Job
+---
+# Example only - in a real cluster use sealed-secrets / External Secrets / a cloud secret store.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ticketflow-secrets
+type: Opaque
+stringData:
+  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=ticketflow;Username=ticketflow;Password=ticketflow
+  RabbitMq__Password: ticketflow
+  Jwt__SigningKey: k8s-example-signing-key-change-me-0123456789
+  POSTGRES_PASSWORD: ticketflow
+  RABBITMQ_DEFAULT_PASS: ticketflow

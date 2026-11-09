@@ -1,0 +1,15 @@
+# Infrastructure only - for running API/Worker/web from the IDE:
+#   docker compose -f docker-compose.infra.yml up -d
+name: ticketflow-infra
+
+services:
+  postgres:
+    extends: { file: docker-compose.yml, service: postgres }
+  rabbitmq:
+    extends: { file: docker-compose.yml, service: rabbitmq }
+  mailpit:
+    extends: { file: docker-compose.yml, service: mailpit }
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

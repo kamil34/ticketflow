@@ -1,0 +1,92 @@
+# Full local environment: `docker compose up --build`
+#   Web app ........ http://localhost:8080
+#   API + docs ..... http://localhost:5080/scalar
+#   RabbitMQ UI .... http://localhost:15672  (ticketflow / ticketflow)
+#   Mailpit (SMTP) . http://localhost:8025
+name: ticketflow
+
+x-dotnet-env: &dotnet-env
+  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=ticketflow;Username=ticketflow;Password=${POSTGRES_PASSWORD:-ticketflow}
+  RabbitMq__HostName: rabbitmq
+  RabbitMq__UserName: ticketflow
+  RabbitMq__Password: ${RABBITMQ_PASSWORD:-ticketflow}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ticketflow
+      POSTGRES_USER: ticketflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ticketflow}
+    ports: ["5432:5432"]
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticketflow -d ticketflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ticketflow
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-ticketflow}
+    ports: ["5672:5672", "15672:15672"]
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.33
+    ports: ["1025:1025", "8025:8025"]
+
+  api:
+    build:
+      context: .
+      dockerfile: src/TicketFlow.Api/Dockerfile
+    environment:
+      <<: *dotnet-env
+      ASPNETCORE_ENVIRONMENT: Development # demo setup: enables Scalar docs + seed data. Never in production.
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-local-compose-signing-key-change-me-0123456789}
+      Database__MigrateOnStartup: "true"
+      Database__Seed: "true"
+    ports: ["5080:8080"]
+    # The aspnet image has no curl - use bash's /dev/tcp. The port only opens after migrations finished.
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health/ready HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q \" 200 \" <&3'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: src/TicketFlow.Worker/Dockerfile
+    environment:
+      <<: *dotnet-env
+      DOTNET_ENVIRONMENT: Production
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      api: { condition: service_healthy } # API applies migrations on startup
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    ports: ["8080:80"]
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
