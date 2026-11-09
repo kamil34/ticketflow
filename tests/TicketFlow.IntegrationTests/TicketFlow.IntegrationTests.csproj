@@ -5,12 +5,15 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\TicketFlow.Api\TicketFlow.Api.csproj" />
+    <!-- Aliased: both Api and Worker have a top-level-statements Program class in the global namespace. -->
+    <ProjectReference Include="..\..\src\TicketFlow.Worker\TicketFlow.Worker.csproj" Aliases="worker" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.RabbitMq" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
