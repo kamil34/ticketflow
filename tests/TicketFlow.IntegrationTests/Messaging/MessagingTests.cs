@@ -95,7 +95,7 @@ public class MessagingTests(MessagingFixture fixture) : IClassFixture<MessagingF
             OccurredAt = DateTimeOffset.UtcNow,
         };
         await fixture.Services.GetRequiredService<IMessagePublisher>().PublishAsync(
-            MessageTopology.RoutingKeyFor<ReservationConfirmedV1>(), poison.Id, Encoding.UTF8.GetBytes(MessageSerializer.Serialize(poison)), Ct);
+            MessageTopology.RoutingKeyFor<ReservationConfirmedV1>(), poison.Id, Encoding.UTF8.GetBytes(MessageSerializer.Serialize(poison)), headers: null, Ct);
 
         var logger = new CapturingLogger<TicketIssuanceConsumer>();
         BasicGetResult deadLettered;
