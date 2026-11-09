@@ -1,5 +1,5 @@
 import type {
-  AuthResponse, EventSeatMap, EventSummary, PagedResult, ProblemDetails, Reservation, Ticket,
+  AuthResponse, CreatedResource, CreateEventRequest, EventSeatMap, EventSummary, PagedResult, ProblemDetails, Reservation, Ticket,
 } from './types'
 
 const TOKEN_KEY = 'ticketflow.token'
@@ -77,6 +77,7 @@ export const api = {
   getEvents: (search = '', page = 1) =>
     request<PagedResult<EventSummary>>(`/api/events?${new URLSearchParams({ search, page: String(page) })}`),
   getSeatMap: (eventId: string) => request<EventSeatMap>(`/api/events/${eventId}/seats`),
+  createEvent: (event: CreateEventRequest) => post<CreatedResource>('/api/events', event),
 
   reserve: (eventId: string, seatIds: string[]) => post<Reservation>('/api/reservations', { eventId, seatIds }),
   myReservations: () => request<Reservation[]>('/api/reservations/mine'),
