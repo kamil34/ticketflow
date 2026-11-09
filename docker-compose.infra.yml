@@ -9,6 +9,8 @@ services:
     extends: { file: docker-compose.yml, service: rabbitmq }
   mailpit:
     extends: { file: docker-compose.yml, service: mailpit }
+  jaeger:
+    extends: { file: docker-compose.yml, service: jaeger }
 
 volumes:
   postgres-data:
