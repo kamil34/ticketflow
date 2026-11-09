@@ -1,0 +1,167 @@
+# TicketFlow
+
+[![CI](https://github.com/kamil34/ticketflow/actions/workflows/ci.yml/badge.svg)](https://github.com/kamil34/ticketflow/actions/workflows/ci.yml)
+
+A real-time seat reservation app for events. C# / .NET 10, ASP.NET Core, EF Core, PostgreSQL, RabbitMQ,
+SignalR, React + TypeScript, Docker and Kubernetes.
+
+You browse events, pick seats on a live seat map, hold them for 10 minutes and pay (simulated). A background
+worker issues the tickets and e-mails them. Every seat change is pushed to all open browsers.
+
+| Live seat map | My reservations |
+|---|---|
+| ![Seat map with held, sold and selected seats](docs/screenshots/seat-map.png) | ![Pending reservation with countdown and issued tickets](docs/screenshots/reservations.png) |
+
+![Upcoming events](docs/screenshots/events.png)
+
+I picked ticketing because it can't be done as plain CRUD. Some of the problems it forced me to solve:
+
+- Two users click the same seat at the same moment. Optimistic concurrency on PostgreSQL `xmin`, the loser gets `409` ([ADR 0002](docs/adr/0002-seat-concurrency.md)).
+- DB write and broker publish must not drift apart. Transactional outbox with a relay using `FOR UPDATE SKIP LOCKED` ([ADR 0001](docs/adr/0001-transactional-outbox.md)).
+- Messages can arrive twice. Inbox table for idempotent consumers, publisher confirms, dead-letter queues.
+- Unpaid holds have to free their seats. A `BackgroundService` with `PeriodicTimer` expires them.
+- The seat map has to update across several API replicas. SignalR hub fed by a per-instance RabbitMQ queue, so no sticky sessions.
+- One pending reservation per user and event, even with double clicks or two tabs. A partial unique index in PostgreSQL, mapped to `409`.
+- Bots and credential stuffing. ASP.NET Core rate limiting per user and per IP.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Web[React + TS<br/>SPA] -- REST /api --> API
+    Web <-- WebSocket /hubs --> API
+    subgraph API[TicketFlow.Api]
+      EP[Minimal API endpoints] --> H[Command / Query handlers]
+      Hub[SignalR hub]
+      RC[Realtime consumer]
+    end
+    H -- "EF Core (1 transaction):<br/>state + outbox row" --> PG[(PostgreSQL)]
+    subgraph Worker[TicketFlow.Worker]
+      OR[Outbox relay]
+      EX[Reservation expiry job]
+      TI[Ticket issuance consumer]
+      EM[E-mail consumer]
+    end
+    PG --> OR -- publish + confirm --> MQ{{RabbitMQ<br/>topic exchange}}
+    EX --> PG
+    MQ -- reservation.confirmed --> TI --> PG
+    MQ -- tickets.issued --> EM --> SMTP[(Mailpit / SMTP)]
+    MQ -- "reservation.* / tickets.*" --> RC --> Hub
+```
+
+Clean Architecture, dependencies point inwards:
+
+```
+src/
+  TicketFlow.Domain          Aggregates (Event, Seat, Reservation, Ticket, User), domain events, Result pattern. No dependencies.
+  TicketFlow.Application     Use cases (CQRS handlers), FluentValidation validators, abstractions.
+  TicketFlow.Contracts       Versioned integration events shared over RabbitMQ (ReservationConfirmedV1, ...).
+  TicketFlow.Infrastructure  EF Core + Npgsql, migrations, outbox/inbox, RabbitMQ publisher & consumer base, SMTP, health checks.
+  TicketFlow.Api             Minimal API, JWT auth, SignalR, OpenAPI (Scalar), ProblemDetails, rate limiting.
+  TicketFlow.Worker          Worker Service: outbox relay, expiry job, message consumers.
+tests/
+  TicketFlow.UnitTests         xUnit, domain rules and message contracts.
+  TicketFlow.IntegrationTests  xUnit + WebApplicationFactory + Testcontainers (real PostgreSQL), incl. a concurrency test.
+web/                         React 19 + TypeScript + Vite, SignalR client.
+deploy/k8s/                  Kubernetes manifests (Kustomize): Deployments, probes, migration Job, Ingress.
+docs/adr/                    Architecture Decision Records.
+```
+
+### Reservation lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: POST /api/reservations (seats Held)
+    Pending --> Confirmed: POST /confirm (seats Sold)
+    Pending --> Cancelled: POST /cancel (seats Available)
+    Pending --> Expired: hold time elapsed - worker job (seats Available)
+    Confirmed --> Confirmed: worker issues tickets, sends e-mail
+```
+
+## Tech stack
+
+- Backend: C# 14, .NET 10 (LTS), ASP.NET Core Minimal APIs, EF Core 10, Npgsql, FluentValidation, Serilog, SignalR
+- Messaging: RabbitMQ (RabbitMQ.Client 7, topic exchange, publisher confirms, DLQ), transactional outbox / inbox
+- Database: PostgreSQL 17 (EF Core migrations, `jsonb`, partial indexes, `xmin` concurrency token)
+- Security: JWT bearer auth, role-based authorization policies, PBKDF2 password hashing, rate limiting
+- Frontend: React 19, TypeScript, Vite, React Router, @microsoft/signalr
+- Testing: xUnit v3, Testcontainers, WebApplicationFactory, Microsoft.Testing.Platform, code coverage
+- DevOps: Docker (multi-stage, non-root images), Docker Compose, Kubernetes (Kustomize), GitHub Actions CI (build, test, lint, push images to GHCR)
+- Practices: Clean Architecture, DDD (aggregates, domain events), CQRS, Result pattern, RFC 9457 ProblemDetails, health checks (liveness/readiness), central package management, warnings as errors with .NET analyzers
+
+## Running locally
+
+You need Docker Desktop. The .NET 10 SDK and Node 24 are only for development outside containers.
+
+```bash
+cp .env.example .env        # optional, defaults work out of the box
+docker compose up --build
+```
+
+- Web app: http://localhost:8080
+- API docs (Scalar / OpenAPI): http://localhost:5080/scalar
+- RabbitMQ management: http://localhost:15672 (ticketflow / ticketflow)
+- Mailpit (ticket e-mails): http://localhost:8025
+
+Demo accounts (seeded): `demo@ticketflow.local` / `Demo1234!`, admin: `admin@ticketflow.local` / `Admin123!`.
+
+To see the real-time part, open the same event in two browser windows (one incognito, two different users)
+and reserve a seat in one. It turns yellow in the other right away.
+
+### Without containers for the apps
+
+```bash
+docker compose -f docker-compose.infra.yml up -d     # PostgreSQL, RabbitMQ, Mailpit
+dotnet run --project src/TicketFlow.Api              # http://localhost:5080 (migrates + seeds in Development)
+dotnet run --project src/TicketFlow.Worker
+cd web && npm install && npm run dev                 # http://localhost:5173 (proxies /api and /hubs)
+```
+
+### Tests
+
+```bash
+dotnet test                                            # everything (integration tests need Docker running)
+dotnet test --project tests/TicketFlow.UnitTests       # fast, no Docker
+```
+
+The integration tests start a PostgreSQL container through Testcontainers.
+
+### Database migrations
+
+```bash
+dotnet tool restore
+dotnet ef migrations add <Name> -p src/TicketFlow.Infrastructure -s src/TicketFlow.Infrastructure -o Persistence/Migrations
+```
+
+### Kubernetes (local cluster)
+
+```bash
+kubectl apply -k deploy/k8s     # images are pushed to GHCR by CI on every merge to main
+```
+
+## API overview
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| POST | `/api/auth/register` | - | Create account, returns JWT |
+| POST | `/api/auth/login` | - | Returns JWT |
+| GET | `/api/events?search=&page=` | - | Upcoming events with availability |
+| GET | `/api/events/{id}/seats` | - | Seat map |
+| POST | `/api/events` | Admin | Create event with seat layout |
+| POST | `/api/reservations` | User | Hold seats (`409` if taken) |
+| GET | `/api/reservations/mine` | User | My reservations |
+| POST | `/api/reservations/{id}/confirm` | User | Pay (simulated), `410` if the hold expired |
+| POST | `/api/reservations/{id}/cancel` | User | Release seats |
+| GET | `/api/reservations/{id}/tickets` | User | Issued tickets |
+| WS | `/hubs/events` | optional | `SeatsChanged`, `ReservationChanged` |
+| GET | `/health/live`, `/health/ready` | - | Kubernetes probes |
+
+Errors are RFC 9457 `application/problem+json` with a stable `code` (e.g. `Seat.NotAvailable`).
+
+## Roadmap
+
+- [ ] Payment provider webhook (Stripe test mode) instead of the simulated confirm
+- [ ] Outbox retention job and `LISTEN/NOTIFY` to cut relay latency
+- [ ] OpenTelemetry tracing across API, RabbitMQ and Worker
+- [ ] Refresh tokens
+- [ ] Frontend tests (Vitest + Testing Library) and E2E (Playwright)
