@@ -1,0 +1,215 @@
+using TicketFlow.Domain.Abstractions;
+using TicketFlow.Domain.Events;
+
+namespace TicketFlow.Domain.Reservations;
+
+/// <summary>
+/// Lifecycle: Pending (seats held for a limited time) -> Confirmed (paid) | Expired | Cancelled.
+/// The reservation coordinates state changes of the seats it owns; both aggregates are saved
+/// in a single transaction because double-selling a seat is not an acceptable eventual state.
+/// </summary>
+public sealed class Reservation : AggregateRoot
+{
+    public const int MaxSeats = 6;
+
+    private readonly List<ReservationItem> _items = [];
+
+    private Reservation(Guid id, Guid userId, Guid eventId, DateTimeOffset createdAt, DateTimeOffset expiresAt)
+        : base(id)
+    {
+        UserId = userId;
+        EventId = eventId;
+        CreatedAt = createdAt;
+        ExpiresAt = expiresAt;
+        Status = ReservationStatus.Pending;
+    }
+
+    private Reservation() { }
+
+    public Guid UserId { get; private set; }
+    public Guid EventId { get; private set; }
+    public ReservationStatus Status { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset ExpiresAt { get; private set; }
+    public DateTimeOffset? ConfirmedAt { get; private set; }
+    public DateTimeOffset? TicketsIssuedAt { get; private set; }
+    public uint Version { get; private set; }
+
+    public IReadOnlyList<ReservationItem> Items => _items.AsReadOnly();
+
+    public decimal TotalPrice => _items.Sum(i => i.Price);
+
+    public IReadOnlyList<Guid> SeatIds => [.. _items.Select(i => i.SeatId)];
+
+    public bool IsHoldExpired(DateTimeOffset now) => Status == ReservationStatus.Pending && now >= ExpiresAt;
+
+    public static Result<Reservation> Create(
+        Guid userId,
+        Event @event,
+        IReadOnlyCollection<Seat> seats,
+        DateTimeOffset now,
+        TimeSpan holdDuration)
+    {
+        if (seats.Count == 0)
+        {
+            return ReservationErrors.NoSeats;
+        }
+
+        if (seats.Count > MaxSeats)
+        {
+            return ReservationErrors.TooManySeats;
+        }
+
+        if (seats.DistinctBy(s => s.Id).Count() != seats.Count)
+        {
+            return ReservationErrors.DuplicateSeats;
+        }
+
+        if (seats.Any(s => s.EventId != @event.Id))
+        {
+            return ReservationErrors.SeatsFromDifferentEvents;
+        }
+
+        if (@event.HasStarted(now))
+        {
+            return EventErrors.AlreadyStarted;
+        }
+
+        // Check every seat first, so a failure never leaves some seats modified and others not.
+        var unavailable = seats.FirstOrDefault(s => s.Status != SeatStatus.Available);
+        if (unavailable is not null)
+        {
+            return SeatErrors.NotAvailable(unavailable.Label);
+        }
+
+        var reservation = new Reservation(Guid.CreateVersion7(), userId, @event.Id, now, now.Add(holdDuration));
+
+        foreach (var seat in seats.OrderBy(s => s.Row, StringComparer.Ordinal).ThenBy(s => s.Number))
+        {
+            seat.Hold(reservation.Id);
+            reservation._items.Add(new ReservationItem(seat.Id, seat.Label, seat.Price));
+        }
+
+        reservation.Raise(new ReservationCreatedDomainEvent(
+            reservation.Id, reservation.EventId, userId, reservation.SeatIds, reservation.ExpiresAt, now));
+
+        return reservation;
+    }
+
+    public Result Confirm(IReadOnlyCollection<Seat> seats, DateTimeOffset now)
+    {
+        if (Status != ReservationStatus.Pending)
+        {
+            return ReservationErrors.NotPending;
+        }
+
+        if (IsHoldExpired(now))
+        {
+            return ReservationErrors.Expired;
+        }
+
+        var check = EnsureSeatsHeldByThis(seats);
+        if (check.IsFailure)
+        {
+            return check;
+        }
+
+        foreach (var seat in seats)
+        {
+            seat.Sell(Id);
+        }
+
+        Status = ReservationStatus.Confirmed;
+        ConfirmedAt = now;
+        Raise(new ReservationConfirmedDomainEvent(Id, EventId, UserId, SeatIds, TotalPrice, now));
+        return Result.Success();
+    }
+
+    public Result Expire(IReadOnlyCollection<Seat> seats, DateTimeOffset now)
+    {
+        if (Status != ReservationStatus.Pending)
+        {
+            return ReservationErrors.NotPending;
+        }
+
+        if (!IsHoldExpired(now))
+        {
+            return ReservationErrors.NotYetExpired;
+        }
+
+        var release = ReleaseSeats(seats);
+        if (release.IsFailure)
+        {
+            return release;
+        }
+
+        Status = ReservationStatus.Expired;
+        Raise(new ReservationExpiredDomainEvent(Id, EventId, UserId, SeatIds, now));
+        return Result.Success();
+    }
+
+    public Result Cancel(IReadOnlyCollection<Seat> seats, DateTimeOffset now)
+    {
+        if (Status != ReservationStatus.Pending)
+        {
+            return ReservationErrors.NotPending;
+        }
+
+        var release = ReleaseSeats(seats);
+        if (release.IsFailure)
+        {
+            return release;
+        }
+
+        Status = ReservationStatus.Cancelled;
+        Raise(new ReservationCancelledDomainEvent(Id, EventId, UserId, SeatIds, now));
+        return Result.Success();
+    }
+
+    /// <summary>Idempotency guard for the ticket issuing consumer: returns false when tickets were already issued.</summary>
+    public Result<bool> MarkTicketsIssued(int ticketCount, DateTimeOffset now)
+    {
+        if (Status != ReservationStatus.Confirmed)
+        {
+            return Result<bool>.Failure(ReservationErrors.NotConfirmed);
+        }
+
+        if (TicketsIssuedAt is not null)
+        {
+            return false;
+        }
+
+        TicketsIssuedAt = now;
+        Raise(new TicketsIssuedDomainEvent(Id, EventId, UserId, ticketCount, now));
+        return true;
+    }
+
+    private Result ReleaseSeats(IReadOnlyCollection<Seat> seats)
+    {
+        var check = EnsureSeatsHeldByThis(seats);
+        if (check.IsFailure)
+        {
+            return check;
+        }
+
+        foreach (var seat in seats)
+        {
+            seat.Release(Id);
+        }
+
+        return Result.Success();
+    }
+
+    /// <summary>All-or-nothing precondition: validated before any seat is touched.</summary>
+    private Result EnsureSeatsHeldByThis(IReadOnlyCollection<Seat> seats)
+    {
+        var expected = _items.Select(i => i.SeatId).ToHashSet();
+        if (seats.Count != expected.Count || !seats.All(s => expected.Contains(s.Id)))
+        {
+            return ReservationErrors.SeatsMismatch;
+        }
+
+        var foreign = seats.FirstOrDefault(s => s.Status != SeatStatus.Held || s.ReservationId != Id);
+        return foreign is null ? Result.Success() : SeatErrors.NotHeldByReservation(foreign.Label);
+    }
+}
