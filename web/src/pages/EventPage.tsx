@@ -30,6 +30,8 @@ export default function EventPage() {
   }, [eventId])
 
   // Initial load also covers browsers where the WebSocket cannot connect.
+  // State is only set after the awaited fetch resolves, so this is not a synchronous setState in an effect.
+  // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => { void loadMap() }, [loadMap])
 
   // Live updates: other users' holds/purchases change the map without a refresh.
