@@ -1,6 +1,7 @@
 using Serilog;
 using TicketFlow.Application;
 using TicketFlow.Infrastructure;
+using TicketFlow.Infrastructure.Telemetry;
 using TicketFlow.Worker.Consumers;
 using TicketFlow.Worker.Jobs;
 
@@ -13,7 +14,8 @@ builder.Services.AddSerilog((services, logger) => logger
 
 builder.Services
     .AddApplication()
-    .AddInfrastructure(builder.Configuration);
+    .AddInfrastructure(builder.Configuration)
+    .AddTicketFlowTelemetry(builder.Configuration, "ticketflow-worker");
 
 builder.Services.AddHostedService<OutboxRelayService>();
 builder.Services.AddHostedService<ReservationExpiryService>();

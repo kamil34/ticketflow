@@ -5,7 +5,8 @@ namespace TicketFlow.Infrastructure.Messaging;
 
 public interface IMessagePublisher
 {
-    Task PublishAsync(string routingKey, Guid messageId, ReadOnlyMemory<byte> body, CancellationToken cancellationToken);
+    Task PublishAsync(
+        string routingKey, Guid messageId, ReadOnlyMemory<byte> body, IDictionary<string, object?>? headers, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -17,7 +18,8 @@ internal sealed class RabbitMqPublisher(RabbitMqConnection connection, TimeProvi
     private readonly SemaphoreSlim _lock = new(1, 1); // IChannel is not thread-safe for publishing
     private IChannel? _channel;
 
-    public async Task PublishAsync(string routingKey, Guid messageId, ReadOnlyMemory<byte> body, CancellationToken cancellationToken)
+    public async Task PublishAsync(
+        string routingKey, Guid messageId, ReadOnlyMemory<byte> body, IDictionary<string, object?>? headers, CancellationToken cancellationToken)
     {
         await _lock.WaitAsync(cancellationToken);
         try
@@ -30,6 +32,7 @@ internal sealed class RabbitMqPublisher(RabbitMqConnection connection, TimeProvi
                 ContentType = "application/json",
                 DeliveryMode = DeliveryModes.Persistent,
                 Timestamp = new AmqpTimestamp(clock.GetUtcNow().ToUnixTimeSeconds()),
+                Headers = headers,
             };
 
             await channel.BasicPublishAsync(
