@@ -6,7 +6,7 @@ resources:
   - config.yaml
   - infrastructure.yaml
   - app.yaml
-# Replace OWNER with your GitHub user, or override here:
+# Images are built and pushed to GHCR by CI. Pin a specific version here, e.g.:
 # images:
-#   - name: ghcr.io/OWNER/ticketflow-api
-#     newName: ghcr.io/<you>/ticketflow-api
+#   - name: ghcr.io/kamil34/ticketflow-api
+#     newTag: <git-sha>
