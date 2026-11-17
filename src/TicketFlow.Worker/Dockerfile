@@ -15,7 +15,7 @@ RUN dotnet restore src/TicketFlow.Worker/TicketFlow.Worker.csproj
 COPY src/ src/
 RUN dotnet publish src/TicketFlow.Worker/TicketFlow.Worker.csproj -c Release -o /app --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
 USER $APP_UID
