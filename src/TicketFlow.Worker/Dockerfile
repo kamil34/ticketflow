@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build context: repository root (see docker-compose.yml)
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Restore first, in a separate layer, so package downloads are cached until a .csproj changes.
