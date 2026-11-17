@@ -1,0 +1,67 @@
+name: Bug report
+description: Something does not work as expected
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug.
+        **Security vulnerabilities must not be reported here** - see [SECURITY.md](https://github.com/kamil34/ticketflow/blob/main/SECURITY.md).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - API
+        - Worker (tickets, e-mails, outbox)
+        - Web frontend
+        - Real-time updates (SignalR)
+        - Docker / Kubernetes / CI
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Log in as demo@ticketflow.local
+        2. Open event ...
+        3. Click seat ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / error response
+      description: Relevant log lines or the `problem+json` response (including its `code`). Remove any secrets or tokens.
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release tag, image tag or commit SHA.
+      placeholder: v1.2.3 / 3f2c1ab
+  - type: dropdown
+    id: environment
+    attributes:
+      label: How are you running it?
+      options:
+        - docker compose
+        - Kubernetes (deploy/k8s)
+        - Locally (dotnet run / npm run dev)
+        - Other
