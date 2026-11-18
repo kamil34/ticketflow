@@ -27,6 +27,8 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 - The seat map has to update across several API replicas. SignalR hub fed by a per-instance RabbitMQ queue, so no sticky sessions.
 - One pending reservation per user and event, even with double clicks or two tabs. A partial unique index in PostgreSQL, mapped to `409`.
 - Bots and credential stuffing. ASP.NET Core rate limiting per user and per IP.
+- A stolen token shouldn't mean a stolen account. 15 min access token kept in memory, rotating refresh token in an `httpOnly` `SameSite=Strict` cookie (hashed in the DB), and reuse detection that revokes the whole token family ([details](docs/features/auth-refresh-tokens.md)).
+- Hot read endpoints. HybridCache (memory L1 + Redis L2) with stampede protection and tag invalidation. Seat statuses are never cached on purpose ([details](docs/features/caching.md)).
 - Testing messaging for real. Integration tests against a real RabbitMQ (Testcontainers): relay to consumer, duplicate delivery, poison message to DLQ.
 - Proof under load. k6 with 500 users on one seat gives exactly 1 sale, 499 x `409` and 0 errors ([results](tests/load/README.md#results-local-run-macbook-with-8-gb-ram-whole-stack-in-docker-compose)).
 
@@ -73,6 +75,7 @@ tests/
 web/                         React 19 + TypeScript + Vite, SignalR client.
 deploy/k8s/                  Kubernetes manifests (Kustomize): Deployments, probes, migration Job, Ingress.
 docs/adr/                    Architecture Decision Records.
+docs/features/               Longer write-ups of individual features.
 ```
 
 ### Reservation lifecycle
@@ -109,6 +112,7 @@ Open Jaeger at http://localhost:16686, pick service `ticketflow-api` and the `PO
 - Observability: OpenTelemetry (traces + metrics, OTLP), Jaeger, Serilog with trace/span ids
 - Messaging: RabbitMQ (RabbitMQ.Client 7, topic exchange, publisher confirms, DLQ), transactional outbox / inbox
 - Database: PostgreSQL 17 (EF Core migrations, `jsonb`, partial indexes, `xmin` concurrency token)
+- Caching: HybridCache (`Microsoft.Extensions.Caching.Hybrid`) with Redis 8 as the distributed L2
 - Security: JWT bearer auth, role-based authorization policies, PBKDF2 password hashing, rate limiting
 - Frontend: React 19, TypeScript, Vite, React Router, @microsoft/signalr
 - Testing: xUnit v3, Testcontainers, WebApplicationFactory, Microsoft.Testing.Platform, code coverage
@@ -175,6 +179,8 @@ kubectl apply -k deploy/k8s     # images are pushed to GHCR by CI on every merge
 |---|---|---|---|
 | POST | `/api/auth/register` | - | Create account, returns JWT |
 | POST | `/api/auth/login` | - | Returns JWT |
+| POST | `/api/auth/refresh` | cookie | Rotate refresh token, new access token |
+| POST | `/api/auth/logout` | cookie | Revoke the token family |
 | GET | `/api/events?search=&page=` | - | Upcoming events with availability |
 | GET | `/api/events/{id}/seats` | - | Seat map |
 | POST | `/api/events` | Admin | Create event with seat layout |
@@ -192,7 +198,6 @@ Errors are RFC 9457 `application/problem+json` with a stable `code` (e.g. `Seat.
 
 - [ ] Payment provider webhook (Stripe test mode) instead of the simulated confirm
 - [ ] Outbox retention job and `LISTEN/NOTIFY` to cut relay latency
-- [ ] Refresh tokens
 - [ ] Frontend E2E tests (Playwright)
 
 ## Contributing
