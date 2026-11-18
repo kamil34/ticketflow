@@ -2,36 +2,76 @@ import type {
   AuthResponse, CreatedResource, CreateEventRequest, EventSeatMap, EventSummary, PagedResult, ProblemDetails, Reservation, Ticket,
 } from './types'
 
-const TOKEN_KEY = 'ticketflow.token'
-
 /** Reads the JWT "exp" claim (no signature check - the server does that). */
-function isExpired(token: string): boolean {
+function isExpired(token: string, skewMs = 0): boolean {
   try {
     const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: number }
-    return !payload.exp || payload.exp * 1000 <= Date.now()
+    return !payload.exp || payload.exp * 1000 <= Date.now() + skewMs
   } catch {
     return true
   }
 }
 
-let onUnauthorized: (() => void) | null = null
-/** Registered by AuthProvider: called when the API rejects our token (expired / revoked). */
-export const setUnauthorizedHandler = (handler: (() => void) | null) => { onUnauthorized = handler }
+/**
+ * The access token lives only in this module (memory), never in localStorage: an XSS payload cannot read it from
+ * storage, and a reload simply restores the session from the httpOnly refresh cookie (see refreshSession).
+ */
+let accessToken: string | null = null
 
 export const tokenStore = {
-  isValid: (): boolean => {
-    const token = tokenStore.get()
-    return !!token && !isExpired(token)
-  },
-  get: (): string | null => {
-    try { return localStorage.getItem(TOKEN_KEY) } catch { return null }
-  },
-  set: (token: string | null) => {
+  isValid: (): boolean => !!accessToken && !isExpired(accessToken),
+  get: (): string | null => accessToken,
+  set: (token: string | null) => { accessToken = token },
+}
+
+let onUnauthorized: (() => void) | null = null
+/** Registered by AuthProvider: called when the session is gone (refresh failed after a 401). */
+export const setUnauthorizedHandler = (handler: (() => void) | null) => { onUnauthorized = handler }
+
+let onSessionRefreshed: ((session: AuthResponse) => void) | null = null
+/** Registered by AuthProvider: keeps the displayed user in sync after a silent refresh. */
+export const setSessionRefreshedHandler = (handler: ((session: AuthResponse) => void) | null) => { onSessionRefreshed = handler }
+
+/** Required by the API on cookie-authenticated endpoints (CSRF defence: forces a CORS preflight cross-origin). */
+const CSRF_HEADER = { 'X-Requested-With': 'XMLHttpRequest' }
+
+let refreshInFlight: Promise<AuthResponse | null> | null = null
+
+/**
+ * Exchanges the httpOnly refresh cookie for a new access token. Single-flight: concurrent callers (e.g. several
+ * requests failing with 401 at once) share one request, because each refresh rotates the cookie.
+ * Resolves to null when there is no valid session; rejects only on network errors.
+ */
+export function refreshSession(): Promise<AuthResponse | null> {
+  refreshInFlight ??= (async () => {
     try {
-      if (token) localStorage.setItem(TOKEN_KEY, token)
-      else localStorage.removeItem(TOKEN_KEY)
-    } catch { /* storage unavailable (private mode) - session-only login */ }
-  },
+      const response = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { Accept: 'application/json', ...CSRF_HEADER },
+      })
+      if (!response.ok) {
+        accessToken = null
+        return null
+      }
+      const session = (await response.json()) as AuthResponse
+      accessToken = session.accessToken
+      onSessionRefreshed?.(session)
+      return session
+    } finally {
+      refreshInFlight = null
+    }
+  })()
+  return refreshInFlight
+}
+
+/** For long-lived connections (SignalR): returns a token that is valid for at least another 30 s, refreshing if needed. */
+export async function getFreshAccessToken(): Promise<string | null> {
+  const token = accessToken
+  if (token && isExpired(token, 30_000)) {
+    return (await refreshSession().catch(() => null))?.accessToken ?? null
+  }
+  return token
 }
 
 export class ApiError extends Error {
@@ -46,15 +86,20 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, retryOnUnauthorized = true): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/json')
   if (init.body) headers.set('Content-Type', 'application/json')
-  const token = tokenStore.get()
+  const token = accessToken
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
   const response = await fetch(path, { ...init, headers })
   if (response.status === 401 && token) {
+    if (retryOnUnauthorized) {
+      // Another request may already have refreshed while this one was in flight - then just reuse its token.
+      const renewed = accessToken && accessToken !== token ? accessToken : (await refreshSession())?.accessToken
+      if (renewed) return request<T>(path, init, false)
+    }
     onUnauthorized?.()
   }
   if (!response.ok) {
@@ -69,10 +114,21 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
+/** Auth endpoints set / read the refresh cookie, so they always travel with credentials. */
+const authPost = <T>(path: string, body?: unknown) =>
+  request<T>(path, {
+    method: 'POST',
+    credentials: 'include',
+    headers: CSRF_HEADER,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }, false)
+
 export const api = {
-  login: (email: string, password: string) => post<AuthResponse>('/api/auth/login', { email, password }),
+  login: (email: string, password: string) => authPost<AuthResponse>('/api/auth/login', { email, password }),
   register: (email: string, password: string, displayName: string) =>
-    post<AuthResponse>('/api/auth/register', { email, password, displayName }),
+    authPost<AuthResponse>('/api/auth/register', { email, password, displayName }),
+  /** Revokes the refresh token family on the server and clears the cookie. */
+  logout: () => authPost<void>('/api/auth/logout'),
 
   getEvents: (search = '', page = 1) =>
     request<PagedResult<EventSummary>>(`/api/events?${new URLSearchParams({ search, page: String(page) })}`),

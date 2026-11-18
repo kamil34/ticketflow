@@ -1,8 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, setUnauthorizedHandler, tokenStore } from './client'
+import type { AuthResponse } from './types'
+import { api, ApiError, getFreshAccessToken, refreshSession, setSessionRefreshedHandler, setUnauthorizedHandler, tokenStore } from './client'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+/** Unsigned JWT with an "exp" claim - enough for the client, which never verifies signatures. */
+const jwt = (expiresInSeconds: number, id = 'x') =>
+  `h.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + expiresInSeconds, id }))}.s`
+
+const session = (accessToken: string): AuthResponse => ({
+  accessToken,
+  expiresAt: new Date(Date.now() + 900_000).toISOString(),
+  user: { id: 'u1', email: 'demo@ticketflow.local', displayName: 'Demo', role: 'Customer' },
+})
+
+const headerOf = (init: RequestInit | undefined, name: string) => new Headers(init?.headers).get(name)
 
 describe('api client', () => {
   const fetchMock = vi.fn<typeof fetch>()
@@ -10,8 +23,12 @@ describe('api client', () => {
   beforeEach(() => {
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
+    tokenStore.set(null)
   })
-  afterEach(() => { setUnauthorizedHandler(null) })
+  afterEach(() => {
+    setUnauthorizedHandler(null)
+    setSessionRefreshedHandler(null)
+  })
 
   const lastRequest = () => {
     const [url, init] = fetchMock.mock.calls.at(-1)!
@@ -70,17 +87,122 @@ describe('api client', () => {
     await expect(api.getSeatMap('e1')).rejects.toThrow('Request failed (502)')
   })
 
-  it('calls the unauthorized handler on 401 only when a token was sent', async () => {
+  it('keeps the access token in memory only', async () => {
+    tokenStore.set('jwt-123')
+
+    expect(tokenStore.get()).toBe('jwt-123')
+    expect(Object.values({ ...localStorage })).not.toContain('jwt-123')
+  })
+
+  it('logs in with credentials and the CSRF header so the refresh cookie can be set', async () => {
+    fetchMock.mockResolvedValue(json(session('jwt-1')))
+
+    await api.login('a@b.pl', 'Secret123')
+
+    const { url, init, headers } = lastRequest()
+    expect(url).toBe('/api/auth/login')
+    expect(init.credentials).toBe('include')
+    expect(headers.get('X-Requested-With')).toBe('XMLHttpRequest')
+  })
+
+  it('restores the session from the refresh cookie', async () => {
+    const onRefreshed = vi.fn()
+    setSessionRefreshedHandler(onRefreshed)
+    fetchMock.mockResolvedValue(json(session('jwt-restored')))
+
+    const restored = await refreshSession()
+
+    const { url, init, headers } = lastRequest()
+    expect(url).toBe('/api/auth/refresh')
+    expect(init.method).toBe('POST')
+    expect(init.credentials).toBe('include')
+    expect(headers.get('X-Requested-With')).toBe('XMLHttpRequest')
+    expect(restored?.user.displayName).toBe('Demo')
+    expect(tokenStore.get()).toBe('jwt-restored')
+    expect(onRefreshed).toHaveBeenCalledWith(restored)
+  })
+
+  it('resolves to null and clears the token when there is no session', async () => {
+    tokenStore.set('stale')
+    fetchMock.mockResolvedValue(json({ title: 'Auth.InvalidRefreshToken' }, 401))
+
+    expect(await refreshSession()).toBeNull()
+    expect(tokenStore.get()).toBeNull()
+  })
+
+  it('refreshes once on 401 and retries the request with the new token', async () => {
+    tokenStore.set('expired')
+    fetchMock.mockImplementation(async (url, init) => {
+      if (url === '/api/auth/refresh') return json(session('fresh'))
+      return headerOf(init, 'Authorization') === 'Bearer fresh' ? json([]) : new Response(null, { status: 401 })
+    })
+
+    const reservations = await api.myReservations()
+
+    expect(reservations).toEqual([])
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/reservations/mine', '/api/auth/refresh', '/api/reservations/mine'])
+  })
+
+  it('shares one refresh between concurrent 401s (single-flight)', async () => {
+    tokenStore.set('expired')
+    let releaseRefresh!: () => void
+    const refreshGate = new Promise<void>(resolve => { releaseRefresh = resolve })
+    fetchMock.mockImplementation(async (url, init) => {
+      if (url === '/api/auth/refresh') {
+        await refreshGate
+        return json(session('fresh'))
+      }
+      return headerOf(init, 'Authorization') === 'Bearer fresh' ? json([]) : new Response(null, { status: 401 })
+    })
+
+    const all = Promise.all([api.myReservations(), api.tickets('r1'), api.getSeatMap('e1')])
+    await vi.waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url === '/api/auth/refresh')).toHaveLength(1))
+    releaseRefresh()
+    await all
+
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/auth/refresh')).toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledTimes(7) // 3 failed + 1 refresh + 3 retries
+  })
+
+  it('retries only once: a second 401 after a successful refresh logs out', async () => {
+    const onUnauthorized = vi.fn()
+    setUnauthorizedHandler(onUnauthorized)
+    tokenStore.set('expired')
+    fetchMock.mockImplementation(async url =>
+      url === '/api/auth/refresh' ? json(session('fresh')) : new Response(null, { status: 401 }))
+
+    await expect(api.myReservations()).rejects.toMatchObject({ status: 401 })
+
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/auth/refresh')).toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(onUnauthorized).toHaveBeenCalledOnce()
+  })
+
+  it('logs out when the refresh fails, but not for a wrong password while logged out', async () => {
     const onUnauthorized = vi.fn()
     setUnauthorizedHandler(onUnauthorized)
     fetchMock.mockImplementation(async () => new Response(null, { status: 401 }))
 
-    // Wrong password while logged out: just an error, no "session expired" redirect.
+    // Wrong password while logged out: just an error, no refresh, no "session expired" redirect.
     await expect(api.login('a@b.pl', 'bad')).rejects.toBeInstanceOf(ApiError)
+    expect(fetchMock).toHaveBeenCalledOnce()
     expect(onUnauthorized).not.toHaveBeenCalled()
 
     tokenStore.set('expired-token')
     await expect(api.myReservations()).rejects.toThrow('Sesja wygasła - zaloguj się ponownie.')
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/api/auth/refresh')
     expect(onUnauthorized).toHaveBeenCalledOnce()
+    expect(tokenStore.get()).toBeNull()
+  })
+
+  it('gives SignalR a fresh token, refreshing one that is about to expire', async () => {
+    const valid = jwt(600)
+    tokenStore.set(valid)
+    expect(await getFreshAccessToken()).toBe(valid)
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    tokenStore.set(jwt(10)) // expires within the 30 s safety margin
+    fetchMock.mockResolvedValue(json(session('fresh')))
+    expect(await getFreshAccessToken()).toBe('fresh')
   })
 })

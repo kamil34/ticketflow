@@ -43,6 +43,17 @@ services:
       timeout: 5s
       retries: 10
 
+  # Cache only (HybridCache L2): no persistence, bounded memory, LRU eviction.
+  redis:
+    image: redis:8.10-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   mailpit:
     image: axllent/mailpit:v1.33
     ports: ["1025:1025", "8025:8025"]
@@ -63,6 +74,7 @@ services:
       Database__MigrateOnStartup: "true"
       Database__Seed: "true"
       OTEL_SERVICE_NAME: ticketflow-api
+      ConnectionStrings__Redis: redis:6379
       # Raise for load tests that register many users from one IP (tests/load/README.md).
       RateLimiting__AuthPerMinute: ${AUTH_RATE_LIMIT_PER_MINUTE:-20}
     ports: ["5080:8080"]
@@ -76,6 +88,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
     restart: unless-stopped
 
   worker:

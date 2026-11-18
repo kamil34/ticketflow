@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Common;
 using TicketFlow.Domain.Abstractions;
@@ -13,6 +15,20 @@ public sealed record EventSummaryDto(
 public sealed record SeatDto(Guid Id, string Row, int Number, decimal Price, SeatStatus Status);
 
 public sealed record EventSeatMapDto(Guid Id, string Title, string Venue, DateTimeOffset StartsAt, IReadOnlyList<SeatDto> Seats);
+
+public static class EventCache
+{
+    /// <summary>Tag of every cached events list page; removed when the list changes in a way users must see at once.</summary>
+    public const string ListTag = "events";
+
+    /// <summary>Availability counts in the list may lag by this much (seat maps are always live).</summary>
+    public static readonly TimeSpan ListDuration = TimeSpan.FromSeconds(30);
+
+    /// <summary>Events and their seat layout are immutable after creation, so the layout can live long.</summary>
+    public static readonly TimeSpan LayoutDuration = TimeSpan.FromMinutes(10);
+
+    public static string LayoutKey(Guid eventId) => $"events:{eventId:N}:layout";
+}
 
 // ---------- Create event (admin) ----------
 
@@ -34,7 +50,7 @@ public sealed class CreateEventCommandValidator : AbstractValidator<CreateEventC
     }
 }
 
-internal sealed class CreateEventCommandHandler(IAppDbContext db, TimeProvider clock)
+internal sealed class CreateEventCommandHandler(IAppDbContext db, HybridCache cache, TimeProvider clock)
     : ICommandHandler<CreateEventCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateEventCommand command, CancellationToken cancellationToken)
@@ -50,13 +66,26 @@ internal sealed class CreateEventCommandHandler(IAppDbContext db, TimeProvider c
         db.Seats.AddRange(seats);
         await db.SaveChangesAsync(cancellationToken);
 
+        // A new event should show up in the list immediately, not after the TTL.
+        await cache.RemoveByTagAsync(EventCache.ListTag, cancellationToken);
+
         return @event.Id;
     }
 }
 
 // ---------- List events ----------
 
-public sealed record GetEventsQuery(string? Search, int Page = 1, int PageSize = 20);
+public sealed record GetEventsQuery(string? Search, int Page = 1, int PageSize = 20) : ICachedQuery
+{
+    // Explicit implementation: keeps these out of [AsParameters] binding and the OpenAPI document.
+    // Only the browse pages (no search) are cached: they take nearly all traffic, while search terms are an
+    // unbounded, user-controlled key space with a poor hit rate.
+    string? ICachedQuery.CacheKey => string.IsNullOrWhiteSpace(Search) ? $"events:list:p{Page}:s{PageSize}" : null;
+
+    IReadOnlyCollection<string> ICachedQuery.CacheTags => [EventCache.ListTag];
+
+    TimeSpan ICachedQuery.CacheDuration => EventCache.ListDuration;
+}
 
 public sealed class GetEventsQueryValidator : AbstractValidator<GetEventsQuery>
 {
@@ -109,22 +138,70 @@ internal sealed class GetEventsQueryHandler(IAppDbContext db, TimeProvider clock
 
 public sealed record GetEventSeatMapQuery(Guid EventId);
 
-internal sealed class GetEventSeatMapQueryHandler(IAppDbContext db) : IQueryHandler<GetEventSeatMapQuery, EventSeatMapDto>
+/// <summary>
+/// The seat map is split into what never changes after creation (event header + seat layout: cached) and what
+/// changes every second during a sale (seat statuses: always read from PostgreSQL). A stale status would let users
+/// pick seats that are already gone and turn the seat map into a stream of 409s - correctness beats a cache hit here.
+/// </summary>
+internal sealed class GetEventSeatMapQueryHandler(IAppDbContext db, HybridCache cache) : IQueryHandler<GetEventSeatMapQuery, EventSeatMapDto>
 {
+    private static readonly HybridCacheEntryOptions LayoutOptions = new()
+    {
+        Expiration = EventCache.LayoutDuration,
+        LocalCacheExpiration = EventCache.LayoutDuration,
+    };
+
     public async Task<Result<EventSeatMapDto>> Handle(GetEventSeatMapQuery query, CancellationToken cancellationToken)
     {
-        var @event = await db.Events.AsNoTracking().SingleOrDefaultAsync(e => e.Id == query.EventId, cancellationToken);
+        EventLayout layout;
+        try
+        {
+            layout = await cache.GetOrCreateAsync(
+                EventCache.LayoutKey(query.EventId),
+                (db, query.EventId),
+                static async (state, ct) => (await LoadLayoutAsync(state.db, state.EventId, ct)).ValueOrThrowUncached(),
+                LayoutOptions,
+                cancellationToken: cancellationToken);
+        }
+        catch (UncachedFailureException failure)
+        {
+            return failure.Error;
+        }
+
+        // Narrow read (two columns, no join): the only part of the seat map that changes during a sale.
+        var statuses = await db.Seats.AsNoTracking()
+            .Where(s => s.EventId == query.EventId)
+            .Select(s => new { s.Id, s.Status })
+            .ToDictionaryAsync(s => s.Id, s => s.Status, cancellationToken);
+
+        var seats = layout.Seats
+            .Select(s => new SeatDto(s.Id, s.Row, s.Number, s.Price, statuses.GetValueOrDefault(s.Id, SeatStatus.Available)))
+            .ToList();
+
+        return new EventSeatMapDto(layout.Id, layout.Title, layout.Venue, layout.StartsAt, seats);
+    }
+
+    private static async Task<Result<EventLayout>> LoadLayoutAsync(IAppDbContext db, Guid eventId, CancellationToken ct)
+    {
+        var @event = await db.Events.AsNoTracking().SingleOrDefaultAsync(e => e.Id == eventId, ct);
         if (@event is null)
         {
             return EventErrors.NotFound;
         }
 
         var seats = await db.Seats.AsNoTracking()
-            .Where(s => s.EventId == query.EventId)
+            .Where(s => s.EventId == eventId)
             .OrderBy(s => s.Row).ThenBy(s => s.Number)
-            .Select(s => new SeatDto(s.Id, s.Row, s.Number, s.Price, s.Status))
-            .ToListAsync(cancellationToken);
+            .Select(s => new SeatLayout(s.Id, s.Row, s.Number, s.Price))
+            .ToListAsync(ct);
 
-        return new EventSeatMapDto(@event.Id, @event.Title, @event.Venue, @event.StartsAt, seats);
+        return new EventLayout(@event.Id, @event.Title, @event.Venue, @event.StartsAt, seats);
     }
 }
+
+// [ImmutableObject(true)] lets HybridCache hand out the same L1 instance instead of deserializing a defensive copy per hit.
+[ImmutableObject(true)]
+internal sealed record EventLayout(Guid Id, string Title, string Venue, DateTimeOffset StartsAt, IReadOnlyList<SeatLayout> Seats);
+
+[ImmutableObject(true)]
+internal sealed record SeatLayout(Guid Id, string Row, int Number, decimal Price);

@@ -26,7 +26,6 @@ interface Options {
 export function renderWithProviders(ui: ReactNode, { route = '/', path, authUser = null }: Options = {}) {
   const auth: AuthState = {
     user: authUser,
-    token: authUser ? 'test-token' : null,
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),

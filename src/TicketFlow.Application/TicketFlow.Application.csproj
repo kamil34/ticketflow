@@ -6,6 +6,8 @@
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <!-- Only the HybridCache abstraction; the implementation (memory + optional Redis) is wired in Infrastructure. -->
+    <PackageReference Include="Microsoft.Extensions.Caching.Abstractions" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TicketFlow.UnitTests" />

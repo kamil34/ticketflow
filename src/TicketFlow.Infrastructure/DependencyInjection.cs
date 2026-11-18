@@ -7,6 +7,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Common;
 using TicketFlow.Infrastructure.Auth;
+using TicketFlow.Infrastructure.Caching;
 using TicketFlow.Infrastructure.Email;
 using TicketFlow.Infrastructure.Messaging;
 using TicketFlow.Infrastructure.Outbox;
@@ -40,6 +41,8 @@ public static class DependencyInjection
 
         var health = services.AddHealthChecks()
             .AddDbContextCheck<TicketFlowDbContext>("postgres", tags: [ReadyTag]);
+
+        services.AddTicketFlowCaching(configuration, health);
 
         var rabbitSection = configuration.GetSection(RabbitMqOptions.SectionName);
         services.AddOptions<RabbitMqOptions>().Bind(rabbitSection);

@@ -1,6 +1,6 @@
 import { HubConnectionBuilder, HttpTransportType, LogLevel, type HubConnection } from '@microsoft/signalr'
 import { useEffect, useRef } from 'react'
-import { tokenStore } from '../api/client'
+import { getFreshAccessToken } from '../api/client'
 import type { SeatStatus } from '../api/types'
 
 export interface SeatsChanged {
@@ -38,7 +38,8 @@ export function useEventsHub({ eventId, onSubscribed, onSeatsChanged, onReservat
       .withUrl('/hubs/events', {
         skipNegotiation: true,
         transport: HttpTransportType.WebSockets,
-        accessTokenFactory: () => tokenStore.get() ?? '',
+        // In-memory token, refreshed first if it is about to expire (reconnects can happen hours later).
+        accessTokenFactory: async () => (await getFreshAccessToken()) ?? '',
       })
       .withAutomaticReconnect()
       .configureLogging(LogLevel.Warning)

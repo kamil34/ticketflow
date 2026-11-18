@@ -1,5 +1,5 @@
 # Stateful dependencies for a local cluster (kind / minikube / Docker Desktop).
-# In production these would be managed services (e.g. Azure Database for PostgreSQL, Amazon MQ).
+# In production these would be managed services (e.g. Azure Database for PostgreSQL, Amazon MQ, Azure Cache for Redis).
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -100,3 +100,36 @@ spec:
   ports:
     - { name: smtp, port: 1025 }
     - { name: ui, port: 8025 }
+---
+# Cache only (HybridCache L2 shared by the API replicas): no persistence needed, so a Deployment without a volume.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: redis }
+  template:
+    metadata:
+      labels: { app: redis }
+    spec:
+      containers:
+        - name: redis
+          image: redis:8.10-alpine
+          args: ["--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+          ports: [{ containerPort: 6379 }]
+          readinessProbe:
+            exec: { command: ["redis-cli", "ping"] }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 192Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+spec:
+  selector: { app: redis }
+  ports: [{ port: 6379 }]

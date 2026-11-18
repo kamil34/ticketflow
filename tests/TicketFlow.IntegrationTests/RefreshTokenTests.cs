@@ -1,0 +1,229 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using TicketFlow.Application.Auth;
+using static TicketFlow.IntegrationTests.TestHelpers;
+
+namespace TicketFlow.IntegrationTests;
+
+public class RefreshTokenTests(ApiFactory factory)
+{
+    private const string CookieName = "ticketflow_refresh";
+    private const string CsrfHeader = "X-Requested-With";
+
+    [Fact]
+    public async Task Login_SetsHttpOnlySecureStrictCookieScopedToAuthPath()
+    {
+        using var client = CreateClient();
+        var email = await RegisterAsync(client);
+
+        var response = await client.PostAsJsonAsync("/api/auth/login", new LoginCommand(email, Password), Ct);
+
+        response.EnsureSuccessStatusCode();
+        var setCookie = GetSetCookie(response)!.ToLowerInvariant();
+        Assert.Contains("httponly", setCookie);
+        Assert.Contains("secure", setCookie);
+        Assert.Contains("samesite=strict", setCookie);
+        Assert.Contains("path=/api/auth", setCookie);
+
+        var token = ReadCookieValue(response)!;
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        Assert.DoesNotContain(token, body); // refresh token never reaches JavaScript
+        Assert.False(string.IsNullOrEmpty((await response.ReadAsync<AuthResponse>()).AccessToken));
+    }
+
+    [Fact]
+    public async Task Refresh_RotatesTokenAndReturnsWorkingAccessToken()
+    {
+        using var client = CreateClient();
+        var first = await LoginAsync(client);
+
+        var response = await RefreshAsync(client, first);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var second = ReadCookieValue(response);
+        Assert.NotNull(second);
+        Assert.NotEqual(first, second);
+
+        var auth = await response.ReadAsync<AuthResponse>();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/reservations/mine");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(request, Ct)).StatusCode);
+
+        var (old, successor) = await factory.WithDbAsync(async db => (
+            await db.RefreshTokens.AsNoTracking().SingleAsync(t => t.TokenHash == Hash(first), Ct),
+            await db.RefreshTokens.AsNoTracking().SingleAsync(t => t.TokenHash == Hash(second), Ct)));
+        Assert.NotNull(old.RevokedAt);
+        Assert.Equal(successor.Id, old.ReplacedByTokenId);
+        Assert.Equal(old.FamilyId, successor.FamilyId);
+        Assert.Null(successor.RevokedAt);
+    }
+
+    [Fact]
+    public async Task Refresh_ReusingRotatedTokenAfterGracePeriod_RevokesWholeFamily()
+    {
+        using var client = CreateClient();
+        var first = await LoginAsync(client);
+        var second = ReadCookieValue(await RefreshAsync(client, first))!;
+
+        // Pretend the rotation happened long ago, so the replay cannot be a concurrent tab refresh.
+        await factory.WithDbAsync(db => db.RefreshTokens
+            .Where(t => t.TokenHash == Hash(first))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, DateTimeOffset.UtcNow.AddMinutes(-5)), Ct));
+
+        var replay = await RefreshAsync(client, first);
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+
+        // The legitimate successor dies too - the thief and the user are both forced to sign in again.
+        var successor = await RefreshAsync(client, second);
+        Assert.Equal(HttpStatusCode.Unauthorized, successor.StatusCode);
+
+        var familyId = await factory.WithDbAsync(db => db.RefreshTokens.Where(t => t.TokenHash == Hash(first)).Select(t => t.FamilyId).SingleAsync(Ct));
+        var active = await factory.WithDbAsync(db => db.RefreshTokens.CountAsync(t => t.FamilyId == familyId && t.RevokedAt == null, Ct));
+        Assert.Equal(0, active);
+    }
+
+    [Fact]
+    public async Task Refresh_SameTokenTwiceWithinGracePeriod_ReturnsAccessTokenWithoutRotatingAgain()
+    {
+        using var client = CreateClient();
+        var first = await LoginAsync(client);
+        var second = ReadCookieValue(await RefreshAsync(client, first))!;
+
+        // Second tab, same (old) cookie, a moment later.
+        var concurrent = await RefreshAsync(client, first);
+
+        Assert.Equal(HttpStatusCode.OK, concurrent.StatusCode);
+        Assert.Null(GetSetCookie(concurrent)); // keeps the cookie the winner just set
+        Assert.False(string.IsNullOrEmpty((await concurrent.ReadAsync<AuthResponse>()).AccessToken));
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(client, second)).StatusCode); // family still alive
+    }
+
+    [Fact]
+    public async Task Refresh_ParallelRequestsWithSameToken_NeitherFailsAndOnlyOneRotates()
+    {
+        using var client = CreateClient();
+        var first = await LoginAsync(client);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => RefreshAsync(client, first)));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        Assert.Single(responses, r => GetSetCookie(r) is not null);
+        var familyId = await factory.WithDbAsync(db => db.RefreshTokens.Where(t => t.TokenHash == Hash(first)).Select(t => t.FamilyId).SingleAsync(Ct));
+        Assert.Equal(2, await factory.WithDbAsync(db => db.RefreshTokens.CountAsync(t => t.FamilyId == familyId, Ct)));
+    }
+
+    [Fact]
+    public async Task Logout_RevokesFamilyAndClearsCookie()
+    {
+        using var client = CreateClient();
+        var first = await LoginAsync(client);
+        var second = ReadCookieValue(await RefreshAsync(client, first))!;
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout");
+        request.Headers.Add("Cookie", $"{CookieName}={second}");
+        request.Headers.Add(CsrfHeader, "XMLHttpRequest");
+        var logout = await client.SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Contains("expires=thu, 01 jan 1970", GetSetCookie(logout)!.ToLowerInvariant());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(client, second)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Refresh_WithExpiredToken_Returns401()
+    {
+        using var client = CreateClient();
+        var token = await LoginAsync(client);
+        await factory.WithDbAsync(db => db.RefreshTokens
+            .Where(t => t.TokenHash == Hash(token))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.ExpiresAt, DateTimeOffset.UtcNow.AddSeconds(-1)), Ct));
+
+        var response = await RefreshAsync(client, token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Refresh_WithUnknownToken_Returns401()
+    {
+        using var client = CreateClient();
+
+        var response = await RefreshAsync(client, "not-a-real-token");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Refresh_WithoutCsrfHeader_Returns403()
+    {
+        using var client = CreateClient();
+        var token = await LoginAsync(client);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh");
+        request.Headers.Add("Cookie", $"{CookieName}={token}");
+        var response = await client.SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Refresh_WithCookieJarOverHttps_BehavesLikeBrowser()
+    {
+        // Secure cookies are only sent back over https - like a browser.
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+        var email = await RegisterAsync(client);
+        (await client.PostAsJsonAsync("/api/auth/login", new LoginCommand(email, Password), Ct)).EnsureSuccessStatusCode();
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh");
+            request.Headers.Add(CsrfHeader, "XMLHttpRequest");
+            var response = await client.SendAsync(request, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode); // second iteration uses the rotated cookie
+        }
+    }
+
+    // ---------- helpers ----------
+
+    private const string Password = "Passw0rd!";
+
+    private HttpClient CreateClient() => factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+
+    private static async Task<string> RegisterAsync(HttpClient client)
+    {
+        var email = $"refresh-{Guid.NewGuid():N}@test.local";
+        (await client.PostAsJsonAsync("/api/auth/register", new RegisterCommand(email, Password, "Refresh"), Ct)).EnsureSuccessStatusCode();
+        return email;
+    }
+
+    private static async Task<string> LoginAsync(HttpClient client)
+    {
+        var email = await RegisterAsync(client);
+        var response = await client.PostAsJsonAsync("/api/auth/login", new LoginCommand(email, Password), Ct);
+        response.EnsureSuccessStatusCode();
+        return ReadCookieValue(response)!;
+    }
+
+    private static async Task<HttpResponseMessage> RefreshAsync(HttpClient client, string token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh");
+        request.Headers.Add("Cookie", $"{CookieName}={token}");
+        request.Headers.Add(CsrfHeader, "XMLHttpRequest");
+        return await client.SendAsync(request, Ct);
+    }
+
+    private static string? GetSetCookie(HttpResponseMessage response) =>
+        response.Headers.TryGetValues("Set-Cookie", out var values)
+            ? values.FirstOrDefault(v => v.StartsWith($"{CookieName}=", StringComparison.Ordinal))
+            : null;
+
+    private static string? ReadCookieValue(HttpResponseMessage response) =>
+        GetSetCookie(response)?.Split(';')[0][(CookieName.Length + 1)..] is { Length: > 0 } value ? value : null;
+
+    private static string Hash(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+}

@@ -17,6 +17,7 @@ public interface IAppDbContext
     DbSet<Seat> Seats { get; }
     DbSet<Reservation> Reservations { get; }
     DbSet<Ticket> Tickets { get; }
+    DbSet<RefreshToken> RefreshTokens { get; }
 
     /// <exception cref="UniqueConstraintViolationException">A unique index was violated (e.g. a concurrent duplicate insert).</exception>
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

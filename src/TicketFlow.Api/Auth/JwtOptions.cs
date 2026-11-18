@@ -9,5 +9,6 @@ public sealed class JwtOptions
     [Required] public string Issuer { get; set; } = "ticketflow";
     [Required] public string Audience { get; set; } = "ticketflow-web";
     [Required, MinLength(32)] public string SigningKey { get; set; } = string.Empty;
-    public TimeSpan AccessTokenLifetime { get; set; } = TimeSpan.FromHours(2);
+    /// <summary>Kept short: an access token cannot be revoked, the refresh token (cookie) keeps the session alive.</summary>
+    public TimeSpan AccessTokenLifetime { get; set; } = TimeSpan.FromMinutes(15);
 }
