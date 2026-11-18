@@ -8,6 +8,7 @@ data:
   Smtp__Host: mailpit
   Smtp__Port: "1025"
   Database__MigrateOnStartup: "false" # migrations run in the db-migrate Job
+  ConnectionStrings__Redis: redis:6379
   # The local ingress (ticketflow.localtest.me) has no TLS, and browsers drop Secure cookies on plain http.
   # Remove as soon as the ingress terminates TLS.
   RefreshTokens__AllowInsecureCookie: "true"

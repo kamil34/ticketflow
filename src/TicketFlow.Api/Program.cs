@@ -48,7 +48,7 @@ try
     app.MapReservationEndpoints();
     app.MapHub<EventsHub>("/hubs/events");
 
-    // Liveness: the process is up. Readiness: dependencies (Postgres, RabbitMQ) are reachable.
+    // Liveness: the process is up. Readiness: dependencies (Postgres, RabbitMQ) are reachable; Redis only degrades it.
     app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
     app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains(TicketFlow.Infrastructure.DependencyInjection.ReadyTag) });
 
