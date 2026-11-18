@@ -9,6 +9,7 @@ using TicketFlow.Api.Auth;
 using TicketFlow.Api.Common;
 using TicketFlow.Api.Realtime;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Auth;
 using TicketFlow.Domain.Users;
 using TicketFlow.Infrastructure.Messaging;
 
@@ -22,6 +23,7 @@ internal static class ApiServiceCollectionExtensions
     {
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, CurrentUser>();
+        services.AddScoped<IClientContext, ClientContext>();
         services.AddSingleton<ITokenService, JwtTokenService>();
 
         services.AddProblemDetails(options => options.CustomizeProblemDetails = ctx =>
@@ -67,6 +69,7 @@ internal static class ApiServiceCollectionExtensions
             .Bind(configuration.GetSection(JwtOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<RefreshTokenOptions>().Bind(configuration.GetSection(RefreshTokenOptions.SectionName));
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)

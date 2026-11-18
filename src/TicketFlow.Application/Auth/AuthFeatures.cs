@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Domain.Abstractions;
 using TicketFlow.Domain.Users;
@@ -9,6 +10,14 @@ namespace TicketFlow.Application.Auth;
 public sealed record UserDto(Guid Id, string Email, string DisplayName, UserRole Role);
 
 public sealed record AuthResponse(string AccessToken, DateTimeOffset ExpiresAt, UserDto User);
+
+/// <summary>
+/// Outcome of a sign-in or refresh: the JSON body for the client plus, when one was issued, the new refresh token.
+/// The API layer puts the refresh token into an httpOnly cookie - it never appears in a response body.
+/// </summary>
+public sealed record AuthSession(AuthResponse Response, IssuedRefreshToken? RefreshToken);
+
+public sealed record IssuedRefreshToken(string Token, DateTimeOffset ExpiresAt);
 
 // ---------- Register ----------
 
@@ -30,9 +39,11 @@ internal sealed class RegisterCommandHandler(
     IAppDbContext db,
     IPasswordHasher passwordHasher,
     ITokenService tokenService,
-    TimeProvider clock) : ICommandHandler<RegisterCommand, AuthResponse>
+    IClientContext client,
+    IOptions<RefreshTokenOptions> refreshOptions,
+    TimeProvider clock) : ICommandHandler<RegisterCommand, AuthSession>
 {
-    public async Task<Result<AuthResponse>> Handle(RegisterCommand command, CancellationToken cancellationToken)
+    public async Task<Result<AuthSession>> Handle(RegisterCommand command, CancellationToken cancellationToken)
     {
         var email = User.NormalizeEmail(command.Email);
         if (await db.Users.AnyAsync(u => u.Email == email, cancellationToken))
@@ -44,6 +55,7 @@ internal sealed class RegisterCommandHandler(
         user.SetPasswordHash(passwordHasher.Hash(user, command.Password));
 
         db.Users.Add(user);
+        var refreshToken = AuthSessionFactory.StartFamily(db, user, client, refreshOptions.Value, clock.GetUtcNow()); // same transaction
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -53,7 +65,7 @@ internal sealed class RegisterCommandHandler(
             return UserErrors.EmailTaken; // lost a race with a concurrent registration of the same e-mail
         }
 
-        return AuthResponseFactory.Create(user, tokenService);
+        return AuthSessionFactory.Create(user, tokenService, refreshToken);
     }
 }
 
@@ -73,9 +85,12 @@ public sealed class LoginCommandValidator : AbstractValidator<LoginCommand>
 internal sealed class LoginCommandHandler(
     IAppDbContext db,
     IPasswordHasher passwordHasher,
-    ITokenService tokenService) : ICommandHandler<LoginCommand, AuthResponse>
+    ITokenService tokenService,
+    IClientContext client,
+    IOptions<RefreshTokenOptions> refreshOptions,
+    TimeProvider clock) : ICommandHandler<LoginCommand, AuthSession>
 {
-    public async Task<Result<AuthResponse>> Handle(LoginCommand command, CancellationToken cancellationToken)
+    public async Task<Result<AuthSession>> Handle(LoginCommand command, CancellationToken cancellationToken)
     {
         var email = User.NormalizeEmail(command.Email);
         var user = await db.Users.SingleOrDefaultAsync(u => u.Email == email, cancellationToken);
@@ -86,15 +101,28 @@ internal sealed class LoginCommandHandler(
             return UserErrors.InvalidCredentials;
         }
 
-        return AuthResponseFactory.Create(user, tokenService);
+        var refreshToken = AuthSessionFactory.StartFamily(db, user, client, refreshOptions.Value, clock.GetUtcNow());
+        await db.SaveChangesAsync(cancellationToken);
+
+        return AuthSessionFactory.Create(user, tokenService, refreshToken);
     }
 }
 
-internal static class AuthResponseFactory
+internal static class AuthSessionFactory
 {
-    public static AuthResponse Create(User user, ITokenService tokenService)
+    /// <summary>Adds the first token of a new family to the context (the caller saves) and returns its plaintext.</summary>
+    public static IssuedRefreshToken StartFamily(IAppDbContext db, User user, IClientContext client, RefreshTokenOptions options, DateTimeOffset now)
+    {
+        var secret = RefreshTokenSecret.Generate();
+        var token = RefreshToken.Issue(user.Id, RefreshTokenSecret.Hash(secret), now, options.Lifetime, client.IpAddress);
+        db.RefreshTokens.Add(token);
+        return new IssuedRefreshToken(secret, token.ExpiresAt);
+    }
+
+    public static AuthSession Create(User user, ITokenService tokenService, IssuedRefreshToken? refreshToken)
     {
         var token = tokenService.CreateToken(user);
-        return new AuthResponse(token.Token, token.ExpiresAt, new UserDto(user.Id, user.Email, user.DisplayName, user.Role));
+        var response = new AuthResponse(token.Token, token.ExpiresAt, new UserDto(user.Id, user.Email, user.DisplayName, user.Role));
+        return new AuthSession(response, refreshToken);
     }
 }

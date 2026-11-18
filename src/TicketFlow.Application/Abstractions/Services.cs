@@ -22,6 +22,13 @@ public interface ITokenService
 
 public sealed record AccessToken(string Token, DateTimeOffset ExpiresAt);
 
+/// <summary>Facts about the calling client that are not part of the request body.</summary>
+public interface IClientContext
+{
+    /// <summary>Client IP (already resolved from X-Forwarded-For by the API), null outside an HTTP request.</summary>
+    string? IpAddress { get; }
+}
+
 public interface IEmailSender
 {
     Task SendAsync(string to, string subject, string htmlBody, CancellationToken cancellationToken);

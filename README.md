@@ -1,6 +1,8 @@
 # TicketFlow
 
 [![CI](https://github.com/kamil34/ticketflow/actions/workflows/ci.yml/badge.svg)](https://github.com/kamil34/ticketflow/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/kamil34/ticketflow/actions/workflows/codeql.yml/badge.svg)](https://github.com/kamil34/ticketflow/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A real-time seat reservation app for events. C# / .NET 10, ASP.NET Core, EF Core, PostgreSQL, RabbitMQ,
 SignalR, React + TypeScript, Docker and Kubernetes.
@@ -192,3 +194,9 @@ Errors are RFC 9457 `application/problem+json` with a stable `code` (e.g. `Seat.
 - [ ] Outbox retention job and `LISTEN/NOTIFY` to cut relay latency
 - [ ] Refresh tokens
 - [ ] Frontend E2E tests (Playwright)
+
+## Contributing
+
+PRs are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, conventions and the PR flow,
+[docs/engineering.md](docs/engineering.md) covers CI/CD and releases, and [SECURITY.md](SECURITY.md) is for
+reporting vulnerabilities. MIT licensed, see [LICENSE](LICENSE).

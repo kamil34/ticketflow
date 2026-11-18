@@ -8,6 +8,9 @@ data:
   Smtp__Host: mailpit
   Smtp__Port: "1025"
   Database__MigrateOnStartup: "false" # migrations run in the db-migrate Job
+  # The local ingress (ticketflow.localtest.me) has no TLS, and browsers drop Secure cookies on plain http.
+  # Remove as soon as the ingress terminates TLS.
+  RefreshTokens__AllowInsecureCookie: "true"
 ---
 # Example only - in a real cluster use sealed-secrets / External Secrets / a cloud secret store.
 apiVersion: v1
