@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import type { UserRole } from './api/types'
 import { useAuth } from './auth/useAuth'
 import CreateEventPage from './pages/CreateEventPage'
 import EventPage from './pages/EventPage'
 import EventsPage from './pages/EventsPage'
+import GatePage from './pages/GatePage'
 import LoginPage from './pages/LoginPage'
 import ReservationsPage from './pages/ReservationsPage'
 
@@ -21,6 +23,14 @@ function RequireAdmin({ children }: { children: ReactNode }) {
   return user.role === 'Admin' ? children : <Navigate to="/" replace />
 }
 
+/** UX only - the API enforces the same rule with an authorization policy. */
+function RequireRole({ roles, children }: { roles: UserRole[]; children: ReactNode }) {
+  const { user } = useAuth()
+  return user && roles.includes(user.role) ? children : <Navigate to="/" replace />
+}
+
+const GATE_ROLES: UserRole[] = ['Staff', 'Admin']
+
 export default function App() {
   const { user, logout } = useAuth()
 
@@ -32,6 +42,7 @@ export default function App() {
           <NavLink to="/" end>Wydarzenia</NavLink>
           {user && <NavLink to="/reservations">Moje rezerwacje</NavLink>}
           {user?.role === 'Admin' && <NavLink to="/admin/events/new">Nowe wydarzenie</NavLink>}
+          {user && GATE_ROLES.includes(user.role) && <NavLink to="/gate">Bramka</NavLink>}
           {user
             ? <button className="link" onClick={logout}>Wyloguj ({user.displayName})</button>
             : <NavLink to="/login">Zaloguj</NavLink>}
@@ -44,6 +55,10 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/reservations" element={<RequireAuth><ReservationsPage /></RequireAuth>} />
           <Route path="/admin/events/new" element={<RequireAdmin><CreateEventPage /></RequireAdmin>} />
+          <Route
+            path="/gate"
+            element={<RequireAuth><RequireRole roles={GATE_ROLES}><GatePage /></RequireRole></RequireAuth>}
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

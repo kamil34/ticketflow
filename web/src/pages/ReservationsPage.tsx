@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { Reservation, Ticket } from '../api/types'
 import Countdown from '../components/Countdown'
+import TicketCard from '../components/TicketCard'
 import { formatDate, formatMoney } from '../format'
 import { useEventsHub } from '../realtime/useEventsHub'
 
@@ -85,7 +86,7 @@ export default function ReservationsPage() {
             {tickets[r.id] && (
               <ul className="tickets">
                 {tickets[r.id].map(t => (
-                  <li key={t.id}><strong>{t.seatLabel}</strong> <code>{t.code}</code></li>
+                  <TicketCard key={t.id} ticket={t} eventTitle={r.eventTitle} eventStartsAt={r.eventStartsAt} />
                 ))}
               </ul>
             )}
