@@ -60,6 +60,7 @@ services:
       <<: *dotnet-env
       ASPNETCORE_ENVIRONMENT: Development # demo setup: enables Scalar docs + seed data. Never in production.
       Jwt__SigningKey: ${JWT_SIGNING_KEY:-local-compose-signing-key-change-me-0123456789}
+      Tickets__SigningKey: ${TICKETS_SIGNING_KEY:-local-compose-ticket-qr-key-change-me-0123456789}
       Database__MigrateOnStartup: "true"
       Database__Seed: "true"
       OTEL_SERVICE_NAME: ticketflow-api

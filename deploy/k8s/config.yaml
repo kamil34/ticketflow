@@ -20,5 +20,6 @@ stringData:
   ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=ticketflow;Username=ticketflow;Password=ticketflow;Maximum Pool Size=20
   RabbitMq__Password: ticketflow
   Jwt__SigningKey: k8s-example-signing-key-change-me-0123456789
+  Tickets__SigningKey: k8s-example-ticket-qr-key-change-me-0123456789
   POSTGRES_PASSWORD: ticketflow
   RABBITMQ_DEFAULT_PASS: ticketflow
