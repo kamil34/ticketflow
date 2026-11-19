@@ -153,6 +153,12 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("CheckedInAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CheckedInBy")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(12)
@@ -182,10 +188,20 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CheckedInBy");
 
                     b.HasIndex("Code")
                         .IsUnique();
+
+                    b.HasIndex("EventId");
 
                     b.HasIndex("ReservationId");
 
@@ -350,6 +366,11 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("TicketFlow.Domain.Tickets.Ticket", b =>
                 {
+                    b.HasOne("TicketFlow.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("CheckedInBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("TicketFlow.Domain.Reservations.Reservation", null)
                         .WithMany()
                         .HasForeignKey("ReservationId")
