@@ -8,6 +8,7 @@
     <Project Path="src/TicketFlow.Worker/TicketFlow.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TicketFlow.ArchitectureTests/TicketFlow.ArchitectureTests.csproj" />
     <Project Path="tests/TicketFlow.IntegrationTests/TicketFlow.IntegrationTests.csproj" />
     <Project Path="tests/TicketFlow.UnitTests/TicketFlow.UnitTests.csproj" />
   </Folder>
