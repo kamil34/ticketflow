@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Architecture tests use ArchUnitNET (TngTech.ArchUnitNET) rather than NetArchTest.eNhancedEdition:
+    ArchUnitNET is actively maintained (regular releases throughout 2026), ships a first-party xunit.v3
+    integration and gives readable violation messages. NetArchTest.eNhancedEdition has had no release
+    since mid-2025. Conventions that ArchUnitNET cannot express cleanly (open generic interfaces, records,
+    MessageTopology lookups) are checked with plain reflection.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TicketFlow.Domain\TicketFlow.Domain.csproj" />
+    <ProjectReference Include="..\..\src\TicketFlow.Application\TicketFlow.Application.csproj" />
+    <ProjectReference Include="..\..\src\TicketFlow.Contracts\TicketFlow.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\TicketFlow.Infrastructure\TicketFlow.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\TicketFlow.Api\TicketFlow.Api.csproj" />
+    <!-- Aliased: both Api and Worker have a top-level-statements Program class in the global namespace. -->
+    <ProjectReference Include="..\..\src\TicketFlow.Worker\TicketFlow.Worker.csproj" Aliases="worker" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="TngTech.ArchUnitNET.xUnitV3" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

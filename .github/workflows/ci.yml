@@ -30,6 +30,8 @@ jobs:
         run: dotnet format --verify-no-changes --no-restore
       - name: Unit tests
         run: dotnet test --project tests/TicketFlow.UnitTests -c Release --no-build --coverage --coverage-output-format cobertura
+      - name: Architecture tests
+        run: dotnet test --project tests/TicketFlow.ArchitectureTests -c Release --no-build
       - name: Integration tests (Testcontainers / PostgreSQL)
         run: dotnet test --project tests/TicketFlow.IntegrationTests -c Release --no-build
 
