@@ -44,6 +44,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Postgres", _postgres.GetConnectionString());
         builder.UseSetting("RabbitMq:Enabled", "false");
         builder.UseSetting("Jwt:SigningKey", "integration-tests-signing-key-0123456789abcdef");
+        builder.UseSetting("Tickets:SigningKey", "integration-tests-ticket-qr-key-0123456789abcdef");
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Database:Seed", "true");
         builder.UseSetting("RateLimiting:AuthPerMinute", "10000"); // tests register many users from one "IP"

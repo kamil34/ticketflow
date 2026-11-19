@@ -11,6 +11,7 @@ using TicketFlow.Api.Realtime;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Auth;
 using TicketFlow.Domain.Users;
+using TicketFlow.Infrastructure;
 using TicketFlow.Infrastructure.Messaging;
 
 namespace TicketFlow.Api;
@@ -41,6 +42,7 @@ internal static class ApiServiceCollectionExtensions
             .AllowCredentials()));
 
         services.AddJwtAuthentication(configuration);
+        services.AddTicketTokens(configuration);
 
         // Behind nginx / an ingress the TCP peer is the proxy. Without this, RemoteIpAddress is the proxy's IP
         // and per-IP rate limiting would throttle all users together. The app is only reachable through the
@@ -103,6 +105,7 @@ internal static class ApiServiceCollectionExtensions
             });
 
         services.AddAuthorizationBuilder()
-            .AddPolicy(AuthConstants.AdminPolicy, policy => policy.RequireRole(nameof(UserRole.Admin)));
+            .AddPolicy(AuthConstants.AdminPolicy, policy => policy.RequireRole(nameof(UserRole.Admin)))
+            .AddPolicy(AuthConstants.StaffPolicy, policy => policy.RequireRole(nameof(UserRole.Staff), nameof(UserRole.Admin)));
     }
 }

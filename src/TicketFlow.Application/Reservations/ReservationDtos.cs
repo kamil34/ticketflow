@@ -17,7 +17,9 @@ public sealed record ReservationDto(
     decimal TotalPrice,
     IReadOnlyList<ReservationItemDto> Items);
 
-public sealed record TicketDto(Guid Id, string Code, string SeatLabel, decimal Price, DateTimeOffset IssuedAt);
+/// <param name="QrToken">Signed payload rendered as the ticket's QR code (see ITicketTokenService).</param>
+public sealed record TicketDto(
+    Guid Id, string Code, string SeatLabel, decimal Price, DateTimeOffset IssuedAt, DateTimeOffset? CheckedInAt, string QrToken);
 
 internal static class ReservationMapping
 {

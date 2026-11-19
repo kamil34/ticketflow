@@ -25,7 +25,7 @@ internal sealed class GetMyReservationsQueryHandler(IAppDbContext db, ICurrentUs
     }
 }
 
-internal sealed class GetReservationTicketsQueryHandler(IAppDbContext db, ICurrentUser currentUser)
+internal sealed class GetReservationTicketsQueryHandler(IAppDbContext db, ICurrentUser currentUser, ITicketTokenService tokens)
     : IQueryHandler<GetReservationTicketsQuery, IReadOnlyList<TicketDto>>
 {
     public async Task<Result<IReadOnlyList<TicketDto>>> Handle(GetReservationTicketsQuery query, CancellationToken cancellationToken)
@@ -37,10 +37,15 @@ internal sealed class GetReservationTicketsQueryHandler(IAppDbContext db, ICurre
             return ReservationErrors.NotFound;
         }
 
-        return await db.Tickets.AsNoTracking()
+        var tickets = await db.Tickets.AsNoTracking()
             .Where(t => t.ReservationId == query.ReservationId)
             .OrderBy(t => t.SeatLabel)
-            .Select(t => new TicketDto(t.Id, t.Code, t.SeatLabel, t.Price, t.IssuedAt))
             .ToListAsync(cancellationToken);
+
+        // The QR token is derived (HMAC), not stored: nothing to migrate, and a leaked key is fixed by rotating it.
+        return tickets
+            .Select(t => new TicketDto(
+                t.Id, t.Code, t.SeatLabel, t.Price, t.IssuedAt, t.CheckedInAt, tokens.CreateToken(t.Id, t.EventId)))
+            .ToList();
     }
 }

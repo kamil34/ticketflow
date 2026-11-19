@@ -33,3 +33,16 @@ public interface IEmailSender
 {
     Task SendAsync(string to, string subject, string htmlBody, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Issues and verifies the tamper-proof payload encoded in a ticket's QR code.
+/// Verification is offline (no database hit), so forged codes are rejected before any lookup.
+/// </summary>
+public interface ITicketTokenService
+{
+    string CreateToken(Guid ticketId, Guid eventId);
+
+    bool TryValidate(string? token, out TicketTokenClaims claims);
+}
+
+public readonly record struct TicketTokenClaims(Guid TicketId, Guid EventId);

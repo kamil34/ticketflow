@@ -21,10 +21,16 @@ internal static class ResultExtensions
             _ => StatusCodes.Status500InternalServerError,
         };
 
+        var extensions = new Dictionary<string, object?> { ["code"] = error.Code };
+        foreach (var (key, value) in error.Metadata ?? new Dictionary<string, object?>())
+        {
+            extensions.TryAdd(key, value);
+        }
+
         return TypedResults.Problem(
             statusCode: status,
             title: error.Code,
             detail: error.Message,
-            extensions: new Dictionary<string, object?> { ["code"] = error.Code });
+            extensions: extensions);
     }
 }

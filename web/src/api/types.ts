@@ -1,7 +1,7 @@
 // Mirrors the DTOs exposed by TicketFlow.Api (enums are serialized as strings).
 export type SeatStatus = 'Available' | 'Held' | 'Sold'
 export type ReservationStatus = 'Pending' | 'Confirmed' | 'Expired' | 'Cancelled'
-export type UserRole = 'Customer' | 'Admin'
+export type UserRole = 'Customer' | 'Admin' | 'Staff'
 
 export interface User {
   id: string
@@ -95,6 +95,35 @@ export interface Ticket {
   seatLabel: string
   price: number
   issuedAt: string
+  checkedInAt: string | null
+  /** Signed payload rendered as the QR code - scanned at the venue gate. */
+  qrToken: string
+}
+
+export interface CheckInEvent {
+  id: string
+  title: string
+  venue: string
+  startsAt: string
+  checkInOpensAt: string
+  checkInClosesAt: string
+  isOpen: boolean
+}
+
+export interface CheckInResult {
+  ticketId: string
+  code: string
+  seatLabel: string
+  holderName: string
+  eventId: string
+  eventTitle: string
+  checkedInAt: string
+}
+
+export interface CheckInStats {
+  eventId: string
+  checkedIn: number
+  total: number
 }
 
 /** RFC 9457 ProblemDetails returned by the API for every error. */
@@ -104,4 +133,8 @@ export interface ProblemDetails {
   status?: number
   code?: string
   errors?: Record<string, string[]>
+  /** Ticket.AlreadyCheckedIn: when the ticket was used. */
+  checkedInAt?: string
+  /** Ticket.CheckInNotOpen: when the gate opens. */
+  opensAt?: string
 }

@@ -52,6 +52,13 @@ internal sealed class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         // A seat can be sold only once - last line of defence against duplicate ticket issuing.
         builder.HasIndex(t => t.SeatId).IsUnique();
         builder.HasIndex(t => t.ReservationId);
+        builder.HasIndex(t => t.EventId); // gate counter: tickets / checked-in per event
+
+        // xmin: two gates scanning the same ticket -> the second UPDATE matches 0 rows -> 409.
+        builder.Property(t => t.Version).IsRowVersion();
+        builder.Ignore(t => t.IsCheckedIn);
+        builder.HasOne<User>().WithMany().HasForeignKey(t => t.CheckedInBy).OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne<Reservation>().WithMany().HasForeignKey(t => t.ReservationId).OnDelete(DeleteBehavior.Restrict);
     }
 }

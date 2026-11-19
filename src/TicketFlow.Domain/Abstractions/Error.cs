@@ -12,6 +12,9 @@ public enum ErrorType
 
 public sealed record Error(string Code, string Message, ErrorType Type)
 {
+    /// <summary>Optional machine-readable details (e.g. when a ticket was already used), exposed as ProblemDetails extensions.</summary>
+    public IReadOnlyDictionary<string, object?>? Metadata { get; init; }
+
     public static Error Validation(string code, string message) => new(code, message, ErrorType.Validation);
     public static Error NotFound(string code, string message) => new(code, message, ErrorType.NotFound);
     public static Error Conflict(string code, string message) => new(code, message, ErrorType.Conflict);

@@ -12,6 +12,7 @@ using TicketFlow.Infrastructure.Email;
 using TicketFlow.Infrastructure.Messaging;
 using TicketFlow.Infrastructure.Outbox;
 using TicketFlow.Infrastructure.Persistence;
+using TicketFlow.Infrastructure.Tickets;
 
 namespace TicketFlow.Infrastructure;
 
@@ -55,6 +56,20 @@ public static class DependencyInjection
             health.AddCheck<RabbitMqHealthCheck>("rabbitmq", HealthStatus.Unhealthy, [ReadyTag]);
         }
 
+        return services;
+    }
+
+    /// <summary>
+    /// Ticket QR signing. Opt-in (only the API calls it) so the worker does not need - and cannot leak - the key.
+    /// The key is validated at startup: a missing secret must fail the deployment, not the first gate scan.
+    /// </summary>
+    public static IServiceCollection AddTicketTokens(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<TicketTokenOptions>()
+            .Bind(configuration.GetSection(TicketTokenOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<ITicketTokenService, TicketTokenService>();
         return services;
     }
 

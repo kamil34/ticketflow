@@ -31,6 +31,7 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 - Hot read endpoints. HybridCache (memory L1 + Redis L2) with stampede protection and tag invalidation. Seat statuses are never cached on purpose ([details](docs/features/caching.md)).
 - Testing messaging for real. Integration tests against a real RabbitMQ (Testcontainers): relay to consumer, duplicate delivery, poison message to DLQ.
 - Proof under load. k6 with 500 users on one seat gives exactly 1 sale, 499 x `409` and 0 errors ([results](tests/load/README.md#results-local-run-macbook-with-8-gb-ram-whole-stack-in-docker-compose)).
+- Forged QR tickets, or one ticket scanned at two gates at once. HMAC-signed compact QR token plus `xmin` on the ticket, so exactly one gate lets it in ([details](docs/features/qr-check-in.md)).
 
 ## Architecture
 
@@ -71,7 +72,9 @@ tests/
   TicketFlow.UnitTests         xUnit, domain rules and message contracts.
   TicketFlow.IntegrationTests  xUnit + WebApplicationFactory + Testcontainers (real PostgreSQL), incl. a concurrency test;
                                messaging tests against a real RabbitMQ (outbox -> broker -> Worker consumer, inbox, DLQ).
+  TicketFlow.ArchitectureTests  ArchUnitNET rules for layering and conventions (ADR 0004).
   load/                        k6 scripts: same-seat contention (exactly one 201) and read throughput.
+e2e/                         Playwright E2E tests (purchase, real-time seat map, conflicts, admin) against docker compose, see e2e/README.md.
 web/                         React 19 + TypeScript + Vite, SignalR client.
 deploy/k8s/                  Kubernetes manifests (Kustomize): Deployments, probes, migration Job, Ingress.
 docs/adr/                    Architecture Decision Records.
@@ -116,7 +119,9 @@ Open Jaeger at http://localhost:16686, pick service `ticketflow-api` and the `PO
 - Security: JWT bearer auth, role-based authorization policies, PBKDF2 password hashing, rate limiting
 - Frontend: React 19, TypeScript, Vite, React Router, @microsoft/signalr
 - Testing: xUnit v3, Testcontainers, WebApplicationFactory, Microsoft.Testing.Platform, code coverage
+- Architecture tests: ArchUnitNET
 - Frontend testing: Vitest, Testing Library (React, user-event, jest-dom), jsdom
+- E2E: Playwright
 - DevOps: Docker (multi-stage, non-root images), Docker Compose, Kubernetes (Kustomize), GitHub Actions CI (build, test, lint, push images to GHCR)
 - Practices: Clean Architecture, DDD (aggregates, domain events), CQRS, Result pattern, RFC 9457 ProblemDetails, health checks (liveness/readiness), central package management, warnings as errors with .NET analyzers
 
@@ -135,7 +140,7 @@ docker compose up --build
 - Mailpit (ticket e-mails): http://localhost:8025
 - Jaeger (traces): http://localhost:16686
 
-Demo accounts (seeded): `demo@ticketflow.local` / `Demo1234!`, admin: `admin@ticketflow.local` / `Admin123!`.
+Demo accounts (seeded): `demo@ticketflow.local` / `Demo1234!`, admin: `admin@ticketflow.local` / `Admin123!`, gate staff: `staff@ticketflow.local` / `Staff123!`.
 
 To see the real-time part, open the same event in two browser windows (one incognito, two different users)
 and reserve a seat in one. It turns yellow in the other right away.
@@ -159,6 +164,9 @@ cd web && npm test                                    # frontend, Vitest + Testi
 
 The integration tests start PostgreSQL and RabbitMQ containers through Testcontainers. Load tests (k6) are in
 [`tests/load`](tests/load/README.md).
+Browser tests (Playwright) run against the compose stack, see [e2e/README.md](e2e/README.md). They also run nightly
+in GitHub Actions. The architecture tests are part of `dotnet test` and break the build if someone breaks the layering
+([ADR 0004](docs/adr/0004-architecture-tests.md)).
 
 ### Database migrations
 
@@ -189,6 +197,8 @@ kubectl apply -k deploy/k8s     # images are pushed to GHCR by CI on every merge
 | POST | `/api/reservations/{id}/confirm` | User | Pay (simulated), `410` if the hold expired |
 | POST | `/api/reservations/{id}/cancel` | User | Release seats |
 | GET | `/api/reservations/{id}/tickets` | User | Issued tickets |
+| POST | `/api/check-in` | Staff | Admit a ticket from its QR token |
+| GET | `/api/events/{id}/check-in-stats` | Staff | Checked-in count for the gate page |
 | WS | `/hubs/events` | optional | `SeatsChanged`, `ReservationChanged` |
 | GET | `/health/live`, `/health/ready` | - | Kubernetes probes |
 
@@ -198,7 +208,6 @@ Errors are RFC 9457 `application/problem+json` with a stable `code` (e.g. `Seat.
 
 - [ ] Payment provider webhook (Stripe test mode) instead of the simulated confirm
 - [ ] Outbox retention job and `LISTEN/NOTIFY` to cut relay latency
-- [ ] Frontend E2E tests (Playwright)
 
 ## Contributing
 

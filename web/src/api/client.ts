@@ -1,5 +1,6 @@
 import type {
-  AuthResponse, CreatedResource, CreateEventRequest, EventSeatMap, EventSummary, PagedResult, ProblemDetails, Reservation, Ticket,
+  AuthResponse, CheckInEvent, CheckInResult, CheckInStats, CreatedResource, CreateEventRequest, EventSeatMap,
+  EventSummary, PagedResult, ProblemDetails, Reservation, Ticket,
 } from './types'
 
 /** Reads the JWT "exp" claim (no signature check - the server does that). */
@@ -140,4 +141,8 @@ export const api = {
   confirm: (id: string) => post<Reservation>(`/api/reservations/${id}/confirm`),
   cancel: (id: string) => post<Reservation>(`/api/reservations/${id}/cancel`),
   tickets: (id: string) => request<Ticket[]>(`/api/reservations/${id}/tickets`),
+
+  checkInEvents: () => request<CheckInEvent[]>('/api/check-in/events'),
+  checkIn: (eventId: string, token: string) => post<CheckInResult>('/api/check-in', { eventId, token }),
+  checkInStats: (eventId: string) => request<CheckInStats>(`/api/events/${eventId}/check-in-stats`),
 }
