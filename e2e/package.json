@@ -1,0 +1,19 @@
+{
+  "name": "ticketflow-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "description": "End-to-end tests (Playwright) for TicketFlow running against the docker compose stack.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.0",
+    "@types/node": "^24.19.2",
+    "typescript": "~7.0.2"
+  }
+}
