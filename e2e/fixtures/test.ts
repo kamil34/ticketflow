@@ -4,8 +4,8 @@ import { ADMIN_USER, DEMO_USER, TicketFlowApi, type CreatedEvent, type Credentia
 // ---------- UI helpers ----------
 
 /**
- * Logs in through the login form. Deliberately does not touch storage: the app is moving
- * from a localStorage JWT to an in-memory access token + httpOnly refresh cookie.
+ * Logs in through the login form. Deliberately does not touch storage: the access token lives in memory
+ * and the refresh token in an httpOnly cookie, so there is nothing to inject anyway.
  */
 export async function loginAs(page: Page, user: Credentials) {
   if (!page.url().includes('/login')) await page.goto('/login')

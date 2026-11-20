@@ -26,8 +26,9 @@ time to fix it before going public.
   lifetime and signature are validated with a small clock skew. The signing key must be at least 32
   characters and is checked on startup. SignalR takes the token from the query string only on `/hubs/*`,
   because browsers can't set headers on WebSocket requests.
-- **Authorization:** endpoints need an authenticated user, and admin operations (like creating events)
-  need the `Admin` role. Users only see their own reservations and tickets.
+- **Authorization:** endpoints need an authenticated user, admin operations (like creating events) need the
+  `Admin` role, and the gate check-in endpoints need `Staff` or `Admin`. Users only see their own reservations
+  and tickets.
 - **Passwords:** hashed with ASP.NET Core Identity's PBKDF2 hasher. Login verifies a dummy hash for unknown
   accounts, so response time doesn't reveal whether an e-mail is registered.
 - **Rate limiting:** per-IP sliding window on `/api/auth/*` (credential stuffing) and per-user fixed window on

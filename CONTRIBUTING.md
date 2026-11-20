@@ -19,7 +19,7 @@ dotnet tool restore                                  # dotnet-ef
 docker compose up --build
 
 # ...or only the infrastructure, and the apps from your IDE / terminal
-docker compose -f docker-compose.infra.yml up -d     # PostgreSQL, RabbitMQ, Mailpit
+docker compose -f docker-compose.infra.yml up -d     # PostgreSQL, RabbitMQ, Redis, Mailpit, Jaeger
 dotnet run --project src/TicketFlow.Api              # migrates + seeds in Development
 dotnet run --project src/TicketFlow.Worker
 cd web && npm ci && npm run dev

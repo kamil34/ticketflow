@@ -149,7 +149,7 @@ and reserve a seat in one. It turns yellow in the other right away.
 ### Without containers for the apps
 
 ```bash
-docker compose -f docker-compose.infra.yml up -d     # PostgreSQL, RabbitMQ, Mailpit, Jaeger
+docker compose -f docker-compose.infra.yml up -d     # PostgreSQL, RabbitMQ, Redis, Mailpit, Jaeger
 dotnet run --project src/TicketFlow.Api              # http://localhost:5080 (migrates + seeds in Development)
 dotnet run --project src/TicketFlow.Worker
 cd web && npm install && npm run dev                 # http://localhost:5173 (proxies /api and /hubs)
@@ -199,6 +199,7 @@ kubectl apply -k deploy/k8s     # images are pushed to GHCR by CI on every merge
 | POST | `/api/reservations/{id}/cancel` | User | Release seats |
 | GET | `/api/reservations/{id}/tickets` | User | Issued tickets |
 | POST | `/api/check-in` | Staff | Admit a ticket from its QR token |
+| GET | `/api/check-in/events` | Staff | Events a gate can admit to right now |
 | GET | `/api/events/{id}/check-in-stats` | Staff | Checked-in count for the gate page |
 | POST | `/api/events/{id}/waitlist` | User | Join the waitlist (sold-out events) |
 | GET | `/api/events/{id}/waitlist/me` | User | My position in the queue |
