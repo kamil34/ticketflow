@@ -74,7 +74,9 @@ internal sealed class SendTicketsEmailCommandHandler(IAppDbContext db, IEmailSen
 
         body.Append("</ul><p>See you there!</p>");
 
-        await emailSender.SendAsync(data.Email, $"Your tickets: {data.Title}", body.ToString(), cancellationToken);
+        // Events created before titles were validated may still contain line breaks, which a mail subject rejects.
+        var subject = $"Your tickets: {string.Concat(data.Title.Select(c => char.IsControl(c) ? ' ' : c))}";
+        await emailSender.SendAsync(data.Email, subject, body.ToString(), cancellationToken);
         return true;
     }
 }

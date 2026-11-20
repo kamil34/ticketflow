@@ -27,6 +27,37 @@ public class EventTests(ApiFactory factory)
         Assert.Single(page.Items);
     }
 
+    [Theory]
+    [InlineData("%")]
+    [InlineData("_")]
+    public async Task GetEvents_WildcardCharactersInSearch_AreMatchedLiterally(string search)
+    {
+        var page = await factory.CreateClient().GetEventsAsync($"?search={Uri.EscapeDataString(search)}");
+
+        Assert.NotNull(page);
+        Assert.Empty(page.Items); // no event title or venue contains % or _
+    }
+
+    [Fact]
+    public async Task GetEvents_PageOutOfRange_Returns400()
+    {
+        var response = await factory.CreateClient().GetAsync("/api/events?page=50000000", Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateEvent_TitleWithLineBreak_Returns400()
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+        var command = new CreateEventCommand("Line\r\nBreak", "Hall", DateTimeOffset.UtcNow.AddDays(1), [new SeatRowDefinition("A", 1, 1)]);
+
+        var response = await admin.PostAsJsonAsync("/api/events", command, ApiFactory.Json, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("control characters", await response.Content.ReadAsStringAsync(Ct));
+    }
+
     [Fact]
     public async Task CreateEvent_AsCustomer_Returns403()
     {

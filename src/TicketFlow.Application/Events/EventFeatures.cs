@@ -38,16 +38,21 @@ public sealed class CreateEventCommandValidator : AbstractValidator<CreateEventC
 {
     public CreateEventCommandValidator()
     {
-        RuleFor(x => x.Title).NotEmpty().MaximumLength(Event.TitleMaxLength);
-        RuleFor(x => x.Venue).NotEmpty().MaximumLength(Event.VenueMaxLength);
+        // No control characters: the title also ends up in e-mail subjects, where a line break is rejected.
+        RuleFor(x => x.Title).NotEmpty().MaximumLength(Event.TitleMaxLength).Must(NoControlCharacters)
+            .WithMessage("Title must not contain line breaks or other control characters.");
+        RuleFor(x => x.Venue).NotEmpty().MaximumLength(Event.VenueMaxLength).Must(NoControlCharacters)
+            .WithMessage("Venue must not contain line breaks or other control characters.");
         RuleFor(x => x.Rows).NotEmpty();
-        RuleForEach(x => x.Rows).ChildRules(row =>
+        RuleForEach(x => x.Rows).NotNull().ChildRules(row =>
         {
             row.RuleFor(r => r.Row).NotEmpty().MaximumLength(5);
             row.RuleFor(r => r.SeatCount).InclusiveBetween(1, 100);
             row.RuleFor(r => r.Price).GreaterThanOrEqualTo(0).PrecisionScale(10, 2, ignoreTrailingZeros: true);
         });
     }
+
+    private static bool NoControlCharacters(string? value) => value is null || !value.Any(char.IsControl);
 }
 
 internal sealed class CreateEventCommandHandler(IAppDbContext db, HybridCache cache, TimeProvider clock)
@@ -77,10 +82,15 @@ internal sealed class CreateEventCommandHandler(IAppDbContext db, HybridCache ca
 
 public sealed record GetEventsQuery(string? Search, int Page = 1, int PageSize = 20) : ICachedQuery
 {
+    public const int MaxPage = 1000;
+    private const int MaxCachedPage = 5;
+
     // Explicit implementation: keeps these out of [AsParameters] binding and the OpenAPI document.
     // Only the browse pages (no search) are cached: they take nearly all traffic, while search terms are an
     // unbounded, user-controlled key space with a poor hit rate.
-    string? ICachedQuery.CacheKey => string.IsNullOrWhiteSpace(Search) ? $"events:list:p{Page}:s{PageSize}" : null;
+    // Deep pages are rare, so they are not cached either - otherwise every page number would be a new cache entry.
+    string? ICachedQuery.CacheKey =>
+        string.IsNullOrWhiteSpace(Search) && Page <= MaxCachedPage ? $"events:list:p{Page}:s{PageSize}" : null;
 
     IReadOnlyCollection<string> ICachedQuery.CacheTags => [EventCache.ListTag];
 
@@ -91,7 +101,7 @@ public sealed class GetEventsQueryValidator : AbstractValidator<GetEventsQuery>
 {
     public GetEventsQueryValidator()
     {
-        RuleFor(x => x.Page).GreaterThanOrEqualTo(1);
+        RuleFor(x => x.Page).InclusiveBetween(1, GetEventsQuery.MaxPage);
         RuleFor(x => x.PageSize).InclusiveBetween(1, 100);
         RuleFor(x => x.Search).MaximumLength(100);
     }
@@ -108,9 +118,10 @@ internal sealed class GetEventsQueryHandler(IAppDbContext db, TimeProvider clock
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             // Case-insensitive search kept provider-agnostic (translates to LOWER(...) LIKE ...).
-            var pattern = $"%{query.Search.Trim().ToLowerInvariant()}%";
+            // % and _ typed by the user are matched literally, not as wildcards.
+            var pattern = $"%{EscapeLike(query.Search.Trim().ToLowerInvariant())}%";
 #pragma warning disable CA1304, CA1311 // Expression is translated to SQL LOWER(), not executed in .NET.
-            events = events.Where(e => EF.Functions.Like(e.Title.ToLower(), pattern) || EF.Functions.Like(e.Venue.ToLower(), pattern));
+            events = events.Where(e => EF.Functions.Like(e.Title.ToLower(), pattern, LikeEscape) || EF.Functions.Like(e.Venue.ToLower(), pattern, LikeEscape));
 #pragma warning restore CA1304, CA1311
         }
 
@@ -132,6 +143,13 @@ internal sealed class GetEventsQueryHandler(IAppDbContext db, TimeProvider clock
 
         return new PagedResult<EventSummaryDto>(items, query.Page, query.PageSize, total);
     }
+
+    private const string LikeEscape = "\\";
+
+    private static string EscapeLike(string value) =>
+        value.Replace(LikeEscape, LikeEscape + LikeEscape, StringComparison.Ordinal)
+            .Replace("%", LikeEscape + "%", StringComparison.Ordinal)
+            .Replace("_", LikeEscape + "_", StringComparison.Ordinal);
 }
 
 // ---------- Seat map ----------

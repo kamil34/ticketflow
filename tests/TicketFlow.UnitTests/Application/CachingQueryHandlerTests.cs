@@ -93,6 +93,7 @@ public sealed class CachingQueryHandlerTests : IDisposable
         Assert.Equal("events:list:p2:s20", browse.CacheKey);
         Assert.Contains(EventCache.ListTag, browse.CacheTags);
         Assert.Null(search.CacheKey);
+        Assert.Null(((ICachedQuery)new GetEventsQuery(null, Page: 6)).CacheKey); // deep pages bypass the cache
     }
 
     [Fact]
