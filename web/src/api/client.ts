@@ -1,6 +1,6 @@
 import type {
   AuthResponse, CheckInEvent, CheckInResult, CheckInStats, CreatedResource, CreateEventRequest, EventSeatMap,
-  EventSummary, PagedResult, ProblemDetails, Reservation, Ticket,
+  EventSummary, PagedResult, ProblemDetails, Reservation, Ticket, WaitlistEntry,
 } from './types'
 
 /** Reads the JWT "exp" claim (no signature check - the server does that). */
@@ -145,4 +145,14 @@ export const api = {
   checkInEvents: () => request<CheckInEvent[]>('/api/check-in/events'),
   checkIn: (eventId: string, token: string) => post<CheckInResult>('/api/check-in', { eventId, token }),
   checkInStats: (eventId: string) => request<CheckInStats>(`/api/events/${eventId}/check-in-stats`),
+
+  joinWaitlist: (eventId: string, requestedSeats: number) =>
+    post<WaitlistEntry>(`/api/events/${eventId}/waitlist`, { requestedSeats }),
+  leaveWaitlist: (eventId: string) => request<void>(`/api/events/${eventId}/waitlist`, { method: 'DELETE' }),
+  /** Resolves to null when the user is not on the waitlist of this event. */
+  myWaitlistEntry: (eventId: string) =>
+    request<WaitlistEntry>(`/api/events/${eventId}/waitlist/me`).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return null
+      throw e
+    }),
 }

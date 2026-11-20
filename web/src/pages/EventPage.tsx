@@ -3,8 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import type { EventSeatMap, Seat } from '../api/types'
 import { useAuth } from '../auth/useAuth'
+import OfferBanner from '../components/OfferBanner'
+import WaitlistPanel from '../components/WaitlistPanel'
 import { formatDate, formatMoney } from '../format'
-import { useEventsHub, type SeatsChanged } from '../realtime/useEventsHub'
+import { useEventsHub, type SeatsChanged, type WaitlistOffer } from '../realtime/useEventsHub'
 
 const MAX_SEATS = 6
 
@@ -16,6 +18,9 @@ export default function EventPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [offer, setOffer] = useState<WaitlistOffer | null>(null)
+  // Bumped on every live seat change, so the waitlist panel refreshes the user's position.
+  const [waitlistRefresh, setWaitlistRefresh] = useState(0)
 
   // Several loads can overlap (initial load, hub subscribed, reconnect) - only the newest one may win.
   const latestLoad = useRef(0)
@@ -43,8 +48,13 @@ export default function EventPage() {
       const next = new Set([...sel].filter(id => !changed.has(id)))
       return next.size === sel.size ? sel : next
     })
+    setWaitlistRefresh(k => k + 1)
   }, [])
-  useEventsHub({ eventId, onSeatsChanged, onSubscribed: loadMap })
+  const onWaitlistOffer = useCallback((n: WaitlistOffer) => {
+    setOffer(n)
+    setWaitlistRefresh(k => k + 1)
+  }, [])
+  useEventsHub({ eventId, onSeatsChanged, onSubscribed: loadMap, onWaitlistOffer })
 
   const rows = useMemo(() => {
     const grouped = new Map<string, Seat[]>()
@@ -52,6 +62,7 @@ export default function EventPage() {
     return [...grouped.entries()]
   }, [map])
 
+  const soldOut = !!map && !map.seats.some(s => s.status === 'Available')
   const selectedSeats = map?.seats.filter(s => selected.has(s.id)) ?? []
   const total = selectedSeats.reduce((sum, s) => sum + s.price, 0)
 
@@ -90,6 +101,8 @@ export default function EventPage() {
     <section>
       <h1>{map.title}</h1>
       <p className="muted">{map.venue} · {formatDate(map.startsAt)}</p>
+      {offer && <OfferBanner offer={offer} onClose={() => setOffer(null)} />}
+      <WaitlistPanel eventId={eventId} soldOut={soldOut} loggedIn={!!user} refreshKey={waitlistRefresh} />
 
       <div className="stage">SCENA</div>
       <div className="seat-map" role="grid" aria-label="Mapa miejsc">

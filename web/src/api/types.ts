@@ -2,6 +2,7 @@
 export type SeatStatus = 'Available' | 'Held' | 'Sold'
 export type ReservationStatus = 'Pending' | 'Confirmed' | 'Expired' | 'Cancelled'
 export type UserRole = 'Customer' | 'Admin' | 'Staff'
+export type WaitlistStatus = 'Waiting' | 'Offered' | 'Fulfilled' | 'Expired' | 'Left'
 
 export interface User {
   id: string
@@ -87,6 +88,21 @@ export interface Reservation {
   ticketsIssued: boolean
   totalPrice: number
   items: ReservationItem[]
+  /** True when the reservation was created automatically from a waitlist offer. */
+  fromWaitlist: boolean
+}
+
+export interface WaitlistEntry {
+  id: string
+  eventId: string
+  status: WaitlistStatus
+  requestedSeats: number
+  joinedAt: string
+  /** 1-based place in the queue; null once seats were offered. */
+  position: number | null
+  waitingCount: number
+  offeredReservationId: string | null
+  offerExpiresAt: string | null
 }
 
 export interface Ticket {

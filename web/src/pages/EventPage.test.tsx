@@ -9,7 +9,7 @@ import EventPage from './EventPage'
 
 vi.mock('../api/client', async importOriginal => ({
   ...(await importOriginal<typeof import('../api/client')>()),
-  api: { getSeatMap: vi.fn(), reserve: vi.fn() },
+  api: { getSeatMap: vi.fn(), reserve: vi.fn(), myWaitlistEntry: vi.fn() },
 }))
 vi.mock('../realtime/useEventsHub', () => ({ useEventsHub: vi.fn() }))
 
@@ -43,6 +43,7 @@ describe('EventPage seat selection', () => {
   beforeEach(() => {
     vi.mocked(api.getSeatMap).mockResolvedValue(structuredClone(seatMap))
     vi.mocked(api.reserve).mockReset()
+    vi.mocked(api.myWaitlistEntry).mockResolvedValue(null)
   })
 
   it('updates the selected seats and the total price', async () => {
@@ -97,5 +98,23 @@ describe('EventPage seat selection', () => {
 
     expect(api.reserve).toHaveBeenCalledWith('e1', ['a4', 'a5'])
     expect(screen.getByTestId('location')).toHaveTextContent('/reservations')
+  })
+
+  it('offers the waitlist only when the event is sold out', async () => {
+    await renderEventPage()
+    expect(screen.queryByRole('region', { name: 'Lista oczekujących' })).not.toBeInTheDocument()
+
+    act(() => hub().onSeatsChanged?.({ eventId: 'e1', seatIds: seatMap.seats.map(s => s.id), status: 'Sold' }))
+
+    expect(await screen.findByRole('button', { name: 'Dołącz do listy oczekujących' })).toBeInTheDocument()
+  })
+
+  it('shows a banner when a waitlist offer arrives live', async () => {
+    await renderEventPage()
+
+    act(() => hub().onWaitlistOffer?.({ eventId: 'e1', reservationId: 'r1', seatCount: 2, expiresAt: '2030-06-01T17:00:00Z' }))
+
+    expect(screen.getByText(/Zwolniły się miejsca z listy oczekujących \(2\)/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Zapłać teraz' })).toHaveAttribute('href', '/reservations')
   })
 })
