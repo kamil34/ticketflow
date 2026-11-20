@@ -3,6 +3,9 @@ using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using RabbitMQ.Client;
+using RabbitMQ.Client.Events;
+using RabbitMQ.Client.Exceptions;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Reservations;
 using TicketFlow.Domain.Events;
@@ -93,6 +96,41 @@ public class BackgroundProcessingTests(ApiFactory factory)
         var published = publisher.Published.ToList();
         Assert.Equal(published.Count, published.Distinct().Count()); // FOR UPDATE SKIP LOCKED: no row published twice
         Assert.All(ours, id => Assert.Contains(id, published));
+    }
+
+    [Fact]
+    public async Task OutboxProcessor_BrokerDown_DoesNotUseUpTheMessagesRetryAttempts()
+    {
+        var id = Guid.CreateVersion7();
+        await factory.WithDbAsync(async db =>
+        {
+            // Oldest row in the table, so the relay picks it first.
+            db.OutboxMessages.Add(new OutboxMessage { Id = id, RoutingKey = "test.broker-down", Payload = "{}", OccurredAt = DateTimeOffset.UnixEpoch });
+            return await db.SaveChangesAsync(Ct);
+        });
+
+        var options = new OutboxOptions { BatchSize = 1, MaxAttempts = 3 };
+        for (var i = 0; i < options.MaxAttempts + 2; i++)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var processor = new OutboxProcessor(
+                scope.ServiceProvider.GetRequiredService<TicketFlowDbContext>(), new BrokerDownPublisher(), TimeProvider.System,
+                NullLogger<OutboxProcessor>.Instance);
+            Assert.Equal(0, await processor.ProcessBatchAsync(options, Ct));
+        }
+
+        var row = await factory.WithDbAsync(db => db.OutboxMessages.AsNoTracking().SingleAsync(m => m.Id == id, Ct));
+        Assert.Equal(0, row.Attempts);
+        Assert.Null(row.ProcessedAt);
+
+        await factory.WithDbAsync(db => db.OutboxMessages.Where(m => m.Id == id).ExecuteDeleteAsync(Ct));
+    }
+
+    private sealed class BrokerDownPublisher : IMessagePublisher
+    {
+        public Task PublishAsync(
+            string routingKey, Guid messageId, ReadOnlyMemory<byte> body, IDictionary<string, object?>? headers, CancellationToken cancellationToken) =>
+            throw new AlreadyClosedException(new ShutdownEventArgs(ShutdownInitiator.Library, 320, "connection lost"));
     }
 
     private sealed class RecordingPublisher : IMessagePublisher

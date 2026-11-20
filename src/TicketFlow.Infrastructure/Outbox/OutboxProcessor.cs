@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using RabbitMQ.Client.Exceptions;
 using TicketFlow.Infrastructure.Messaging;
 using TicketFlow.Infrastructure.Persistence;
 using TicketFlow.Infrastructure.Telemetry;
@@ -59,6 +60,14 @@ public sealed class OutboxProcessor(
             {
                 break; // shutting down - still persist what was already published (below)
             }
+            catch (Exception ex) when (IsBrokerUnavailable(ex))
+            {
+                // Not this message's fault: counting it as an attempt would make a short broker restart
+                // permanently give up on messages (e.g. a paid reservation that never gets its tickets).
+                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                logger.LogWarning(ex, "RabbitMQ unavailable, outbox relay will retry on the next tick");
+                break;
+            }
             catch (Exception ex)
             {
                 activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
@@ -87,4 +96,8 @@ public sealed class OutboxProcessor(
         await transaction.CommitAsync(CancellationToken.None);
         return published;
     }
+
+    /// <summary>Connection/channel level failures - the broker is down or restarting, any message would fail the same way.</summary>
+    private static bool IsBrokerUnavailable(Exception ex) =>
+        ex is AlreadyClosedException or BrokerUnreachableException or ConnectFailureException;
 }
