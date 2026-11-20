@@ -24,3 +24,8 @@ public sealed record ReservationCancelledV1(
 
 public sealed record TicketsIssuedV1(
     Guid ReservationId, Guid EventId, Guid UserId, int TicketCount) : IntegrationEvent;
+
+/// <summary>Released seats are held for a waitlisted user in the pending reservation <paramref name="ReservationId"/>.</summary>
+public sealed record WaitlistOfferMadeV1(
+    Guid WaitlistEntryId, Guid EventId, Guid UserId, Guid ReservationId, IReadOnlyList<Guid> SeatIds, DateTimeOffset ExpiresAt)
+    : IntegrationEvent;

@@ -6,6 +6,7 @@ using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Reservations;
 using TicketFlow.Domain.Tickets;
 using TicketFlow.Domain.Users;
+using TicketFlow.Domain.Waitlist;
 using TicketFlow.Infrastructure.Messaging;
 using TicketFlow.Infrastructure.Outbox;
 
@@ -19,6 +20,7 @@ public sealed class TicketFlowDbContext(DbContextOptions<TicketFlowDbContext> op
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<WaitlistEntry> WaitlistEntries => Set<WaitlistEntry>();
 
     internal DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     internal DbSet<ProcessedMessage> ProcessedMessages => Set<ProcessedMessage>();

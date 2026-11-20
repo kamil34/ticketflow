@@ -12,11 +12,21 @@ public static class RabbitMqTopology
 {
     public const string TicketIssuanceQueue = "worker.ticket-issuance";
     public const string TicketEmailQueue = "worker.ticket-email";
+    public const string WaitlistOffersQueue = "worker.waitlist-offers";
+    public const string WaitlistEmailQueue = "worker.waitlist-email";
 
     public static readonly IReadOnlyDictionary<string, string[]> DurableQueues = new Dictionary<string, string[]>
     {
         [TicketIssuanceQueue] = [MessageTopology.RoutingKeyFor<ReservationConfirmedV1>()],
         [TicketEmailQueue] = [MessageTopology.RoutingKeyFor<TicketsIssuedV1>()],
+        // Released seats -> offer them to the waitlist; terminal reservation states -> resolve the offer's entry.
+        [WaitlistOffersQueue] =
+        [
+            MessageTopology.RoutingKeyFor<ReservationExpiredV1>(),
+            MessageTopology.RoutingKeyFor<ReservationCancelledV1>(),
+            MessageTopology.RoutingKeyFor<ReservationConfirmedV1>(),
+        ],
+        [WaitlistEmailQueue] = [MessageTopology.RoutingKeyFor<WaitlistOfferMadeV1>()],
     };
 
     public static async Task DeclareAsync(IChannel channel, CancellationToken ct)

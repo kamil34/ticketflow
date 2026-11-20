@@ -32,6 +32,7 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 - Testing messaging for real. Integration tests against a real RabbitMQ (Testcontainers): relay to consumer, duplicate delivery, poison message to DLQ.
 - Proof under load. k6 with 500 users on one seat gives exactly 1 sale, 499 x `409` and 0 errors ([results](tests/load/README.md#results-local-run-macbook-with-8-gb-ram-whole-stack-in-docker-compose)).
 - Forged QR tickets, or one ticket scanned at two gates at once. HMAC-signed compact QR token plus `xmin` on the ticket, so exactly one gate lets it in ([details](docs/features/qr-check-in.md)).
+- Sold-out events. A waitlist where released seats are offered FIFO as time-limited reservations, with `xmin` on seats and entries so two worker replicas never double-offer ([docs](docs/features/waitlist.md)).
 
 ## Architecture
 
@@ -199,6 +200,9 @@ kubectl apply -k deploy/k8s     # images are pushed to GHCR by CI on every merge
 | GET | `/api/reservations/{id}/tickets` | User | Issued tickets |
 | POST | `/api/check-in` | Staff | Admit a ticket from its QR token |
 | GET | `/api/events/{id}/check-in-stats` | Staff | Checked-in count for the gate page |
+| POST | `/api/events/{id}/waitlist` | User | Join the waitlist (sold-out events) |
+| GET | `/api/events/{id}/waitlist/me` | User | My position in the queue |
+| DELETE | `/api/events/{id}/waitlist` | User | Leave the waitlist |
 | WS | `/hubs/events` | optional | `SeatsChanged`, `ReservationChanged` |
 | GET | `/health/live`, `/health/ready` | - | Kubernetes probes |
 

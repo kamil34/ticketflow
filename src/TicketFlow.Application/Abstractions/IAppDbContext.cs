@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Reservations;
 using TicketFlow.Domain.Tickets;
 using TicketFlow.Domain.Users;
+using TicketFlow.Domain.Waitlist;
 
 namespace TicketFlow.Application.Abstractions;
 
@@ -18,6 +20,10 @@ public interface IAppDbContext
     DbSet<Reservation> Reservations { get; }
     DbSet<Ticket> Tickets { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
+    DbSet<WaitlistEntry> WaitlistEntries { get; }
+
+    /// <summary>Lets a handler drop the state of a failed SaveChanges before retrying with fresh data (optimistic concurrency).</summary>
+    ChangeTracker ChangeTracker { get; }
 
     /// <exception cref="UniqueConstraintViolationException">A unique index was violated (e.g. a concurrent duplicate insert).</exception>
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

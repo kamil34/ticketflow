@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { Reservation, Ticket } from '../api/types'
 import Countdown from '../components/Countdown'
+import OfferBanner from '../components/OfferBanner'
 import TicketCard from '../components/TicketCard'
 import { formatDate, formatMoney } from '../format'
-import { useEventsHub } from '../realtime/useEventsHub'
+import { useEventsHub, type WaitlistOffer } from '../realtime/useEventsHub'
 
 const STATUS_LABEL: Record<Reservation['status'], string> = {
   Pending: 'Oczekuje na płatność',
@@ -17,6 +18,7 @@ export default function ReservationsPage() {
   const [reservations, setReservations] = useState<Reservation[] | null>(null)
   const [tickets, setTickets] = useState<Record<string, Ticket[]>>({})
   const [error, setError] = useState<string | null>(null)
+  const [offer, setOffer] = useState<WaitlistOffer | null>(null)
 
   const load = useCallback(() => {
     api.myReservations().then(setReservations).catch((e: Error) => setError(e.message))
@@ -25,7 +27,11 @@ export default function ReservationsPage() {
   useEffect(load, [load])
 
   // Expiry, ticket issuing etc. happen in the background worker - the hub tells us when to refresh.
-  useEventsHub({ onReservationChanged: load })
+  const onWaitlistOffer = useCallback((n: WaitlistOffer) => {
+    setOffer(n)
+    load()
+  }, [load])
+  useEventsHub({ onReservationChanged: load, onWaitlistOffer })
 
   // Fetch tickets once per reservation (guard against duplicate requests while one is in flight).
   const requestedTickets = useRef(new Set<string>())
@@ -56,17 +62,21 @@ export default function ReservationsPage() {
   return (
     <section>
       <h1>Moje rezerwacje</h1>
+      {offer && <OfferBanner offer={offer} showLink={false} onClose={() => setOffer(null)} />}
       {error && <p className="alert error">{error}</p>}
       {reservations.length === 0 && <p className="muted">Nie masz jeszcze rezerwacji.</p>}
       <div className="stack">
         {reservations.map(r => (
-          <article key={r.id} className="card reservation">
+          <article key={r.id} className={`card reservation${r.fromWaitlist ? ' from-waitlist' : ''}`}>
             <header>
               <div>
                 <h2>{r.eventTitle}</h2>
                 <p className="muted">{formatDate(r.eventStartsAt)} · miejsca {r.items.map(i => i.seatLabel).join(', ')}</p>
               </div>
-              <span className={`badge status-${r.status.toLowerCase()}`}>{STATUS_LABEL[r.status]}</span>
+              <div className="badges">
+                {r.fromWaitlist && <span className="badge waitlist">Oferta z listy oczekujących</span>}
+                <span className={`badge status-${r.status.toLowerCase()}`}>{STATUS_LABEL[r.status]}</span>
+              </div>
             </header>
 
             <div className="reservation-body">

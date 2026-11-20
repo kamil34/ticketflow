@@ -16,12 +16,18 @@ internal sealed class GetMyReservationsQueryHandler(IAppDbContext db, ICurrentUs
     {
         var rows = await db.Reservations.AsNoTracking()
             .Where(r => r.UserId == currentUser.UserId)
-            .Join(db.Events, r => r.EventId, e => e.Id, (r, e) => new { Reservation = r, e.Title, e.StartsAt })
+            .Join(db.Events, r => r.EventId, e => e.Id, (r, e) => new
+            {
+                Reservation = r,
+                e.Title,
+                e.StartsAt,
+                FromWaitlist = db.WaitlistEntries.Any(w => w.OfferedReservationId == r.Id),
+            })
             .OrderByDescending(x => x.Reservation.CreatedAt)
             .Take(50)
             .ToListAsync(cancellationToken);
 
-        return rows.Select(x => x.Reservation.ToDto(x.Title, x.StartsAt)).ToList();
+        return rows.Select(x => x.Reservation.ToDto(x.Title, x.StartsAt, x.FromWaitlist)).ToList();
     }
 }
 

@@ -26,7 +26,7 @@ internal sealed class ConfirmReservationCommandHandler(
             return ReservationErrors.NotFound;
         }
 
-        var (reservation, seats, @event) = loaded.Value;
+        var (reservation, seats, @event, fromWaitlist) = loaded.Value;
         var now = clock.GetUtcNow();
 
         if (reservation.IsHoldExpired(now))
@@ -50,7 +50,7 @@ internal sealed class ConfirmReservationCommandHandler(
         }
 
         var saved = await ReservationLoader.TrySaveAsync(db, cancellationToken);
-        return saved.IsSuccess ? reservation.ToDto(@event.Title, @event.StartsAt) : saved.Error;
+        return saved.IsSuccess ? reservation.ToDto(@event.Title, @event.StartsAt, fromWaitlist) : saved.Error;
     }
 }
 
@@ -65,7 +65,7 @@ internal sealed class CancelReservationCommandHandler(IAppDbContext db, ICurrent
             return ReservationErrors.NotFound;
         }
 
-        var (reservation, seats, @event) = loaded.Value;
+        var (reservation, seats, @event, fromWaitlist) = loaded.Value;
         var result = reservation.Cancel(seats, clock.GetUtcNow());
         if (result.IsFailure)
         {
@@ -73,13 +73,13 @@ internal sealed class CancelReservationCommandHandler(IAppDbContext db, ICurrent
         }
 
         var saved = await ReservationLoader.TrySaveAsync(db, cancellationToken);
-        return saved.IsSuccess ? reservation.ToDto(@event.Title, @event.StartsAt) : saved.Error;
+        return saved.IsSuccess ? reservation.ToDto(@event.Title, @event.StartsAt, fromWaitlist) : saved.Error;
     }
 }
 
 internal static class ReservationLoader
 {
-    public static async Task<(Reservation Reservation, List<Seat> Seats, Event Event)?> LoadOwnedAsync(
+    public static async Task<(Reservation Reservation, List<Seat> Seats, Event Event, bool FromWaitlist)?> LoadOwnedAsync(
         IAppDbContext db, ICurrentUser currentUser, Guid reservationId, CancellationToken cancellationToken)
     {
         // Returning NotFound (not Forbidden) for someone else's reservation avoids leaking that it exists.
@@ -93,7 +93,8 @@ internal static class ReservationLoader
         var seatIds = reservation.SeatIds;
         var seats = await db.Seats.Where(s => seatIds.Contains(s.Id)).ToListAsync(cancellationToken);
         var @event = await db.Events.SingleAsync(e => e.Id == reservation.EventId, cancellationToken);
-        return (reservation, seats, @event);
+        var fromWaitlist = await db.WaitlistEntries.AnyAsync(w => w.OfferedReservationId == reservationId, cancellationToken);
+        return (reservation, seats, @event, fromWaitlist);
     }
 
     public static async Task<Result> TrySaveAsync(IAppDbContext db, CancellationToken cancellationToken)

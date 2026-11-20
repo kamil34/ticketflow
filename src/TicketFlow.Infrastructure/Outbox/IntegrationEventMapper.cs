@@ -1,6 +1,7 @@
 using TicketFlow.Contracts;
 using TicketFlow.Domain.Abstractions;
 using TicketFlow.Domain.Reservations;
+using TicketFlow.Domain.Waitlist;
 
 namespace TicketFlow.Infrastructure.Outbox;
 
@@ -18,6 +19,9 @@ internal static class IntegrationEventMapper
         ReservationCancelledDomainEvent e => new ReservationCancelledV1(e.ReservationId, e.EventId, e.UserId, e.SeatIds)
         { OccurredAt = e.OccurredAt },
         TicketsIssuedDomainEvent e => new TicketsIssuedV1(e.ReservationId, e.EventId, e.UserId, e.TicketCount)
+        { OccurredAt = e.OccurredAt },
+        WaitlistOfferMadeDomainEvent e => new WaitlistOfferMadeV1(
+            e.WaitlistEntryId, e.EventId, e.UserId, e.ReservationId, e.SeatIds, e.ExpiresAt)
         { OccurredAt = e.OccurredAt },
         _ => null, // purely internal event, not published
     };
