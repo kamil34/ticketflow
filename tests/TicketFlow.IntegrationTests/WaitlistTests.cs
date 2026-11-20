@@ -121,8 +121,10 @@ public class WaitlistTests(ApiFactory factory)
         Assert.Equal(WaitlistStatus.Offered, (await GetMyEntryAsync(wantsOneFirst, map.Id))!.Status);
         Assert.Equal(WaitlistStatus.Offered, (await GetMyEntryAsync(wantsOneSecond, map.Id))!.Status);
 
-        Assert.Equal(1, await factory.WithDbAsync(db => db.OutboxMessages.CountAsync(
-            m => m.RoutingKey == "waitlist.offer-made.v1" && m.Payload.Contains(offered.Id.ToString()), Ct)));
+        // Payload is jsonb (no LIKE in PostgreSQL), so filter the few matching rows in memory.
+        var offerPayloads = await factory.WithDbAsync(db => db.OutboxMessages
+            .Where(m => m.RoutingKey == "waitlist.offer-made.v1").Select(m => m.Payload).ToListAsync(Ct));
+        Assert.Equal(1, offerPayloads.Count(p => p.Contains(offered.Id.ToString(), StringComparison.Ordinal)));
     }
 
     [Fact]
