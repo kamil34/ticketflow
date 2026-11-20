@@ -1,30 +1,37 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
-import type { EventSummary } from '../api/types'
+import type { EventSummary, PagedResult } from '../api/types'
 import { formatDate, formatMoney } from '../format'
 
 export default function EventsPage() {
   const [search, setSearch] = useState('')
-  const [events, setEvents] = useState<EventSummary[] | null>(null)
+  const [page, setPage] = useState(1)
+  const [result, setResult] = useState<PagedResult<EventSummary> | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const events = result?.items ?? null
 
   useEffect(() => {
     // Debounce typing so we do not fire a request per keystroke.
     const handle = setTimeout(() => {
-      api.getEvents(search)
-        .then(page => { setEvents(page.items); setError(null) })
+      api.getEvents(search, page)
+        .then(r => { setResult(r); setError(null) })
         .catch((e: Error) => setError(e.message))
     }, 250)
     return () => clearTimeout(handle)
-  }, [search])
+  }, [search, page])
+
+  const changeSearch = (value: string) => {
+    setSearch(value)
+    setPage(1) // a new search starts from the first page
+  }
 
   return (
     <section>
       <div className="page-header">
         <h1>Nadchodzące wydarzenia</h1>
         <input type="search" placeholder="Szukaj po nazwie lub miejscu…" value={search}
-          onChange={e => setSearch(e.target.value)} aria-label="Szukaj wydarzeń" />
+          onChange={e => changeSearch(e.target.value)} aria-label="Szukaj wydarzeń" />
       </div>
       {error && <p className="alert error">{error}</p>}
       {!events && !error && <p className="muted">Ładowanie…</p>}
@@ -44,6 +51,13 @@ export default function EventsPage() {
           </Link>
         ))}
       </div>
+      {result && result.totalPages > 1 && (
+        <nav className="pager" aria-label="Strony wydarzeń">
+          <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Poprzednia</button>
+          <span className="muted">Strona {result.page} z {result.totalPages}</span>
+          <button disabled={page >= result.totalPages} onClick={() => setPage(p => p + 1)}>Następna →</button>
+        </nav>
+      )}
     </section>
   )
 }

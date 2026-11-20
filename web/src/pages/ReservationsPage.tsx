@@ -47,12 +47,18 @@ export default function ReservationsPage() {
     })
   }, [reservations])
 
+  // Id of the reservation whose pay/cancel request is in flight - a double click must not send a second request.
+  const [busyId, setBusyId] = useState<string | null>(null)
+
   const act = async (action: (id: string) => Promise<Reservation>, id: string) => {
     setError(null)
+    setBusyId(id)
     try {
       await action(id)
     } catch (e) {
       setError((e as Error).message)
+    } finally {
+      setBusyId(null)
     }
     load()
   }
@@ -85,8 +91,8 @@ export default function ReservationsPage() {
                 <>
                   <Countdown until={r.expiresAt} onElapsed={load} />
                   <div className="actions">
-                    <button className="primary" onClick={() => act(api.confirm, r.id)}>Zapłać (symulacja)</button>
-                    <button onClick={() => act(api.cancel, r.id)}>Anuluj</button>
+                    <button className="primary" disabled={busyId === r.id} onClick={() => act(api.confirm, r.id)}>Zapłać (symulacja)</button>
+                    <button disabled={busyId === r.id} onClick={() => act(api.cancel, r.id)}>Anuluj</button>
                   </div>
                 </>
               )}
