@@ -45,8 +45,9 @@ internal static class ApiServiceCollectionExtensions
         services.AddTicketTokens(configuration);
 
         // Behind nginx / an ingress the TCP peer is the proxy. Without this, RemoteIpAddress is the proxy's IP
-        // and per-IP rate limiting would throttle all users together. The app is only reachable through the
-        // proxy (internal network), so forwarded headers from any upstream are trusted.
+        // and per-IP rate limiting would throttle all users together. Forwarded headers from any upstream are
+        // trusted, so the API port must only be reachable through the proxy: an internal Service in Kubernetes,
+        // 127.0.0.1 in docker compose. Exposed directly, a client could fake its IP and dodge the rate limits.
         services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
