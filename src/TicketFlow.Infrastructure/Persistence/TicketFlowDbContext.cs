@@ -36,6 +36,26 @@ public sealed class TicketFlowDbContext(DbContextOptions<TicketFlowDbContext> op
             // Lets the Application layer react to duplicates without referencing Npgsql.
             throw new UniqueConstraintViolationException(pg.ConstraintName, ex);
         }
+        catch (Exception ex) when (FindPostgresError(ex) is { SqlState: PostgresErrorCodes.DeadlockDetected })
+        {
+            // Two transactions updating the same rows in a different order: PostgreSQL aborts one of them. For the
+            // caller that is simply a lost race, so it gets the same exception as an xmin mismatch and retries / answers 409.
+            throw new DbUpdateConcurrencyException("Deadlock detected, the transaction lost a race with a concurrent one.", ex);
+        }
+    }
+
+    // The deadlock may arrive wrapped by EF Core's execution strategy ("likely due to a transient failure").
+    private static PostgresException? FindPostgresError(Exception? ex)
+    {
+        for (; ex is not null; ex = ex.InnerException)
+        {
+            if (ex is PostgresException pg)
+            {
+                return pg;
+            }
+        }
+
+        return null;
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
