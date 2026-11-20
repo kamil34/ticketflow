@@ -123,7 +123,7 @@ public abstract class RabbitMqConsumer(
             queue, delivery.RoutingKey, delivery.BasicProperties.MessageId, delivery.BasicProperties.Headers);
 
         var type = MessageTopology.TypeFor(delivery.RoutingKey);
-        var message = type is null ? null : MessageSerializer.Deserialize(delivery.Body.Span, type);
+        var message = type is null ? null : MessageSerializer.TryDeserialize(delivery.Body.Span, type);
         if (message is null)
         {
             logger.LogError("Unknown or malformed message with routing key {RoutingKey}, dead-lettering", delivery.RoutingKey);

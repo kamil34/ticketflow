@@ -114,6 +114,30 @@ public class MessagingTests(MessagingFixture fixture) : IClassFixture<MessagingF
     }
 
     [Fact]
+    public async Task MessageWithBrokenJson_IsDeadLettered_InsteadOfBlockingTheConsumer()
+    {
+        using var channel = await fixture.OpenChannelAsync();
+        await RabbitMqTopology.DeclareAsync(channel, Ct);
+        await channel.QueuePurgeAsync(IssuanceDlq, Ct);
+
+        var messageId = Guid.NewGuid();
+        await fixture.Services.GetRequiredService<IMessagePublisher>().PublishAsync(
+            MessageTopology.RoutingKeyFor<ReservationConfirmedV1>(), messageId, Encoding.UTF8.GetBytes("{ not json"), headers: null, Ct);
+
+        var logger = new CapturingLogger<TicketIssuanceConsumer>();
+        BasicGetResult deadLettered;
+        await using (await fixture.StartTicketIssuanceConsumerAsync(logger))
+        {
+            deadLettered = await Eventually.UntilAsync(
+                () => GetAsync(channel, IssuanceDlq), "the malformed message reached the DLQ", TimeSpan.FromSeconds(10));
+        }
+
+        Assert.Equal(messageId.ToString(), deadLettered.BasicProperties.MessageId);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("malformed", StringComparison.Ordinal));
+        Assert.Equal(0u, await channel.MessageCountAsync(RabbitMqTopology.TicketIssuanceQueue, Ct));
+    }
+
+    [Fact]
     public async Task MessagePublishedBeforeAnyConsumerStarted_WaitsInDurableQueue_AndIsProcessedLater()
     {
         // Start from a broker without the consumer queue, as on a fresh deployment where the API starts first.
