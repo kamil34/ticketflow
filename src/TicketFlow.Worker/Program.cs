@@ -21,6 +21,8 @@ builder.Services.AddHostedService<OutboxRelayService>();
 builder.Services.AddHostedService<ReservationExpiryService>();
 builder.Services.AddHostedService<TicketIssuanceConsumer>();
 builder.Services.AddHostedService<TicketEmailConsumer>();
+builder.Services.AddHostedService<WaitlistOfferConsumer>();
+builder.Services.AddHostedService<WaitlistOfferEmailConsumer>();
 
 var host = builder.Build();
 await host.RunAsync();

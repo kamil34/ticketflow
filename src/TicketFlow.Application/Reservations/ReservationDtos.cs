@@ -15,7 +15,8 @@ public sealed record ReservationDto(
     DateTimeOffset? ConfirmedAt,
     bool TicketsIssued,
     decimal TotalPrice,
-    IReadOnlyList<ReservationItemDto> Items);
+    IReadOnlyList<ReservationItemDto> Items,
+    bool FromWaitlist = false);
 
 /// <param name="QrToken">Signed payload rendered as the ticket's QR code (see ITicketTokenService).</param>
 public sealed record TicketDto(
@@ -23,7 +24,7 @@ public sealed record TicketDto(
 
 internal static class ReservationMapping
 {
-    public static ReservationDto ToDto(this Reservation r, string eventTitle, DateTimeOffset eventStartsAt) => new(
+    public static ReservationDto ToDto(this Reservation r, string eventTitle, DateTimeOffset eventStartsAt, bool fromWaitlist = false) => new(
         r.Id,
         r.EventId,
         eventTitle,
@@ -34,5 +35,6 @@ internal static class ReservationMapping
         r.ConfirmedAt,
         r.TicketsIssuedAt is not null,
         r.TotalPrice,
-        [.. r.Items.Select(i => new ReservationItemDto(i.SeatId, i.SeatLabel, i.Price))]);
+        [.. r.Items.Select(i => new ReservationItemDto(i.SeatId, i.SeatLabel, i.Price))],
+        fromWaitlist);
 }

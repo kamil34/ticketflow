@@ -7,11 +7,15 @@ public interface IEventsClient
 {
     Task SeatsChanged(SeatsChangedNotification notification);
     Task ReservationChanged(ReservationChangedNotification notification);
+    Task WaitlistOfferReceived(WaitlistOfferNotification notification);
 }
 
 public sealed record SeatsChangedNotification(Guid EventId, IReadOnlyList<Guid> SeatIds, string Status);
 
 public sealed record ReservationChangedNotification(Guid ReservationId, string Status, int? TicketCount = null);
+
+/// <summary>Sent to the waitlisted user only: seats are now held for them in <see cref="ReservationId"/>.</summary>
+public sealed record WaitlistOfferNotification(Guid EventId, Guid ReservationId, int SeatCount, DateTimeOffset ExpiresAt);
 
 /// <summary>
 /// WebSocket hub. Anonymous clients may watch a seat map; authenticated users additionally receive

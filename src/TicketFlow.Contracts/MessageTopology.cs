@@ -13,6 +13,7 @@ public static class MessageTopology
         [typeof(ReservationExpiredV1)] = "reservation.expired.v1",
         [typeof(ReservationCancelledV1)] = "reservation.cancelled.v1",
         [typeof(TicketsIssuedV1)] = "tickets.issued.v1",
+        [typeof(WaitlistOfferMadeV1)] = "waitlist.offer-made.v1",
     };
 
     private static readonly Dictionary<string, Type> TypesByRoutingKey =

@@ -17,7 +17,7 @@ internal sealed class RealtimeNotificationsConsumer(
 {
     protected override string QueueName => "api.realtime";
 
-    protected override IReadOnlyCollection<string> RoutingKeys => ["reservation.*.v1", "tickets.issued.v1"];
+    protected override IReadOnlyCollection<string> RoutingKeys => ["reservation.*.v1", "tickets.issued.v1", MessageTopology.RoutingKeyFor<WaitlistOfferMadeV1>()];
 
     protected override bool PerInstanceQueue => true;
 
@@ -32,6 +32,8 @@ internal sealed class RealtimeNotificationsConsumer(
             ReservationCancelledV1 e => NotifyAsync(e.EventId, e.SeatIds, "Available", e.UserId, e.ReservationId, "Cancelled"),
             TicketsIssuedV1 e => hub.Clients.User(e.UserId.ToString())
                 .ReservationChanged(new ReservationChangedNotification(e.ReservationId, "TicketsIssued", e.TicketCount)),
+            WaitlistOfferMadeV1 e => hub.Clients.User(e.UserId.ToString())
+                .WaitlistOfferReceived(new WaitlistOfferNotification(e.EventId, e.ReservationId, e.SeatIds.Count, e.ExpiresAt)),
             _ => Task.CompletedTask,
         };
 
