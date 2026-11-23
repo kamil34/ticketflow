@@ -6,7 +6,7 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 # The API upstream is configurable: on start the image renders /etc/nginx/templates/*.template with envsubst
 # into /etc/nginx/conf.d. The filter limits substitution to API_UPSTREAM, so nginx's own $variables stay intact.
 ENV API_UPSTREAM=http://api:8080 \

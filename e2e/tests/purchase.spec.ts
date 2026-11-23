@@ -37,7 +37,8 @@ test.describe('Purchase', () => {
       await expect(tickets).toHaveCount(2, { timeout: 60_000 })
       for (const label of ['A1', 'A2']) {
         const ticket = tickets.filter({ hasText: label })
-        await expect(ticket.locator('code')).toHaveText(/\S{6,}/)
+        // A ticket card has more than one <code> (ticket code and QR token) - any of them must be non-empty.
+        await expect(ticket.locator('code').first()).toHaveText(/\S{6,}/)
       }
     })
 
