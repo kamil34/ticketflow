@@ -1,0 +1,145 @@
+# Manual deployment to Azure Container Apps (deploy/azure). Never runs automatically.
+#
+# Prerequisites (one-time, see deploy/azure/README.md):
+#   - GitHub environment named like the `environment` input (e.g. "demo") with required reviewers.
+#   - Variables (environment or repo level): AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID,
+#     AZURE_RESOURCE_GROUP, optional BUDGET_ALERT_EMAIL.
+#   - Environment secrets: POSTGRES_ADMIN_PASSWORD, JWT_SIGNING_KEY, TICKETS_SIGNING_KEY, RABBITMQ_PASSWORD,
+#     optional REDIS_PASSWORD, GHCR_USERNAME + GHCR_TOKEN (only for private packages).
+#   - Azure login uses OIDC (federated credential) - no Azure credentials are stored in GitHub.
+name: Deploy to Azure
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment (GitHub environment + Bicep environmentName)
+        type: choice
+        options: [demo]
+        default: demo
+      image_tag:
+        description: Image tag pushed by CI (commit SHA recommended, or "latest")
+        type: string
+        required: true
+        default: latest
+      deploy_redis:
+        description: Deploy the optional Redis container app
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write # OIDC token for azure/login
+  contents: read
+
+concurrency:
+  group: deploy-azure-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }} # add required reviewers to this environment in the repo settings
+    timeout-minutes: 60
+    env:
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      PARAMS_FILE: deploy/azure/main.bicepparam
+      ENVIRONMENT_NAME: ${{ inputs.environment }}
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      DEPLOY_REDIS: ${{ inputs.deploy_redis }}
+      BUDGET_ALERT_EMAIL: ${{ vars.BUDGET_ALERT_EMAIL }}
+      # Read by main.bicepparam via readEnvironmentVariable().
+      POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+      JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
+      TICKETS_SIGNING_KEY: ${{ secrets.TICKETS_SIGNING_KEY }}
+      RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
+      REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+      GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
+      GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Prepare Azure CLI
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt
+          az extension add --name containerapp --upgrade --only-show-errors
+          az bicep install
+
+      # Expand -> migrate -> roll out: Bicep keeps the images that are running now, the migration job gets
+      # the new API image, and the apps switch to the new images only after the migrations succeeded.
+      - name: Resolve images
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          current() {
+            az containerapp list -g "$RESOURCE_GROUP" \
+              --query "[?tags.component=='$1'].properties.template.containers[0].image | [0]" -o tsv 2>/dev/null || true
+          }
+          for app in api worker web; do
+            new="$registry/$app:$IMAGE_TAG"
+            running="$(current "$app")"
+            upper="${app^^}"
+            echo "NEW_${upper}_IMAGE=$new" >> "$GITHUB_ENV"
+            echo "${upper}_IMAGE=${running:-$new}" >> "$GITHUB_ENV" # first deployment: nothing running yet
+          done
+          echo "MIGRATION_IMAGE=$registry/api:$IMAGE_TAG" >> "$GITHUB_ENV"
+
+      - name: What-if
+        run: |
+          az deployment group what-if \
+            --resource-group "$RESOURCE_GROUP" \
+            --parameters "$PARAMS_FILE" \
+            --result-format ResourceIdOnly
+
+      - name: Deploy Bicep
+        id: bicep
+        run: |
+          az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "ticketflow-${{ github.run_id }}" \
+            --parameters "$PARAMS_FILE" \
+            --query properties.outputs -o json > outputs.json
+          for key in apiAppName workerAppName webAppName migrationJobName apiUrl webUrl; do
+            echo "$key=$(jq -r ".$key.value" outputs.json)" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Run database migrations
+        env:
+          JOB: ${{ steps.bicep.outputs.migrationJobName }}
+        run: |
+          execution="$(az containerapp job start -g "$RESOURCE_GROUP" -n "$JOB" --query name -o tsv)"
+          echo "Started $execution"
+          for _ in $(seq 1 90); do # up to ~15 minutes
+            status="$(az containerapp job execution show -g "$RESOURCE_GROUP" -n "$JOB" \
+              --job-execution-name "$execution" --query properties.status -o tsv)"
+            echo "status: $status"
+            case "$status" in
+              Succeeded) exit 0 ;;
+              Failed|Stopped|Degraded) echo "::error::Migration job $execution: $status (see Log Analytics: ContainerAppConsoleLogs_CL)"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::Migration job timed out"; exit 1
+
+      - name: Roll out new images
+        run: |
+          az containerapp update -g "$RESOURCE_GROUP" -n "${{ steps.bicep.outputs.apiAppName }}" --image "$NEW_API_IMAGE" -o none
+          az containerapp update -g "$RESOURCE_GROUP" -n "${{ steps.bicep.outputs.workerAppName }}" --image "$NEW_WORKER_IMAGE" -o none
+          az containerapp update -g "$RESOURCE_GROUP" -n "${{ steps.bicep.outputs.webAppName }}" --image "$NEW_WEB_IMAGE" -o none
+
+      - name: Smoke test
+        env:
+          API_URL: ${{ steps.bicep.outputs.apiUrl }}
+          WEB_URL: ${{ steps.bicep.outputs.webUrl }}
+        run: |
+          # Retries cover cold starts (scale from zero) and the new revision becoming ready.
+          curl --fail --silent --show-error --retry 20 --retry-delay 10 --retry-all-errors --max-time 30 "$API_URL/health/ready"
+          echo
+          curl --fail --silent --show-error --retry 10 --retry-delay 10 --retry-all-errors --max-time 30 -o /dev/null "$WEB_URL/"
+          echo "Deployed: $WEB_URL" >> "$GITHUB_STEP_SUMMARY"

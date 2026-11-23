@@ -78,6 +78,7 @@ tests/
 e2e/                         Playwright E2E tests (purchase, real-time seat map, conflicts, admin) against docker compose, see e2e/README.md.
 web/                         React 19 + TypeScript + Vite, SignalR client.
 deploy/k8s/                  Kubernetes manifests (Kustomize): Deployments, probes, migration Job, Ingress.
+deploy/azure/                Bicep for Azure Container Apps + manual deploy workflow.
 docs/adr/                    Architecture Decision Records.
 docs/features/               Longer write-ups of individual features.
 ```
@@ -123,7 +124,7 @@ Open Jaeger at http://localhost:16686, pick service `ticketflow-api` and the `PO
 - Architecture tests: ArchUnitNET
 - Frontend testing: Vitest, Testing Library (React, user-event, jest-dom), jsdom
 - E2E: Playwright
-- DevOps: Docker (multi-stage, non-root images), Docker Compose, Kubernetes (Kustomize), GitHub Actions CI (build, test, lint, push images to GHCR)
+- DevOps: Docker (multi-stage, non-root images), Docker Compose, Kubernetes (Kustomize), GitHub Actions CI (build, test, lint, push images to GHCR), Azure Container Apps + Bicep, deploy workflow with OIDC
 - Practices: Clean Architecture, DDD (aggregates, domain events), CQRS, Result pattern, RFC 9457 ProblemDetails, health checks (liveness/readiness), central package management, warnings as errors with .NET analyzers
 
 ## Running locally
@@ -181,6 +182,9 @@ dotnet ef migrations add <Name> -p src/TicketFlow.Infrastructure -s src/TicketFl
 ```bash
 kubectl apply -k deploy/k8s     # images are pushed to GHCR by CI on every merge to main
 ```
+
+Azure (Container Apps + Bicep, manual deploy workflow, costs and teardown): [deploy/azure/README.md](deploy/azure/README.md).
+It's infrastructure as code only. I haven't deployed it, so it costs nothing.
 
 ## API overview
 
