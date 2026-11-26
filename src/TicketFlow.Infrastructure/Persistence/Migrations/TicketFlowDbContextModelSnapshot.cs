@@ -17,7 +17,7 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -369,6 +369,8 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
 
                     b.HasKey("MessageId", "Consumer");
 
+                    b.HasIndex("ProcessedAt");
+
                     b.ToTable("inbox_processed_messages", (string)null);
                 });
 
@@ -413,6 +415,9 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OccurredAt")
                         .HasFilter("\"ProcessedAt\" IS NULL");
+
+                    b.HasIndex("ProcessedAt")
+                        .HasFilter("\"ProcessedAt\" IS NOT NULL");
 
                     b.ToTable("outbox_messages", (string)null);
                 });

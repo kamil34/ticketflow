@@ -54,6 +54,9 @@ public static class DependencyInjection
             services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
             services.AddOptions<OutboxOptions>().Bind(configuration.GetSection(OutboxOptions.SectionName));
             services.AddScoped<OutboxProcessor>();
+            services.AddSingleton<OutboxSignal>();
+            services.AddOptions<RetentionOptions>().Bind(configuration.GetSection(RetentionOptions.SectionName));
+            services.AddScoped<MessageRetention>();
             health.AddCheck<RabbitMqHealthCheck>("rabbitmq", HealthStatus.Unhealthy, [ReadyTag]);
         }
 

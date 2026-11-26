@@ -13,8 +13,17 @@ public sealed class OutboxOptions
 {
     public const string SectionName = "Outbox";
     public int BatchSize { get; set; } = 50;
-    public TimeSpan PollingInterval { get; set; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// Fallback poll. With <see cref="ListenForNotifications"/> new rows wake the relay right away, so this only
+    /// matters when a notification is lost (listener reconnecting) or when notifications are turned off.
+    /// </summary>
+    public TimeSpan PollingInterval { get; set; } = TimeSpan.FromSeconds(5);
+
     public int MaxAttempts { get; set; } = 10;
+
+    /// <summary>Wake the relay with PostgreSQL LISTEN/NOTIFY. Turn off behind PgBouncer in transaction mode (and lower the polling interval).</summary>
+    public bool ListenForNotifications { get; set; } = true;
 }
 
 public sealed class OutboxProcessor(

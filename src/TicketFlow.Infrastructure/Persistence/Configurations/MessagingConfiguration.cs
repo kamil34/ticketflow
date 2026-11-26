@@ -19,6 +19,8 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
         builder.Property(m => m.TraceState).HasMaxLength(MessagingTelemetry.MaxTraceStateLength);
         // Partial index: the processor only ever scans unprocessed rows.
         builder.HasIndex(m => m.OccurredAt).HasFilter("\"ProcessedAt\" IS NULL");
+        // The retention job deletes relayed rows by age.
+        builder.HasIndex(m => m.ProcessedAt).HasFilter("\"ProcessedAt\" IS NOT NULL");
     }
 }
 
@@ -29,5 +31,6 @@ internal sealed class ProcessedMessageConfiguration : IEntityTypeConfiguration<P
         builder.ToTable("inbox_processed_messages");
         builder.HasKey(m => new { m.MessageId, m.Consumer });
         builder.Property(m => m.Consumer).HasMaxLength(128);
+        builder.HasIndex(m => m.ProcessedAt); // retention job
     }
 }

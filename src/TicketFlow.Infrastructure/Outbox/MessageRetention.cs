@@ -1,0 +1,69 @@
+using Microsoft.EntityFrameworkCore;
+using TicketFlow.Infrastructure.Persistence;
+
+namespace TicketFlow.Infrastructure.Outbox;
+
+public sealed class RetentionOptions
+{
+    public const string SectionName = "Retention";
+
+    public TimeSpan Interval { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>Relayed outbox rows are kept this long (for debugging), then deleted.</summary>
+    public TimeSpan OutboxRetention { get; set; } = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// Inbox rows deduplicate redeliveries, so they must outlive any realistic redelivery - including a message
+    /// moved back from a dead-letter queue by hand days later. Deleting one too early lets a duplicate through.
+    /// </summary>
+    public TimeSpan InboxRetention { get; set; } = TimeSpan.FromDays(30);
+
+    /// <summary>Rows per DELETE statement: keeps each transaction (and its locks / WAL burst) small.</summary>
+    public int BatchSize { get; set; } = 5000;
+}
+
+/// <summary>
+/// Keeps outbox_messages and inbox_processed_messages from growing forever. Outbox rows that were never relayed
+/// (including the ones that gave up after MaxAttempts and need manual action) are never deleted.
+/// Safe with several worker replicas: concurrent deletes of the same rows just find less to delete.
+/// </summary>
+public sealed class MessageRetention(TicketFlowDbContext db, TimeProvider clock)
+{
+    public async Task<(int Outbox, int Inbox)> PurgeAsync(RetentionOptions options, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var outboxCutoff = now - options.OutboxRetention;
+        var inboxCutoff = now - options.InboxRetention;
+        var batch = options.BatchSize;
+
+        var outbox = await DeleteInBatchesAsync(
+            () => db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM outbox_messages WHERE "Id" IN (
+                    SELECT "Id" FROM outbox_messages WHERE "ProcessedAt" < {outboxCutoff} LIMIT {batch})
+                """, cancellationToken),
+            batch);
+
+        var inbox = await DeleteInBatchesAsync(
+            () => db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM inbox_processed_messages WHERE ("MessageId", "Consumer") IN (
+                    SELECT "MessageId", "Consumer" FROM inbox_processed_messages WHERE "ProcessedAt" < {inboxCutoff} LIMIT {batch})
+                """, cancellationToken),
+            batch);
+
+        return (outbox, inbox);
+    }
+
+    private static async Task<int> DeleteInBatchesAsync(Func<Task<int>> deleteBatch, int batchSize)
+    {
+        var total = 0;
+        int deleted;
+        do
+        {
+            deleted = await deleteBatch();
+            total += deleted;
+        }
+        while (deleted == batchSize);
+
+        return total;
+    }
+}
