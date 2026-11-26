@@ -131,8 +131,11 @@ param budgetAmount int = 5
 @description('E-mail for budget alerts. Budget is skipped when empty.')
 param budgetAlertEmail string = ''
 
-@description('Budget start date - first day of the current month by default.')
-param budgetStartDate string = utcNow('yyyy-MM-01')
+@description('Budget start date (yyyy-MM-dd). Empty = first day of the current month. A budget keeps its start date, so the deploy workflow passes the existing one on later runs.')
+param budgetStartDate string = ''
+
+@description('Do not set: evaluated at deployment time, used when budgetStartDate is empty.')
+param currentMonthStart string = utcNow('yyyy-MM-01')
 
 // ---------------------------------------------------------------------------------------------------------------
 // Naming & shared values
@@ -441,7 +444,7 @@ module budget 'modules/budget.bicep' = if (deployBudget && !empty(budgetAlertEma
     name: names.budget
     amount: budgetAmount
     contactEmails: [budgetAlertEmail]
-    startDate: budgetStartDate
+    startDate: empty(budgetStartDate) ? currentMonthStart : budgetStartDate
   }
 }
 

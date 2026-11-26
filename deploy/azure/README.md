@@ -296,5 +296,6 @@ PostgreSQL, so they're not affected.
   may see a proxy IP. Check this after the first deployment.
 - Docker Hub limits: `rabbitmq`, `redis` and `mailpit` come from Docker Hub, which rate-limits anonymous
   pulls. Mirror them to GHCR or ACR if it becomes a problem.
-- Budget start date: `budgetStartDate` defaults to the first day of the current month. If a later redeploy
-  rejects a changed start date, pass the original or set `deployBudget = false`.
+- Budget start date: a new budget starts on the first day of the current month. On later runs the workflow
+  reads the existing budget's start date and passes it back (`BUDGET_START_DATE`), so a redeploy next month
+  doesn't try to move it. Deploying by hand, set that variable yourself or use `deployBudget = false`.

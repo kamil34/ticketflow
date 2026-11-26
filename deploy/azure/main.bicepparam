@@ -44,3 +44,4 @@ param otlpEndpoint = ''
 param deployBudget = true
 param budgetAmount = 5
 param budgetAlertEmail = readEnvironmentVariable('BUDGET_ALERT_EMAIL', '')
+param budgetStartDate = readEnvironmentVariable('BUDGET_START_DATE', '') // set by the workflow when the budget exists
