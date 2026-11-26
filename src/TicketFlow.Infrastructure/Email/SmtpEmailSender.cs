@@ -19,7 +19,14 @@ internal sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSen
     {
         var settings = options.Value;
         using var client = new SmtpClient(settings.Host, settings.Port);
-        using var message = new MailMessage(settings.From, to, subject, htmlBody) { IsBodyHtml = true };
+        using var message = new MailMessage(settings.From, to, SingleLine(subject), htmlBody) { IsBodyHtml = true };
         await client.SendMailAsync(message, cancellationToken);
     }
+
+    /// <summary>
+    /// MailMessage rejects a subject with line breaks. Subjects contain event titles, and events created before
+    /// titles were validated may still have them, so every sender gets a single-line subject here.
+    /// </summary>
+    internal static string SingleLine(string subject) =>
+        string.Concat(subject.Select(c => char.IsControl(c) ? ' ' : c));
 }
