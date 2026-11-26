@@ -31,5 +31,10 @@ rolls back: tickets for a purchase that doesn't exist.
 ## Trade-offs
 - Consumers must be idempotent. They are, through the inbox plus domain guards like
   `Reservation.MarkTicketsIssued`.
-- Up to about 0.5 s of extra latency because the relay polls. PostgreSQL `LISTEN/NOTIFY` could fix that.
-- The outbox table only grows. In production I'd add a job that deletes processed rows older than N days.
+- Polling alone adds latency (it used to be up to 0.5 s). Now a statement-level trigger on `outbox_messages`
+  sends `NOTIFY`, the worker `LISTEN`s on its own connection and wakes the relay right after the commit. Polling
+  stays as a 5 s fallback for notifications lost while the listener reconnects. `LISTEN` needs a session, so
+  behind PgBouncer in transaction mode turn it off (`Outbox:ListenForNotifications`) and poll faster.
+- Without cleanup both tables only grow. A worker job deletes relayed outbox rows after 7 days and inbox rows
+  after 30 days, in batches. Inbox rows have to outlive any redelivery (a message moved back from the DLQ by
+  hand), otherwise a duplicate gets through. Rows that were never relayed are never deleted.
