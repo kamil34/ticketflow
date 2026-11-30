@@ -97,7 +97,7 @@ jobs:
       # A budget's start date is fixed once it exists: reuse it, otherwise Bicep would send this month's date.
       - name: Keep the budget start date
         run: |
-          start="$(az consumption budget show --budget-name "tf-${ENVIRONMENT_NAME}-budget" -g "$RESOURCE_GROUP" \
+          start="$(az consumption budget show --budget-name "tf-${ENVIRONMENT_NAME,,}-budget" -g "$RESOURCE_GROUP" \
             --query timePeriod.startDate -o tsv 2>/dev/null || true)"
           echo "BUDGET_START_DATE=${start:0:10}" >> "$GITHUB_ENV"
 
