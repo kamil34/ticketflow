@@ -26,6 +26,11 @@ param jwtSigningKey = readEnvironmentVariable('JWT_SIGNING_KEY')
 param ticketsSigningKey = readEnvironmentVariable('TICKETS_SIGNING_KEY')
 param rabbitMqPassword = readEnvironmentVariable('RABBITMQ_PASSWORD')
 
+// Payments: Simulated by default. Stripe needs PAYMENTS_PROVIDER=Stripe plus both secrets (test mode keys).
+param paymentProvider = readEnvironmentVariable('PAYMENTS_PROVIDER', 'Simulated')
+param stripeSecretKey = readEnvironmentVariable('STRIPE_SECRET_KEY', '')
+param stripeWebhookSecret = readEnvironmentVariable('STRIPE_WEBHOOK_SECRET', '')
+
 // Sizing: B1ms has ~50 connections -> (2 api + 1 worker) x 10 + migration job 10 = 40.
 param postgresMaxPoolSize = 10
 param apiMinReplicas = 1

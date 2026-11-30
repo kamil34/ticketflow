@@ -101,6 +101,13 @@ workflow fills those from GitHub environment secrets. Bicep writes them to Key V
 Key Vault references (`keyVaultUrl` + identity), never values. `ConnectionStrings__Postgres` is stored whole,
 the way the app expects it.
 
+Payments are simulated unless the `PAYMENTS_PROVIDER` variable is `Stripe`. Then `STRIPE_SECRET_KEY` (API and
+worker) and `STRIPE_WEBHOOK_SECRET` (API only) go to Key Vault like the other secrets, and in the Stripe dashboard
+(test mode) you add a webhook endpoint `https://<web URL>/api/payments/stripe/webhook` for the events
+`checkout.session.completed` and `checkout.session.async_payment_succeeded`. Its signing secret is
+`STRIPE_WEBHOOK_SECRET`. The API gets `Payments__PublicWebUrl` = the web app's URL, computed from the app name and
+the environment domain. See [payments](../../docs/features/payments.md).
+
 Images come from GHCR. Public packages need nothing. For private ones set `GHCR_USERNAME` and `GHCR_TOKEN`
 (a PAT with `read:packages`), which is stored in Key Vault and used as the registry password.
 
@@ -172,7 +179,8 @@ Then in the repo under Settings, Environments, `demo`:
 - Variables: `AZURE_CLIENT_ID` (= `$APP_ID`), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
   `AZURE_RESOURCE_GROUP` (= `$RG`), optionally `BUDGET_ALERT_EMAIL`.
 - Secrets: `POSTGRES_ADMIN_PASSWORD` and `RABBITMQ_PASSWORD` (12+ chars), `JWT_SIGNING_KEY` and
-  `TICKETS_SIGNING_KEY` (32+ chars, different values), optionally `REDIS_PASSWORD`, `GHCR_USERNAME`, `GHCR_TOKEN`.
+  `TICKETS_SIGNING_KEY` (32+ chars, different values), optionally `REDIS_PASSWORD`, `GHCR_USERNAME`, `GHCR_TOKEN`,
+  and `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` with the variable `PAYMENTS_PROVIDER = Stripe`.
 
 ```bash
 gh secret set POSTGRES_ADMIN_PASSWORD --env demo --body "$(openssl rand -base64 24)"

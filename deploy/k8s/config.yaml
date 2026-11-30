@@ -12,6 +12,9 @@ data:
   # The local ingress (ticketflow.localtest.me) has no TLS, and browsers drop Secure cookies on plain http.
   # Remove as soon as the ingress terminates TLS.
   RefreshTokens__AllowInsecureCookie: "true"
+  # Simulated payments need no keys. For Stripe set Stripe and add the two keys to the Secret below.
+  Payments__Provider: Simulated
+  Payments__PublicWebUrl: http://ticketflow.localtest.me
 ---
 # Example only - in a real cluster use sealed-secrets / External Secrets / a cloud secret store.
 apiVersion: v1
@@ -25,5 +28,7 @@ stringData:
   RabbitMq__Password: ticketflow
   Jwt__SigningKey: k8s-example-signing-key-change-me-0123456789
   Tickets__SigningKey: k8s-example-ticket-qr-key-change-me-0123456789
+  # Payments__Stripe__SecretKey: sk_test_...        # api + worker, only with Payments__Provider: Stripe
+  # Payments__Stripe__WebhookSecret: whsec_...      # api
   POSTGRES_PASSWORD: ticketflow
   RABBITMQ_DEFAULT_PASS: ticketflow

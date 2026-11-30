@@ -77,6 +77,18 @@ param rabbitMqPassword string
 @secure()
 param redisPassword string = ''
 
+@description('Simulated: "Pay" confirms directly (no keys). Stripe: Stripe Checkout, use test mode keys for a demo.')
+@allowed(['Simulated', 'Stripe'])
+param paymentProvider string = 'Simulated'
+
+@description('Stripe secret key (sk_test_...). API and worker. Only used when paymentProvider is Stripe.')
+@secure()
+param stripeSecretKey string = ''
+
+@description('Signing secret (whsec_...) of the Stripe webhook endpoint. API only. Only used when paymentProvider is Stripe.')
+@secure()
+param stripeWebhookSecret string = ''
+
 // ---------------------------------------------------------------------------------------------------------------
 // Sizing & behaviour
 // ---------------------------------------------------------------------------------------------------------------
@@ -162,6 +174,7 @@ var names = {
 }
 
 var useRegistryCredentials = !empty(registryUsername)
+var useStripe = paymentProvider == 'Stripe'
 
 // ---------------------------------------------------------------------------------------------------------------
 // Platform
@@ -212,7 +225,8 @@ module keyVault 'modules/keyVault.bicep' = {
             'redis-connection-string': '${names.redis}:6379,password=${redisPassword},abortConnect=false'
           }
         : {},
-      useRegistryCredentials ? { 'registry-password': registryPassword } : {}
+      useRegistryCredentials ? { 'registry-password': registryPassword } : {},
+      useStripe ? { 'stripe-secret-key': stripeSecretKey, 'stripe-webhook-secret': stripeWebhookSecret } : {}
     )
   }
 }
@@ -227,6 +241,8 @@ var kvRef = {
   redisPassword: { name: 'redis-password', keyVaultUrl: '${vaultUri}secrets/redis-password' }
   redisConnection: { name: 'redis-connection-string', keyVaultUrl: '${vaultUri}secrets/redis-connection-string' }
   registry: { name: 'registry-password', keyVaultUrl: '${vaultUri}secrets/registry-password' }
+  stripeKey: { name: 'stripe-secret-key', keyVaultUrl: '${vaultUri}secrets/stripe-secret-key' }
+  stripeWebhook: { name: 'stripe-webhook-secret', keyVaultUrl: '${vaultUri}secrets/stripe-webhook-secret' }
 }
 
 var registrySecrets = useRegistryCredentials ? [kvRef.registry] : []
@@ -307,6 +323,13 @@ module mailpit 'modules/containerApp.bicep' = if (deployMailpit) {
 // TicketFlow services
 // ---------------------------------------------------------------------------------------------------------------
 
+// Container Apps FQDN = <app name>.<environment default domain>. Computed instead of taken from the web module,
+// because the web app already depends on the API (its nginx proxies to the API FQDN) - that would be a cycle.
+var webUrl = 'https://${names.web}.${platform.outputs.defaultDomain}'
+
+var paymentsEnv = [{ name: 'Payments__Provider', value: paymentProvider }]
+var stripeKeyEnv = useStripe ? [{ name: 'Payments__Stripe__SecretKey', secretRef: kvRef.stripeKey.name }] : []
+
 var otelEnv = empty(otlpEndpoint) ? [] : [{ name: 'OTEL_EXPORTER_OTLP_ENDPOINT', value: otlpEndpoint }]
 
 var dotnetEnv = concat(
@@ -329,13 +352,18 @@ var apiEnv = concat(
     { name: 'Database__MigrateOnStartup', value: 'false' } // the migration job owns schema changes
     { name: 'OTEL_SERVICE_NAME', value: 'ticketflow-api' }
   ],
-  deployRedis ? [{ name: 'ConnectionStrings__Redis', secretRef: kvRef.redisConnection.name }] : []
+  deployRedis ? [{ name: 'ConnectionStrings__Redis', secretRef: kvRef.redisConnection.name }] : [],
+  paymentsEnv,
+  [{ name: 'Payments__PublicWebUrl', value: webUrl }], // where Stripe sends the user back after the checkout
+  stripeKeyEnv,
+  useStripe ? [{ name: 'Payments__Stripe__WebhookSecret', secretRef: kvRef.stripeWebhook.name }] : []
 )
 
 var apiSecrets = concat(
   [kvRef.postgres, kvRef.rabbitmq, kvRef.jwt, kvRef.tickets],
   deployRedis ? [kvRef.redisConnection] : [],
-  registrySecrets
+  registrySecrets,
+  useStripe ? [kvRef.stripeKey, kvRef.stripeWebhook] : []
 )
 
 module api 'modules/containerApp.bicep' = {
@@ -379,13 +407,14 @@ module worker 'modules/containerApp.bicep' = {
     cpu: '0.5'
     memory: '1Gi'
     registries: registries
-    keyVaultSecrets: concat([kvRef.postgres, kvRef.rabbitmq], registrySecrets)
+    keyVaultSecrets: concat([kvRef.postgres, kvRef.rabbitmq], registrySecrets, useStripe ? [kvRef.stripeKey] : [])
+    // The worker closes Stripe checkouts of released reservations, so it needs the API key (not the webhook secret).
     env: concat(dotnetEnv, [
       { name: 'DOTNET_ENVIRONMENT', value: 'Production' }
       { name: 'Smtp__Host', value: deployMailpit ? names.mailpit : smtpHost }
       { name: 'Smtp__Port', value: string(deployMailpit ? 1025 : smtpPort) }
       { name: 'OTEL_SERVICE_NAME', value: 'ticketflow-worker' }
-    ])
+    ], paymentsEnv, stripeKeyEnv)
     ingress: null // background service, no HTTP endpoint
     minReplicas: workerReplicas
     maxReplicas: workerReplicas
