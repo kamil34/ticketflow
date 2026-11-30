@@ -7,7 +7,7 @@
 A real-time seat reservation app for events. C# / .NET 10, ASP.NET Core, EF Core, PostgreSQL, RabbitMQ,
 SignalR, React + TypeScript, Docker and Kubernetes.
 
-You browse events, pick seats on a live seat map, hold them for 10 minutes and pay (simulated). A background
+You browse events, pick seats on a live seat map, hold them for 10 minutes and pay (simulated, or Stripe Checkout in test mode). A background
 worker issues the tickets and e-mails them. Every seat change is pushed to all open browsers.
 
 | Live seat map | My reservations |
@@ -32,6 +32,7 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 - Testing messaging for real. Integration tests against a real RabbitMQ (Testcontainers): relay to consumer, duplicate delivery, poison message to DLQ.
 - Proof under load. k6 with 500 users on one seat gives exactly 1 sale, 499 x `409` and 0 errors ([results](tests/load/README.md#results-local-run-macbook-with-8-gb-ram-whole-stack-in-docker-compose)).
 - Forged QR tickets, or one ticket scanned at two gates at once. HMAC-signed compact QR token plus `xmin` on the ticket, so exactly one gate lets it in ([details](docs/features/qr-check-in.md)).
+- Paying through an external provider. Stripe Checkout where only a signature-verified webhook confirms, one checkout per reservation, and an automatic refund when a payment lands after the seats were released ([details](docs/features/payments.md)).
 - Sold-out events. A waitlist where released seats are offered FIFO as time-limited reservations, with `xmin` on seats and entries so two worker replicas never double-offer ([docs](docs/features/waitlist.md)).
 
 ## Architecture
@@ -115,7 +116,8 @@ Open Jaeger at http://localhost:16686, pick service `ticketflow-api` and the `PO
 
 - Backend: C# 14, .NET 10 (LTS), ASP.NET Core Minimal APIs, EF Core 10, Npgsql, FluentValidation, Serilog, SignalR
 - Observability: OpenTelemetry (traces + metrics, OTLP), Jaeger, Serilog with trace/span ids
-- Messaging: RabbitMQ (RabbitMQ.Client 7, topic exchange, publisher confirms, DLQ), transactional outbox / inbox
+- Messaging: RabbitMQ (RabbitMQ.Client 7, topic exchange, publisher confirms, DLQ), transactional outbox / inbox, LISTEN/NOTIFY wake-up, retention job
+- Payments: Stripe Checkout (Stripe.net), signature-verified webhooks, idempotent checkout and refunds
 - Database: PostgreSQL 17 (EF Core migrations, `jsonb`, partial indexes, `xmin` concurrency token)
 - Caching: HybridCache (`Microsoft.Extensions.Caching.Hybrid`) with Redis 8 as the distributed L2
 - Security: JWT bearer auth, role-based authorization policies, PBKDF2 password hashing, rate limiting
@@ -199,7 +201,10 @@ It's infrastructure as code only. I haven't deployed it, so it costs nothing.
 | POST | `/api/events` | Admin | Create event with seat layout |
 | POST | `/api/reservations` | User | Hold seats (`409` if taken) |
 | GET | `/api/reservations/mine` | User | My reservations |
-| POST | `/api/reservations/{id}/confirm` | User | Pay (simulated), `410` if the hold expired |
+| POST | `/api/reservations/{id}/confirm` | User | Pay (simulated provider), `410` if the hold expired |
+| POST | `/api/reservations/{id}/checkout` | User | Stripe: start checkout, returns the URL to redirect to |
+| POST | `/api/payments/stripe/webhook` | signature | Stripe webhook: confirms or refunds |
+| GET | `/api/payments/config` | - | Which payment flow is active |
 | POST | `/api/reservations/{id}/cancel` | User | Release seats |
 | GET | `/api/reservations/{id}/tickets` | User | Issued tickets |
 | POST | `/api/check-in` | Staff | Admit a ticket from its QR token |
@@ -212,10 +217,6 @@ It's infrastructure as code only. I haven't deployed it, so it costs nothing.
 | GET | `/health/live`, `/health/ready` | - | Kubernetes probes |
 
 Errors are RFC 9457 `application/problem+json` with a stable `code` (e.g. `Seat.NotAvailable`).
-
-## Roadmap
-
-- [ ] Payment provider webhook (Stripe test mode) instead of the simulated confirm
 
 ## Contributing
 

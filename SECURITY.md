@@ -44,5 +44,5 @@ time to fix it before going public.
 
 ## Out of scope
 
-This is a portfolio project. Payments are simulated and the demo accounts and credentials are public on
+This is a portfolio project. Payments are simulated by default (Stripe only in test mode) and the demo accounts and credentials are public on
 purpose. Reports about those, or about the development-only defaults above, aren't treated as vulnerabilities.
