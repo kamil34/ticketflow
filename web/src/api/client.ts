@@ -151,6 +151,8 @@ export const api = {
 
   joinWaitlist: (eventId: string, requestedSeats: number) =>
     post<WaitlistEntry>(`/api/events/${eventId}/waitlist`, { requestedSeats }),
+  /** Admin: calls the event off. Reservations are released / refunded by the worker afterwards. */
+  cancelEvent: (eventId: string, reason: string) => post<void>(`/api/events/${eventId}/cancel`, { reason }),
   leaveWaitlist: (eventId: string) => request<void>(`/api/events/${eventId}/waitlist`, { method: 'DELETE' }),
   /** Resolves to null when the user is not on the waitlist of this event. */
   myWaitlistEntry: (eventId: string) =>

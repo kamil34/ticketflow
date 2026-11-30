@@ -60,3 +60,17 @@ describe('ReservationsPage payment', () => {
     expect(await screen.findByText(/Płatność przyjęta/)).toHaveAttribute('role', 'status')
   })
 })
+
+describe('ReservationsPage refunded reservation', () => {
+  it('shows the refunded status and no tickets', async () => {
+    vi.mocked(api.paymentConfig).mockResolvedValue({ provider: 'Simulated' })
+    vi.mocked(api.myReservations).mockResolvedValue([{ ...pending, status: 'Refunded', ticketsIssued: true, confirmedAt: '2030-01-01T10:01:00Z' }])
+    vi.mocked(api.tickets).mockClear()
+    renderWithProviders(<ReservationsPage />, { authUser: customer })
+
+    expect(await screen.findByText('Zwrócona')).toBeInTheDocument()
+    expect(screen.getByText(/bilety są nieważne/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Zapłać/ })).not.toBeInTheDocument()
+    expect(api.tickets).not.toHaveBeenCalled()
+  })
+})

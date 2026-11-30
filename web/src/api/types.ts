@@ -1,8 +1,9 @@
 // Mirrors the DTOs exposed by TicketFlow.Api (enums are serialized as strings).
 export type SeatStatus = 'Available' | 'Held' | 'Sold'
-export type ReservationStatus = 'Pending' | 'Confirmed' | 'Expired' | 'Cancelled'
+export type ReservationStatus = 'Pending' | 'Confirmed' | 'Expired' | 'Cancelled' | 'Refunded'
 export type UserRole = 'Customer' | 'Admin' | 'Staff'
-export type WaitlistStatus = 'Waiting' | 'Offered' | 'Fulfilled' | 'Expired' | 'Left'
+export type WaitlistStatus = 'Waiting' | 'Offered' | 'Fulfilled' | 'Expired' | 'Left' | 'EventCancelled'
+export type EventStatus = 'Scheduled' | 'Cancelled'
 export type PaymentProvider = 'Simulated' | 'Stripe'
 
 export interface User {
@@ -50,6 +51,9 @@ export interface EventSeatMap {
   venue: string
   startsAt: string
   seats: Seat[]
+  status: EventStatus
+  /** Set when the organiser cancelled the event. */
+  cancellationReason: string | null
 }
 
 /** One row of the seat layout sent when creating an event (seats are numbered 1..seatCount). */

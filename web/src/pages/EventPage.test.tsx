@@ -4,12 +4,12 @@ import { api } from '../api/client'
 import type { EventSeatMap, Seat } from '../api/types'
 import { formatMoney } from '../format'
 import { useEventsHub } from '../realtime/useEventsHub'
-import { customer, renderWithProviders } from '../test/render'
+import { admin, customer, renderWithProviders } from '../test/render'
 import EventPage from './EventPage'
 
 vi.mock('../api/client', async importOriginal => ({
   ...(await importOriginal<typeof import('../api/client')>()),
-  api: { getSeatMap: vi.fn(), reserve: vi.fn(), myWaitlistEntry: vi.fn() },
+  api: { getSeatMap: vi.fn(), reserve: vi.fn(), myWaitlistEntry: vi.fn(), cancelEvent: vi.fn() },
 }))
 vi.mock('../realtime/useEventsHub', () => ({ useEventsHub: vi.fn() }))
 
@@ -25,6 +25,8 @@ const seatMap: EventSeatMap = {
   venue: 'Hala Stulecia',
   startsAt: '2030-06-01T18:00:00Z',
   seats: [...Array.from({ length: 8 }, (_, i) => seat(i + 1)), seat(9, 'Held')],
+  status: 'Scheduled',
+  cancellationReason: null,
 }
 
 /** The latest handlers EventPage passed to the (mocked) SignalR hook. */
@@ -116,5 +118,58 @@ describe('EventPage seat selection', () => {
 
     expect(screen.getByText(/Zwolniły się miejsca z listy oczekujących \(2\)/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Zapłać teraz' })).toHaveAttribute('href', '/reservations')
+  })
+})
+
+describe('EventPage cancelled event', () => {
+  beforeEach(() => {
+    vi.mocked(api.getSeatMap).mockResolvedValue(structuredClone(seatMap))
+    vi.mocked(api.myWaitlistEntry).mockResolvedValue(null)
+    vi.mocked(api.cancelEvent).mockReset()
+  })
+
+  const expectCancelledState = (reason: string) => {
+    expect(screen.getByRole('alert')).toHaveTextContent('Wydarzenie odwołane')
+    expect(screen.getByRole('alert')).toHaveTextContent(`Powód: ${reason}`)
+    expect(seatButton(1)).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Zarezerwuj' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Lista oczekujących' })).not.toBeInTheDocument()
+  }
+
+  it('shows the banner and no selectable seats for a cancelled event', async () => {
+    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), status: 'Cancelled', cancellationReason: 'Choroba artysty' })
+    await renderEventPage()
+
+    expectCancelledState('Choroba artysty')
+    expect(screen.queryByRole('button', { name: 'Odwołaj wydarzenie' })).not.toBeInTheDocument()
+  })
+
+  it('switches to the cancelled state when the hub reports the cancellation', async () => {
+    const { user } = await renderEventPage()
+    await user.click(seatButton(1))
+
+    act(() => hub().onEventCancelled?.({ eventId: 'e1', reason: 'Awaria sceny' }))
+
+    expectCancelledState('Awaria sceny')
+    expect(seatButton(1)).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('lets an admin cancel the event with a reason', async () => {
+    vi.mocked(api.cancelEvent).mockResolvedValue(undefined)
+    const { user } = await renderEventPage(admin)
+
+    await user.click(screen.getByRole('button', { name: 'Odwołaj wydarzenie' }))
+    expect(screen.getByRole('button', { name: 'Potwierdź odwołanie' })).toBeDisabled() // a reason is required
+    await user.type(screen.getByLabelText(/Powód odwołania/), 'Choroba artysty')
+    await user.click(screen.getByRole('button', { name: 'Potwierdź odwołanie' }))
+
+    expect(api.cancelEvent).toHaveBeenCalledWith('e1', 'Choroba artysty')
+    expectCancelledState('Choroba artysty')
+  })
+
+  it('does not offer cancelling to customers', async () => {
+    await renderEventPage(customer)
+
+    expect(screen.queryByRole('button', { name: 'Odwołaj wydarzenie' })).not.toBeInTheDocument()
   })
 })

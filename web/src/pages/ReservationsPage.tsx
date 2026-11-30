@@ -13,6 +13,7 @@ const STATUS_LABEL: Record<Reservation['status'], string> = {
   Confirmed: 'Opłacona',
   Expired: 'Wygasła',
   Cancelled: 'Anulowana',
+  Refunded: 'Zwrócona',
 }
 
 export default function ReservationsPage() {
@@ -45,7 +46,7 @@ export default function ReservationsPage() {
   // Fetch tickets once per reservation (guard against duplicate requests while one is in flight).
   const requestedTickets = useRef(new Set<string>())
   useEffect(() => {
-    reservations?.filter(r => r.ticketsIssued && !requestedTickets.current.has(r.id)).forEach(r => {
+    reservations?.filter(r => r.ticketsIssued && r.status !== 'Refunded' && !requestedTickets.current.has(r.id)).forEach(r => {
       requestedTickets.current.add(r.id)
       api.tickets(r.id)
         .then(t => setTickets(prev => ({ ...prev, [r.id]: t })))
@@ -126,9 +127,10 @@ export default function ReservationsPage() {
                 </>
               )}
               {r.status === 'Confirmed' && !r.ticketsIssued && <span className="muted">Generowanie biletów…</span>}
+              {r.status === 'Refunded' && <span className="muted">Wydarzenie odwołane - bilety są nieważne, pieniądze wracają na Twoje konto.</span>}
             </div>
 
-            {tickets[r.id] && (
+            {tickets[r.id] && r.status !== 'Refunded' && (
               <ul className="tickets">
                 {tickets[r.id].map(t => (
                   <TicketCard key={t.id} ticket={t} eventTitle={r.eventTitle} eventStartsAt={r.eventStartsAt} />

@@ -6,7 +6,7 @@ import { useAuth } from '../auth/useAuth'
 import OfferBanner from '../components/OfferBanner'
 import WaitlistPanel from '../components/WaitlistPanel'
 import { formatDate, formatMoney } from '../format'
-import { useEventsHub, type SeatsChanged, type WaitlistOffer } from '../realtime/useEventsHub'
+import { useEventsHub, type EventCancelled, type SeatsChanged, type WaitlistOffer } from '../realtime/useEventsHub'
 
 const MAX_SEATS = 6
 
@@ -21,6 +21,10 @@ export default function EventPage() {
   const [offer, setOffer] = useState<WaitlistOffer | null>(null)
   // Bumped on every live seat change, so the waitlist panel refreshes the user's position.
   const [waitlistRefresh, setWaitlistRefresh] = useState(0)
+  // Admin: inline "cancel the event" form.
+  const [cancelFormOpen, setCancelFormOpen] = useState(false)
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelling, setCancelling] = useState(false)
 
   // Several loads can overlap (initial load, hub subscribed, reconnect) - only the newest one may win.
   const latestLoad = useRef(0)
@@ -54,7 +58,11 @@ export default function EventPage() {
     setOffer(n)
     setWaitlistRefresh(k => k + 1)
   }, [])
-  useEventsHub({ eventId, onSeatsChanged, onSubscribed: loadMap, onWaitlistOffer })
+  const onEventCancelled = useCallback((n: EventCancelled) => {
+    setMap(m => m && { ...m, status: 'Cancelled', cancellationReason: n.reason })
+    setSelected(new Set())
+  }, [])
+  useEventsHub({ eventId, onSeatsChanged, onSubscribed: loadMap, onWaitlistOffer, onEventCancelled })
 
   const rows = useMemo(() => {
     const grouped = new Map<string, Seat[]>()
@@ -62,12 +70,14 @@ export default function EventPage() {
     return [...grouped.entries()]
   }, [map])
 
+  const cancelled = map?.status === 'Cancelled'
+  const isAdmin = user?.role === 'Admin'
   const soldOut = !!map && !map.seats.some(s => s.status === 'Available')
   const selectedSeats = map?.seats.filter(s => selected.has(s.id)) ?? []
   const total = selectedSeats.reduce((sum, s) => sum + s.price, 0)
 
   const toggle = (seat: Seat) => {
-    if (seat.status !== 'Available') return
+    if (seat.status !== 'Available' || cancelled) return
     setSelected(sel => {
       const next = new Set(sel)
       if (next.has(seat.id)) next.delete(seat.id)
@@ -95,14 +105,60 @@ export default function EventPage() {
     }
   }
 
+  const cancelEvent = async () => {
+    const reason = cancelReason.trim()
+    if (!reason) return
+    setCancelling(true)
+    setError(null)
+    try {
+      await api.cancelEvent(eventId, reason)
+      setMap(m => m && { ...m, status: 'Cancelled', cancellationReason: reason })
+      setSelected(new Set())
+      setCancelFormOpen(false)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setCancelling(false)
+    }
+  }
+
   if (!map) return <p className="muted">{error ?? 'Ładowanie…'}</p>
 
   return (
     <section>
       <h1>{map.title}</h1>
       <p className="muted">{map.venue} · {formatDate(map.startsAt)}</p>
-      {offer && <OfferBanner offer={offer} onClose={() => setOffer(null)} />}
-      <WaitlistPanel eventId={eventId} soldOut={soldOut} loggedIn={!!user} refreshKey={waitlistRefresh} />
+      {cancelled && (
+        <div className="card event-cancelled" role="alert">
+          <h2>Wydarzenie odwołane</h2>
+          {map.cancellationReason && <p>Powód: {map.cancellationReason}</p>}
+          <p className="muted">Rezerwacja nie jest już możliwa. Opłacone bilety tracą ważność, a pieniądze wracają do kupujących.</p>
+        </div>
+      )}
+      {offer && !cancelled && <OfferBanner offer={offer} onClose={() => setOffer(null)} />}
+      {!cancelled && <WaitlistPanel eventId={eventId} soldOut={soldOut} loggedIn={!!user} refreshKey={waitlistRefresh} />}
+
+      {isAdmin && !cancelled && (
+        <div className="admin-cancel">
+          {!cancelFormOpen ? (
+            <button className="danger" onClick={() => setCancelFormOpen(true)}>Odwołaj wydarzenie</button>
+          ) : (
+            <div className="card">
+              <label>
+                Powód odwołania (zobaczą go kupujący)
+                <textarea value={cancelReason} maxLength={500} rows={3} disabled={cancelling}
+                  onChange={e => setCancelReason(e.target.value)} />
+              </label>
+              <div className="actions">
+                <button className="danger" disabled={!cancelReason.trim() || cancelling} onClick={cancelEvent}>
+                  {cancelling ? 'Odwołuję…' : 'Potwierdź odwołanie'}
+                </button>
+                <button disabled={cancelling} onClick={() => setCancelFormOpen(false)}>Anuluj</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="stage">SCENA</div>
       <div className="seat-map" role="grid" aria-label="Mapa miejsc">
@@ -112,7 +168,7 @@ export default function EventPage() {
             {seats.map(seat => (
               <button key={seat.id} role="gridcell"
                 className={`seat ${seat.status.toLowerCase()} ${selected.has(seat.id) ? 'selected' : ''}`}
-                disabled={seat.status !== 'Available'}
+                disabled={seat.status !== 'Available' || cancelled}
                 title={`${seat.row}${seat.number} · ${formatMoney(seat.price)}`}
                 aria-pressed={selected.has(seat.id)}
                 onClick={() => toggle(seat)}>
@@ -132,7 +188,7 @@ export default function EventPage() {
 
       {error && <p className="alert error">{error}</p>}
 
-      <div className="summary card">
+      {!cancelled && <div className="summary card">
         <div>
           <strong>{selectedSeats.length ? selectedSeats.map(s => `${s.row}${s.number}`).join(', ') : 'Wybierz miejsca'}</strong>
           <p className="muted">Maks. {MAX_SEATS} miejsc · miejsca są trzymane przez 10 minut</p>
@@ -143,7 +199,7 @@ export default function EventPage() {
             {busy ? 'Rezerwuję…' : 'Zarezerwuj'}
           </button>
         </div>
-      </div>
+      </div>}
     </section>
   )
 }

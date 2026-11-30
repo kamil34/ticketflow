@@ -69,7 +69,7 @@ button.link { background: none; border: none; padding: 0; color: var(--primary);
 .muted { color: var(--muted); }
 .small { font-size: .85rem; }
 .badge { font-size: .8rem; padding: .15rem .6rem; border-radius: 999px; background: var(--available); white-space: nowrap; }
-.badge.sold, .badge.status-expired, .badge.status-cancelled { background: var(--sold); }
+.badge.sold, .badge.status-expired, .badge.status-cancelled, .badge.status-refunded { background: var(--sold); }
 .badge.status-pending { background: var(--held); }
 .alert.error { color: var(--danger); }
 .alert.info { color: var(--primary); }
@@ -116,6 +116,12 @@ button.link { background: none; border: none; padding: 0; color: var(--primary);
 .row-editor { display: grid; grid-template-columns: minmax(70px, .6fr) 1fr 1fr auto; gap: .75rem; align-items: start; margin: 0; padding: 0; border: none; }
 .row-editor > button { margin-top: 1.55rem; }
 button.danger { color: var(--danger); }
+.event-cancelled { border-left: 4px solid var(--danger); margin: 1rem 0; }
+.event-cancelled h2 { color: var(--danger); margin: 0 0 .35rem; }
+.event-cancelled p { margin: .25rem 0; }
+.admin-cancel { margin: 1rem 0; }
+.admin-cancel label { display: flex; flex-direction: column; gap: .35rem; }
+.admin-cancel textarea { font: inherit; padding: .5rem; resize: vertical; }
 .seat-map.preview { align-items: safe center; margin-bottom: .75rem; }
 .seat-map.preview .seat { width: 22px; height: 22px; font-size: .6rem; line-height: 19px; text-align: center; flex: none; }
 .row-price { white-space: nowrap; margin-left: .25rem; }
