@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import type { PaymentProvider, Reservation, Ticket } from '../api/types'
 import Countdown from '../components/Countdown'
 import OfferBanner from '../components/OfferBanner'
@@ -21,13 +21,15 @@ export default function ReservationsPage() {
   const [tickets, setTickets] = useState<Record<string, Ticket[]>>({})
   const [error, setError] = useState<string | null>(null)
   const [offer, setOffer] = useState<WaitlistOffer | null>(null)
-  const [provider, setProvider] = useState<PaymentProvider>('Simulated')
+  // null until /api/payments/config answers - paying is disabled until we know which flow the server uses.
+  const [provider, setProvider] = useState<PaymentProvider | null>(null)
   // Stripe sends the user back here with ?paid=<reservation id>; the webhook confirms the reservation moments later.
   const [searchParams] = useSearchParams()
   const paidId = searchParams.get('paid')
 
   useEffect(() => {
-    api.paymentConfig().then(c => setProvider(c.provider)).catch(() => { /* keep the simulated flow */ })
+    // On failure assume the simulated flow; the server corrects us with Payment.CheckoutRequired if that's wrong.
+    api.paymentConfig().then(c => setProvider(c.provider)).catch(() => setProvider('Simulated'))
   }, [])
 
   const load = useCallback(() => {
@@ -74,8 +76,7 @@ export default function ReservationsPage() {
   }
 
   // Stripe: leave for the hosted checkout page. The button stays disabled until the browser navigates away.
-  const pay = async (id: string) => {
-    if (provider !== 'Stripe') return act(api.confirm, id)
+  const startCheckout = async (id: string) => {
     setError(null)
     setBusyId(id)
     try {
@@ -86,6 +87,24 @@ export default function ReservationsPage() {
       setBusyId(null)
       load()
     }
+  }
+
+  const pay = async (id: string) => {
+    if (provider === 'Stripe') return startCheckout(id)
+    setError(null)
+    setBusyId(id)
+    try {
+      await api.confirm(id)
+    } catch (e) {
+      if (e instanceof ApiError && e.problem.code === 'Payment.CheckoutRequired') {
+        // The config call failed and we guessed wrong: the server takes payments through Stripe.
+        setProvider('Stripe')
+        return startCheckout(id)
+      }
+      setError((e as Error).message)
+    }
+    setBusyId(null)
+    load()
   }
 
   const awaitingPayment = paidId !== null && reservations?.some(r => r.id === paidId && r.status === 'Pending')
@@ -119,8 +138,8 @@ export default function ReservationsPage() {
                 <>
                   <Countdown until={r.expiresAt} onElapsed={load} />
                   <div className="actions">
-                    <button className="primary" disabled={busyId === r.id} onClick={() => pay(r.id)}>
-                      {provider === 'Stripe' ? 'Zapłać kartą' : 'Zapłać (symulacja)'}
+                    <button className="primary" disabled={busyId === r.id || provider === null} onClick={() => pay(r.id)}>
+                      {provider === 'Stripe' ? 'Zapłać kartą' : provider === 'Simulated' ? 'Zapłać (symulacja)' : 'Zapłać'}
                     </button>
                     <button disabled={busyId === r.id} onClick={() => act(api.cancel, r.id)}>Anuluj</button>
                   </div>

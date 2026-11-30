@@ -117,6 +117,8 @@ export default function EventPage() {
       setCancelFormOpen(false)
     } catch (e) {
       setError((e as Error).message)
+      // E.g. another admin cancelled it first (409) - show the event as it is now.
+      void loadMap()
     } finally {
       setCancelling(false)
     }

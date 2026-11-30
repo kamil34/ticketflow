@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import type { Reservation } from '../api/types'
 import { customer, renderWithProviders } from '../test/render'
 import ReservationsPage from './ReservationsPage'
@@ -51,6 +51,26 @@ describe('ReservationsPage payment', () => {
     expect(api.confirm).not.toHaveBeenCalled()
     expect(assign).toHaveBeenCalledWith('https://checkout.stripe.test/cs_1')
     expect(screen.getByRole('button', { name: 'Zapłać kartą' })).toBeDisabled() // until the browser leaves
+  })
+
+  it('keeps the pay button disabled until the payment flow is known', async () => {
+    vi.mocked(api.paymentConfig).mockReturnValue(new Promise(() => {})) // never answers
+    renderWithProviders(<ReservationsPage />, { authUser: customer })
+
+    expect(await screen.findByRole('button', { name: 'Zapłać' })).toBeDisabled()
+  })
+
+  it('falls back to the Stripe checkout when the server asks for it', async () => {
+    vi.mocked(api.paymentConfig).mockRejectedValue(new Error('network'))
+    vi.mocked(api.confirm).mockRejectedValue(new ApiError(409, { code: 'Payment.CheckoutRequired', detail: 'Use the checkout.' }))
+    vi.mocked(api.checkout).mockResolvedValue({ checkoutUrl: 'https://checkout.stripe.test/cs_2' })
+    const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
+
+    await user.click(await screen.findByRole('button', { name: 'Zapłać (symulacja)' }))
+
+    expect(api.checkout).toHaveBeenCalledWith('r1')
+    expect(assign).toHaveBeenCalledWith('https://checkout.stripe.test/cs_2')
+    expect(screen.queryByText('Use the checkout.')).not.toBeInTheDocument()
   })
 
   it('tells the user the payment is being confirmed after returning from Stripe', async () => {

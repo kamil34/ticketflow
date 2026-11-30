@@ -1,6 +1,6 @@
 import { act, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import type { EventSeatMap, Seat } from '../api/types'
 import { formatMoney } from '../format'
 import { useEventsHub } from '../realtime/useEventsHub'
@@ -165,6 +165,19 @@ describe('EventPage cancelled event', () => {
 
     expect(api.cancelEvent).toHaveBeenCalledWith('e1', 'Choroba artysty')
     expectCancelledState('Choroba artysty')
+  })
+
+  it('shows the current state when another admin cancelled first', async () => {
+    vi.mocked(api.cancelEvent).mockRejectedValue(new ApiError(409, { code: 'Event.AlreadyCancelled', detail: 'The event is already cancelled.' }))
+    const { user } = await renderEventPage(admin)
+    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), status: 'Cancelled', cancellationReason: 'Inny admin' })
+
+    await user.click(screen.getByRole('button', { name: 'Odwołaj wydarzenie' }))
+    await user.type(screen.getByLabelText(/Powód odwołania/), 'Też odwołuję')
+    await user.click(screen.getByRole('button', { name: 'Potwierdź odwołanie' }))
+
+    expect(await screen.findByText('Powód: Inny admin')).toBeInTheDocument()
+    expect(screen.getByText('The event is already cancelled.')).toBeInTheDocument()
   })
 
   it('does not offer cancelling to customers', async () => {
