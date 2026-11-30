@@ -87,6 +87,22 @@ describe('api client', () => {
     await expect(api.getSeatMap('e1')).rejects.toThrow('Request failed (502)')
   })
 
+  it('calls the admin sales endpoints with the bearer token', async () => {
+    tokenStore.set('jwt-admin')
+    fetchMock.mockImplementation(async () => json([]))
+
+    await api.adminSales()
+    expect(lastRequest().url).toBe('/api/admin/sales')
+    expect(lastRequest().headers.get('Authorization')).toBe('Bearer jwt-admin')
+
+    await api.adminEventSales('e1')
+    expect(lastRequest().url).toBe('/api/admin/events/e1/sales')
+
+    // The id comes from the URL bar - it must not be able to point the request at another endpoint.
+    await api.adminEventSales('../../auth')
+    expect(lastRequest().url).toBe('/api/admin/events/..%2F..%2Fauth/sales')
+  })
+
   it('keeps the access token in memory only', async () => {
     tokenStore.set('jwt-123')
 

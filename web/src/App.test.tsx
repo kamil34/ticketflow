@@ -6,12 +6,13 @@ import { admin, customer, renderWithProviders } from './test/render'
 
 vi.mock('./api/client', async importOriginal => ({
   ...(await importOriginal<typeof import('./api/client')>()),
-  api: { getEvents: vi.fn() },
+  api: { getEvents: vi.fn(), adminSales: vi.fn() },
 }))
 
 describe('admin route guard', () => {
   beforeEach(() => {
     vi.mocked(api.getEvents).mockResolvedValue({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
+    vi.mocked(api.adminSales).mockReset().mockResolvedValue([])
   })
 
   it('shows the admin link and page to admins', () => {
@@ -28,5 +29,21 @@ describe('admin route guard', () => {
 
     renderWithProviders(<App />, { route: '/admin/events/new', path: '*' })
     expect(screen.getByTestId('location')).toHaveTextContent('/login')
+  })
+
+  it('shows the sales link and report to admins only', async () => {
+    const { unmount } = renderWithProviders(<App />, { route: '/admin/sales', path: '*', authUser: admin })
+    expect(screen.getByRole('link', { name: 'Sprzedaż' })).toHaveAttribute('href', '/admin/sales')
+    expect(screen.getByRole('heading', { level: 1, name: 'Sprzedaż' })).toBeInTheDocument()
+    expect(await screen.findByText(/^Brak nadchodzących wydarzeń/)).toBeInTheDocument()
+    unmount()
+
+    for (const route of ['/admin/sales', '/admin/sales/e1']) {
+      const view = renderWithProviders(<App />, { route, path: '*', authUser: customer })
+      expect(screen.queryByRole('link', { name: 'Sprzedaż' })).not.toBeInTheDocument()
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/)
+      view.unmount()
+    }
+    expect(api.adminSales).toHaveBeenCalledOnce()
   })
 })

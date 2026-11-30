@@ -147,6 +147,58 @@ export interface CheckInStats {
   total: number
 }
 
+/** Admin sales overview: one row per upcoming event, then events that started in the last 30 days. */
+export interface SalesOverviewItem {
+  eventId: string
+  title: string
+  venue: string
+  startsAt: string
+  status: EventStatus
+  totalSeats: number
+  soldSeats: number
+  /** Confirmed payments minus refunds. */
+  revenue: number
+  checkedIn: number
+}
+
+/** Number of the event's reservations in each status. */
+export interface ReservationCounts {
+  pending: number
+  confirmed: number
+  expired: number
+  cancelled: number
+  refunded: number
+}
+
+export interface DailySales {
+  /** Day of confirmation, "YYYY-MM-DD". */
+  date: string
+  seats: number
+  revenue: number
+}
+
+/** Admin sales report of a single event. */
+export interface EventSales {
+  eventId: string
+  title: string
+  venue: string
+  startsAt: string
+  status: EventStatus
+  cancellationReason: string | null
+  totalSeats: number
+  soldSeats: number
+  heldSeats: number
+  availableSeats: number
+  /** Confirmed payments minus refunds. */
+  revenue: number
+  refunded: number
+  reservations: ReservationCounts
+  checkedIn: number
+  waitlistWaiting: number
+  /** Confirmed seats per day of confirmation, ascending; empty until something is sold. */
+  salesByDay: DailySales[]
+}
+
 /** RFC 9457 ProblemDetails returned by the API for every error. */
 export interface ProblemDetails {
   title?: string

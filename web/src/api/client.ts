@@ -1,6 +1,6 @@
 import type {
-  AuthResponse, CheckInEvent, CheckInResult, CheckInStats, CreatedResource, CreateEventRequest, EventSeatMap,
-  Checkout, EventSummary, PagedResult, PaymentConfig, ProblemDetails, Reservation, Ticket, WaitlistEntry,
+  AuthResponse, CheckInEvent, CheckInResult, CheckInStats, CreatedResource, CreateEventRequest, EventSales, EventSeatMap,
+  Checkout, EventSummary, PagedResult, PaymentConfig, ProblemDetails, Reservation, SalesOverviewItem, Ticket, WaitlistEntry,
 } from './types'
 
 /** Reads the JWT "exp" claim (no signature check - the server does that). */
@@ -160,4 +160,10 @@ export const api = {
       if (e instanceof ApiError && e.status === 404) return null
       throw e
     }),
+
+  /** Admin: upcoming events first, then the ones that started in the last 30 days (cancelled included). */
+  adminSales: () => request<SalesOverviewItem[]>('/api/admin/sales'),
+  /** Admin: sales report of one event; 404 when it does not exist. */
+  adminEventSales: (eventId: string) =>
+    request<EventSales>(`/api/admin/events/${encodeURIComponent(eventId)}/sales`),
 }
