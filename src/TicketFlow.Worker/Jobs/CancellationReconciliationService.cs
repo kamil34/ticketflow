@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Options;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Events;
+using TicketFlow.Domain.Reservations;
+using TicketFlow.Infrastructure.Persistence;
 
 namespace TicketFlow.Worker.Jobs;
 
@@ -22,6 +24,7 @@ public sealed class ReconciliationOptions
 internal sealed class CancellationReconciliationService(
     IServiceScopeFactory scopeFactory,
     EventCancellationProcessor processor,
+    PostgresAdvisoryLock locks,
     IOptions<ReconciliationOptions> options,
     TimeProvider clock,
     ILogger<CancellationReconciliationService> logger) : BackgroundService
@@ -48,20 +51,29 @@ internal sealed class CancellationReconciliationService(
         }
     }
 
-    /// <returns>How many events and refunds were picked up (not necessarily finished).</returns>
+    /// <returns>How many events and refunds were picked up (not necessarily finished); (0, 0) when another replica runs.</returns>
     internal async Task<(int Events, int Refunds)> RunOnceAsync(CancellationToken cancellationToken)
     {
+        // Several worker replicas: only one reconciles at a time (the work is idempotent, this just avoids
+        // duplicate Stripe calls and conflicting updates).
+        await using var lease = await locks.TryAcquireAsync(nameof(CancellationReconciliationService), cancellationToken);
+        if (lease is null)
+        {
+            return (0, 0);
+        }
+
         UnfinishedCancellations work;
         await using (var scope = scopeFactory.CreateAsyncScope())
         {
+            var now = clock.GetUtcNow();
             work = (await scope.ServiceProvider.GetRequiredService<IQueryHandler<GetUnfinishedCancellationsQuery, UnfinishedCancellations>>()
-                .Handle(new GetUnfinishedCancellationsQuery(clock.GetUtcNow() - options.Value.Grace), cancellationToken)).Value;
+                .Handle(new GetUnfinishedCancellationsQuery(now - options.Value.Grace, now), cancellationToken)).Value;
         }
 
         foreach (var eventId in work.EventIds)
         {
-            var progress = await TryAsync(() => processor.ProcessAsync(eventId, cancellationToken), "event", eventId);
-            if (progress is not null)
+            var progress = await TryAsync(() => processor.ProcessAsync(eventId, cancellationToken), "event", eventId, cancellationToken);
+            if (progress is { Total: > 0 })
             {
                 logger.LogWarning("Reconciliation finished cancelled event {EventId}: {Released} of {Total} reservations released, {Waitlist} waitlist entries closed",
                     eventId, progress.Released, progress.Total, progress.WaitlistClosed);
@@ -70,31 +82,52 @@ internal sealed class CancellationReconciliationService(
 
         foreach (var reservationId in work.UnsentRefundIds)
         {
-            await TryAsync(async () =>
+            var sent = await TryAsync(async () =>
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var refunded = await scope.ServiceProvider.GetRequiredService<ICommandHandler<RefundPaymentCommand, bool>>()
                     .Handle(new RefundPaymentCommand(reservationId), cancellationToken);
-                if (refunded.IsSuccess && refunded.Value)
-                {
-                    logger.LogWarning("Reconciliation sent the missing refund of reservation {ReservationId}", reservationId);
-                }
+                return refunded.IsSuccess
+                    ? new RefundOutcome(refunded.Value)
+                    : throw new InvalidOperationException($"Refund failed: {refunded.Error!.Code}");
+            }, "refund", reservationId, cancellationToken);
 
-                return refunded;
-            }, "refund", reservationId);
+            if (sent is null)
+            {
+                await BackOffRefundAsync(reservationId, cancellationToken);
+            }
+            else if (sent.Sent)
+            {
+                logger.LogWarning("Reconciliation sent the missing refund of reservation {ReservationId}", reservationId);
+            }
         }
 
         return (work.EventIds.Count, work.UnsentRefundIds.Count);
     }
 
-    /// <summary>One failing item (e.g. Stripe still down) must not stop the rest - it's retried on the next tick.</summary>
-    private async Task<T?> TryAsync<T>(Func<Task<T>> action, string kind, Guid id) where T : class
+    private async Task BackOffRefundAsync(Guid reservationId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var exhausted = await scope.ServiceProvider.GetRequiredService<ICommandHandler<RecordFailedRefundCommand, bool>>()
+            .Handle(new RecordFailedRefundCommand(reservationId), cancellationToken);
+        if (exhausted is { IsSuccess: true, Value: true })
+        {
+            logger.LogCritical("Refund of reservation {ReservationId} failed {Attempts} times - giving up, it needs a manual refund in the Stripe dashboard",
+                reservationId, Reservation.MaxRefundAttempts);
+        }
+    }
+
+    /// <summary>
+    /// One failing item (e.g. Stripe still down) must not stop the rest - it's retried later. Returns null on failure.
+    /// Only our own shutdown cancels the run: a Stripe HTTP timeout also surfaces as TaskCanceledException.
+    /// </summary>
+    private async Task<T?> TryAsync<T>(Func<Task<T>> action, string kind, Guid id, CancellationToken cancellationToken) where T : class
     {
         try
         {
             return await action();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -102,8 +135,10 @@ internal sealed class CancellationReconciliationService(
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            logger.LogError(ex, "Reconciliation of {Kind} {Id} failed, retrying on the next run", kind, id);
+            logger.LogError(ex, "Reconciliation of {Kind} {Id} failed, retrying on a later run", kind, id);
             return null;
         }
     }
+
+    private sealed record RefundOutcome(bool Sent);
 }

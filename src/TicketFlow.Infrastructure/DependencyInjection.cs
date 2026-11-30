@@ -36,6 +36,7 @@ public static class DependencyInjection
             .AddInterceptors(sp.GetRequiredService<DomainEventsToOutboxInterceptor>()));
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<TicketFlowDbContext>());
         services.AddScoped<DbSeeder>();
+        services.AddSingleton<PostgresAdvisoryLock>();
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddOptions<ReservationOptions>().Bind(configuration.GetSection(ReservationOptions.SectionName));

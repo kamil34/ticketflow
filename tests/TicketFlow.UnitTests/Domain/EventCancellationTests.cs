@@ -96,4 +96,55 @@ public class EventCancellationTests
         Assert.Equal(WaitlistStatus.EventCancelled, offered.Status);
         Assert.Equal(WaitlistErrors.NotWaiting, waiting.CloseBecauseEventCancelled(TestData.Now).Error);
     }
+
+    [Fact]
+    public void ScheduleRefundRetry_BacksOffExponentially_UpToSixHours_AndGivesUpAfterTheLimit()
+    {
+        var (@event, seats) = TestData.CreateEvent();
+        var reservation = Reservation.Create(UserId, @event, [seats[0]], TestData.Now, TestData.Hold).Value;
+        reservation.Confirm([seats[0]], TestData.Now, new ProviderPayment("cs_1", "pi_1"));
+        reservation.Refund(TestData.Now);
+
+        var first = reservation.ScheduleRefundRetry(TestData.Now);
+        Assert.False(first.Value);
+        Assert.Equal(TestData.Now.AddMinutes(1), reservation.NextRefundAttemptAt);
+
+        reservation.ScheduleRefundRetry(TestData.Now);
+        Assert.Equal(TestData.Now.AddMinutes(2), reservation.NextRefundAttemptAt);
+
+        bool exhausted = false;
+        for (var i = 3; i <= Reservation.MaxRefundAttempts; i++)
+        {
+            exhausted = reservation.ScheduleRefundRetry(TestData.Now).Value;
+        }
+
+        Assert.True(exhausted);
+        Assert.Equal(Reservation.MaxRefundAttempts, reservation.RefundAttempts);
+        Assert.Equal(TestData.Now.AddHours(6), reservation.NextRefundAttemptAt); // 2^9 min is longer than the cap
+    }
+
+    [Fact]
+    public void ScheduleRefundRetry_AfterTheRefundWasIssued_Fails()
+    {
+        var (@event, seats) = TestData.CreateEvent();
+        var reservation = Reservation.Create(UserId, @event, [seats[0]], TestData.Now, TestData.Hold).Value;
+        reservation.Confirm([seats[0]], TestData.Now, new ProviderPayment("cs_1", "pi_1"));
+        reservation.Refund(TestData.Now);
+        reservation.MarkRefundIssued(TestData.Now);
+
+        Assert.Equal(ReservationErrors.NotRefunded, reservation.ScheduleRefundRetry(TestData.Now).Error);
+    }
+
+    [Fact]
+    public void MarkCancellationCompleted_OnlyForACancelledEvent_Once()
+    {
+        var (scheduled, _) = TestData.CreateEvent();
+        var (cancelled, _) = TestData.CreateEvent();
+        cancelled.Cancel("off", TestData.Now);
+
+        Assert.Equal(EventErrors.NotCancelled, scheduled.MarkCancellationCompleted(TestData.Now).Error);
+        Assert.True(cancelled.MarkCancellationCompleted(TestData.Now).Value);
+        Assert.False(cancelled.MarkCancellationCompleted(TestData.Now).Value);
+        Assert.Equal(TestData.Now, cancelled.CancellationCompletedAt);
+    }
 }

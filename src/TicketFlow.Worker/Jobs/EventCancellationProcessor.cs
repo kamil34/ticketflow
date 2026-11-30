@@ -52,6 +52,14 @@ internal sealed class EventCancellationProcessor(IServiceScopeFactory scopeFacto
             }
         }
 
+        if (lostRaces == 0)
+        {
+            // Nothing left to retry: record that (re-checked in the database), so reconciliation stops looking here.
+            await using var scope = scopeFactory.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<ICommandHandler<CompleteEventCancellationCommand, bool>>()
+                .Handle(new CompleteEventCancellationCommand(eventId), cancellationToken);
+        }
+
         return new EventCancellationProgress(waitlistClosed, released, ids.Count, lostRaces);
     }
 }

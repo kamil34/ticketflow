@@ -32,10 +32,11 @@ public sealed record SendRefundEmailCommand(Guid ReservationId);
 /// dead-lettered, lost too many races, or the worker was down. Only items older than <paramref name="StartedBefore"/>,
 /// so the normal message-driven path gets the first go.
 /// </summary>
-public sealed record GetUnfinishedCancellationsQuery(DateTimeOffset StartedBefore, int MaxItems = 50);
+/// <param name="Now">Refunds still waiting for their next attempt (backoff after a failure) are skipped.</param>
+public sealed record GetUnfinishedCancellationsQuery(DateTimeOffset StartedBefore, DateTimeOffset Now, int MaxItems = 50);
 
-/// <param name="EventIds">Cancelled events that still have active reservations or waitlist entries.</param>
-/// <param name="UnsentRefundIds">Refunded reservations paid through the provider whose refund wasn't accepted yet.</param>
+/// <param name="EventIds">Cancelled events not marked as completed yet.</param>
+/// <param name="UnsentRefundIds">Refunded reservations paid through the provider whose refund wasn't accepted yet and is due.</param>
 public sealed record UnfinishedCancellations(IReadOnlyList<Guid> EventIds, IReadOnlyList<Guid> UnsentRefundIds);
 
 internal sealed class GetUnfinishedCancellationsQueryHandler(IAppDbContext db)
@@ -43,10 +44,9 @@ internal sealed class GetUnfinishedCancellationsQueryHandler(IAppDbContext db)
 {
     public async Task<Result<UnfinishedCancellations>> Handle(GetUnfinishedCancellationsQuery query, CancellationToken cancellationToken)
     {
+        // Completed cancellations drop out of this query for good, so it doesn't grow with every cancelled event.
         var eventIds = await db.Events.AsNoTracking()
-            .Where(e => e.Status == EventStatus.Cancelled && e.CancelledAt < query.StartedBefore
-                && (db.Reservations.Any(r => r.EventId == e.Id && (r.Status == ReservationStatus.Pending || r.Status == ReservationStatus.Confirmed))
-                    || db.WaitlistEntries.Any(w => w.EventId == e.Id && (w.Status == WaitlistStatus.Waiting || w.Status == WaitlistStatus.Offered))))
+            .Where(e => e.Status == EventStatus.Cancelled && e.CancellationCompletedAt == null && e.CancelledAt < query.StartedBefore)
             .OrderBy(e => e.CancelledAt)
             .Select(e => e.Id)
             .Take(query.MaxItems)
@@ -54,13 +54,86 @@ internal sealed class GetUnfinishedCancellationsQueryHandler(IAppDbContext db)
 
         var refundIds = await db.Reservations.AsNoTracking()
             .Where(r => r.Status == ReservationStatus.Refunded && r.PaymentId != null && r.RefundIssuedAt == null
-                && r.RefundedAt < query.StartedBefore)
+                && r.RefundedAt < query.StartedBefore
+                && r.RefundAttempts < Reservation.MaxRefundAttempts
+                && (r.NextRefundAttemptAt == null || r.NextRefundAttemptAt <= query.Now))
             .OrderBy(r => r.RefundedAt)
             .Select(r => r.Id)
             .Take(query.MaxItems)
             .ToListAsync(cancellationToken);
 
         return new UnfinishedCancellations(eventIds, refundIds);
+    }
+}
+
+/// <summary>
+/// Marks a cancelled event as completed when nothing is active any more (checked again here, in the database).
+/// Returns true when it was marked now.
+/// </summary>
+public sealed record CompleteEventCancellationCommand(Guid EventId);
+
+/// <summary>The reconciliation job's refund attempt failed: back off. Returns true when the attempts are used up.</summary>
+public sealed record RecordFailedRefundCommand(Guid ReservationId);
+
+internal sealed class CompleteEventCancellationCommandHandler(IAppDbContext db, TimeProvider clock)
+    : ICommandHandler<CompleteEventCancellationCommand, bool>
+{
+    public async Task<Result<bool>> Handle(CompleteEventCancellationCommand command, CancellationToken cancellationToken)
+    {
+        var @event = await db.Events.SingleOrDefaultAsync(e => e.Id == command.EventId, cancellationToken);
+        if (@event is null)
+        {
+            return EventErrors.NotFound;
+        }
+
+        // Final once true: a cancelled event can't get new reservations or waitlist entries.
+        var stillActive =
+            await db.Reservations.AnyAsync(r => r.EventId == command.EventId
+                && (r.Status == ReservationStatus.Pending || r.Status == ReservationStatus.Confirmed), cancellationToken)
+            || await db.WaitlistEntries.AnyAsync(w => w.EventId == command.EventId
+                && (w.Status == WaitlistStatus.Waiting || w.Status == WaitlistStatus.Offered), cancellationToken);
+        if (stillActive)
+        {
+            return false;
+        }
+
+        var marked = @event.MarkCancellationCompleted(clock.GetUtcNow());
+        if (marked.IsFailure || !marked.Value)
+        {
+            return marked;
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false; // another replica marked it at the same moment
+        }
+    }
+}
+
+internal sealed class RecordFailedRefundCommandHandler(IAppDbContext db, TimeProvider clock)
+    : ICommandHandler<RecordFailedRefundCommand, bool>
+{
+    public async Task<Result<bool>> Handle(RecordFailedRefundCommand command, CancellationToken cancellationToken)
+    {
+        var reservation = await db.Reservations.SingleOrDefaultAsync(r => r.Id == command.ReservationId, cancellationToken);
+        if (reservation is null)
+        {
+            return ReservationErrors.NotFound;
+        }
+
+        var exhausted = reservation.ScheduleRefundRetry(clock.GetUtcNow());
+        if (exhausted.IsFailure)
+        {
+            return exhausted;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return exhausted.Value;
     }
 }
 
@@ -176,7 +249,10 @@ internal sealed class RefundPaymentCommandHandler(IAppDbContext db, IPaymentGate
         }
         catch (DbUpdateConcurrencyException)
         {
-            return false; // a parallel attempt recorded it first
+            // A parallel attempt recorded it first. Forget the stale change: in RefundPaymentConsumer this context
+            // also saves the inbox row next, and must not repeat the failed UPDATE.
+            db.ChangeTracker.Clear();
+            return false;
         }
 
         return true;

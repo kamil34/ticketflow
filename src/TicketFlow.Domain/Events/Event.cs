@@ -27,6 +27,9 @@ public sealed class Event : AggregateRoot
     public EventStatus Status { get; private set; } = EventStatus.Scheduled;
     public DateTimeOffset? CancelledAt { get; private set; }
     public string? CancellationReason { get; private set; }
+
+    /// <summary>Set once every consequence of the cancellation is done (nothing pending, paid or waiting is left).</summary>
+    public DateTimeOffset? CancellationCompletedAt { get; private set; }
     public uint Version { get; private set; }
 
     public bool HasStarted(DateTimeOffset now) => now >= StartsAt;
@@ -55,6 +58,26 @@ public sealed class Event : AggregateRoot
         CancellationReason = reason.Trim();
         Raise(new EventCancelledDomainEvent(Id, CancellationReason, now));
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Marks the cancellation as fully carried out, so the reconciliation job stops looking at this event.
+    /// Returns false when it was already marked. The caller checks that nothing is active any more.
+    /// </summary>
+    public Result<bool> MarkCancellationCompleted(DateTimeOffset now)
+    {
+        if (!IsCancelled)
+        {
+            return Result<bool>.Failure(EventErrors.NotCancelled);
+        }
+
+        if (CancellationCompletedAt is not null)
+        {
+            return false;
+        }
+
+        CancellationCompletedAt = now;
+        return true;
     }
 
     /// <summary>

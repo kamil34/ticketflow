@@ -28,6 +28,9 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("CancellationCompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("CancellationReason")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -136,9 +139,15 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("NextRefundAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PaymentId")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<int>("RefundAttempts")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("RefundIssuedAt")
                         .HasColumnType("timestamp with time zone");
@@ -169,7 +178,7 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("RefundedAt")
                         .HasDatabaseName("IX_reservations_refund_not_issued")
-                        .HasFilter("\"Status\" = 'Refunded' AND \"RefundIssuedAt\" IS NULL");
+                        .HasFilter("\"Status\" = 'Refunded' AND \"PaymentId\" IS NOT NULL AND \"RefundIssuedAt\" IS NULL");
 
                     b.HasIndex("UserId");
 

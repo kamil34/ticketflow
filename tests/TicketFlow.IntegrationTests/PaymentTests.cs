@@ -19,6 +19,7 @@ using TicketFlow.Application.Reservations;
 using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Reservations;
 using static TicketFlow.IntegrationTests.TestHelpers;
+using TicketFlow.Infrastructure.Persistence;
 using worker::TicketFlow.Worker.Jobs;
 
 namespace TicketFlow.IntegrationTests;
@@ -28,6 +29,7 @@ namespace TicketFlow.IntegrationTests;
 /// JWT key as the default (simulated) host. Stripe itself is replaced by <see cref="FakePaymentGateway"/>, but webhook
 /// signatures are verified for real by Stripe.net with a test endpoint secret.
 /// </summary>
+[Collection(ReconciliationCollection.Name)]
 public sealed class PaymentTests(ApiFactory factory) : IAsyncDisposable
 {
     private const string WebhookSecret = "whsec_integration_tests_0123456789";
@@ -303,6 +305,49 @@ public sealed class PaymentTests(ApiFactory factory) : IAsyncDisposable
             db.Reservations.Where(r => r.Id == reservation.Id).Select(r => r.RefundIssuedAt).SingleAsync(Ct)));
     }
 
+    [Fact]
+    public async Task Stripe_RefundThatKeepsFailing_BacksOff_AndGoesThroughOnceStripeIsBack()
+    {
+        var (_, reservation) = await StripeReservationAsync();
+        var sessionId = FakePaymentGateway.SessionIdFor(reservation.Id);
+        (await PostWebhookAsync(StripeHost.CreateClient(), PaidEvent(reservation.Id, sessionId, ToMinor(reservation.TotalPrice))))
+            .EnsureSuccessStatusCode();
+        await CancelEventAsync(reservation.EventId);
+        await using (var scope = StripeHost.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ICommandHandler<ReleaseReservationOfCancelledEventCommand, bool>>()
+                .Handle(new ReleaseReservationOfCancelledEventCommand(reservation.Id), Ct);
+        }
+
+        await factory.WithDbAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
+            $"""UPDATE reservations SET "RefundedAt" = now() - interval '10 minutes' WHERE "Id" = {reservation.Id}""", Ct));
+        var reconciliation = CreateReconciliation(StripeHost.Services);
+        _gateway.FailRefunds = true;
+
+        await reconciliation.RunOnceAsync(Ct);
+        var callsAfterFailure = _gateway.RefundCalls;
+        await reconciliation.RunOnceAsync(Ct); // still backing off - Stripe isn't called again
+
+        var (attempts, nextAttempt) = await factory.WithDbAsync(async db =>
+        {
+            var r = await db.Reservations.AsNoTracking().SingleAsync(x => x.Id == reservation.Id, Ct);
+            return (r.RefundAttempts, r.NextRefundAttemptAt);
+        });
+        Assert.Equal(1, attempts);
+        Assert.True(nextAttempt > DateTimeOffset.UtcNow);
+        Assert.Equal(callsAfterFailure, _gateway.RefundCalls);
+
+        // Stripe is back and the backoff has passed.
+        _gateway.FailRefunds = false;
+        await factory.WithDbAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
+            $"""UPDATE reservations SET "NextRefundAttemptAt" = now() - interval '1 second' WHERE "Id" = {reservation.Id}""", Ct));
+        await reconciliation.RunOnceAsync(Ct);
+
+        Assert.Single(_gateway.Refunds, r => r.IdempotencyKey == $"refund-{sessionId}");
+        Assert.NotNull(await factory.WithDbAsync(db =>
+            db.Reservations.Where(r => r.Id == reservation.Id).Select(r => r.RefundIssuedAt).SingleAsync(Ct)));
+    }
+
     // ---------- helpers ----------
 
     /// <summary>A pending reservation of a fresh user, with the checkout already started on the Stripe host.</summary>
@@ -330,6 +375,7 @@ public sealed class PaymentTests(ApiFactory factory) : IAsyncDisposable
         return new CancellationReconciliationService(
             scopes,
             new EventCancellationProcessor(scopes, NullLogger<EventCancellationProcessor>.Instance),
+            services.GetRequiredService<PostgresAdvisoryLock>(),
             Options.Create(new ReconciliationOptions()),
             TimeProvider.System,
             NullLogger<CancellationReconciliationService>.Instance);
@@ -400,6 +446,13 @@ internal sealed class FakePaymentGateway : IPaymentGateway
     public ConcurrentBag<string> Expired { get; } = [];
     public ConcurrentBag<(string PaymentIntentId, string IdempotencyKey)> Refunds { get; } = [];
 
+    /// <summary>Simulates Stripe being down for refunds.</summary>
+    public bool FailRefunds { get; set; }
+
+    private int _refundCalls;
+
+    public int RefundCalls => _refundCalls;
+
     public static string SessionIdFor(Guid reservationId) => $"cs_test_{reservationId:N}";
 
     public Task<CheckoutSession> CreateCheckoutSessionAsync(CheckoutRequest request, CancellationToken cancellationToken)
@@ -417,6 +470,12 @@ internal sealed class FakePaymentGateway : IPaymentGateway
 
     public Task RefundAsync(string paymentIntentId, string idempotencyKey, CancellationToken cancellationToken)
     {
+        Interlocked.Increment(ref _refundCalls);
+        if (FailRefunds)
+        {
+            throw new HttpRequestException("Stripe is not reachable");
+        }
+
         Refunds.Add((paymentIntentId, idempotencyKey));
         return Task.CompletedTask;
     }

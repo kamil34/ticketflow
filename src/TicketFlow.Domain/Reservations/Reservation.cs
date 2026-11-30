@@ -12,6 +12,11 @@ public sealed class Reservation : AggregateRoot
 {
     public const int MaxSeats = 6;
 
+    /// <summary>Failed refund attempts after which the reconciliation job gives up and a person has to look at it.</summary>
+    public const int MaxRefundAttempts = 10;
+
+    private static readonly TimeSpan MaxRefundRetryDelay = TimeSpan.FromHours(6);
+
     private readonly List<ReservationItem> _items = [];
 
     private Reservation(Guid id, Guid userId, Guid eventId, DateTimeOffset createdAt, DateTimeOffset expiresAt)
@@ -44,6 +49,12 @@ public sealed class Reservation : AggregateRoot
 
     /// <summary>When the provider accepted the refund. Null on a refunded reservation = the money hasn't been sent yet.</summary>
     public DateTimeOffset? RefundIssuedAt { get; private set; }
+
+    /// <summary>Failed refund attempts of the reconciliation job (the message path retries on its own).</summary>
+    public int RefundAttempts { get; private set; }
+
+    /// <summary>Earliest time of the next refund attempt (exponential backoff); null = no failed attempt yet.</summary>
+    public DateTimeOffset? NextRefundAttemptAt { get; private set; }
     public uint Version { get; private set; }
 
     public IReadOnlyList<ReservationItem> Items => _items.AsReadOnly();
@@ -232,6 +243,24 @@ public sealed class Reservation : AggregateRoot
         RefundedAt = now;
         Raise(new ReservationRefundedDomainEvent(Id, EventId, UserId, SeatIds, TotalPrice, now));
         return Result.Success();
+    }
+
+    /// <summary>
+    /// A refund attempt failed: try again after 1, 2, 4, ... minutes (at most 6 hours apart). Without the backoff a
+    /// refund that always fails (wrong key, disputed charge) would be retried every run and crowd out the others.
+    /// Returns true when the attempts are used up - from then on it needs manual action.
+    /// </summary>
+    public Result<bool> ScheduleRefundRetry(DateTimeOffset now)
+    {
+        if (Status != ReservationStatus.Refunded || RefundIssuedAt is not null)
+        {
+            return Result<bool>.Failure(ReservationErrors.NotRefunded);
+        }
+
+        RefundAttempts++;
+        var delay = TimeSpan.FromMinutes(Math.Pow(2, Math.Min(RefundAttempts - 1, 20)));
+        NextRefundAttemptAt = now + (delay < MaxRefundRetryDelay ? delay : MaxRefundRetryDelay);
+        return RefundAttempts >= MaxRefundAttempts;
     }
 
     /// <summary>The provider accepted the refund. Returns false when that was already recorded.</summary>

@@ -20,6 +20,7 @@ namespace TicketFlow.IntegrationTests;
 /// Admin cancels an event. The API records the decision; the steps the worker runs on EventCancelled
 /// (EventCancellationConsumer) are invoked here directly, in the same order, because the test host has no broker.
 /// </summary>
+[Collection(ReconciliationCollection.Name)]
 public class EventCancellationTests(ApiFactory factory)
 {
     [Fact]
@@ -141,6 +142,25 @@ public class EventCancellationTests(ApiFactory factory)
 
         Assert.Equal(ReservationStatus.Cancelled, await StatusAsync(pending.Id));
         Assert.Equal(ReservationStatus.Refunded, await StatusAsync(paid.Id));
+        // Marked as completed, so later runs don't look at this event any more.
+        Assert.NotNull(await factory.WithDbAsync(db =>
+            db.Events.Where(e => e.Id == eventId).Select(e => e.CancellationCompletedAt).SingleAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task AdvisoryLock_IsHeldByOneProcessAtATime()
+    {
+        var locks = factory.Services.GetRequiredService<PostgresAdvisoryLock>();
+        var name = $"test-lock-{Guid.NewGuid():N}";
+
+        var first = await locks.TryAcquireAsync(name, Ct);
+        var whileHeld = await locks.TryAcquireAsync(name, Ct);
+        await first!.DisposeAsync();
+        await using var afterRelease = await locks.TryAcquireAsync(name, Ct);
+
+        Assert.NotNull(first);
+        Assert.Null(whileHeld);
+        Assert.NotNull(afterRelease);
     }
 
     /// <summary>What EventCancellationConsumer does: close the waitlist, then release reservations one by one.</summary>
@@ -191,4 +211,14 @@ public class EventCancellationTests(ApiFactory factory)
         created.EnsureSuccessStatusCode();
         return (await created.ReadAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
+}
+
+/// <summary>
+/// Tests that run the reconciliation job. The job takes a cluster-wide lock, so two test classes running it at the
+/// same moment would make one of them skip its run - they share a collection and run one after another.
+/// </summary>
+[CollectionDefinition(Name)]
+public sealed class ReconciliationCollection
+{
+    public const string Name = "Reconciliation";
 }

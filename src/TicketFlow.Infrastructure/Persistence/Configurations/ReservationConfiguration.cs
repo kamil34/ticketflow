@@ -17,9 +17,10 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
         builder.Property(r => r.Version).IsRowVersion();
         builder.Property(r => r.CheckoutSessionId).HasMaxLength(255);
         builder.Property(r => r.PaymentId).HasMaxLength(255);
-        // Reconciliation: refunds that never reached the provider. Partial, so it only holds those few rows.
+        // Reconciliation: provider refunds that weren't accepted yet. Partial, so it only holds those few rows
+        // (simulated payments have no PaymentId and never need a provider refund).
         builder.HasIndex(r => r.RefundedAt)
-            .HasFilter("\"Status\" = 'Refunded' AND \"RefundIssuedAt\" IS NULL")
+            .HasFilter("\"Status\" = 'Refunded' AND \"PaymentId\" IS NOT NULL AND \"RefundIssuedAt\" IS NULL")
             .HasDatabaseName("IX_reservations_refund_not_issued");
         builder.Ignore(r => r.TotalPrice);
         builder.Ignore(r => r.SeatIds);
