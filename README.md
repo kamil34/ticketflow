@@ -22,14 +22,14 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 
 - Two users click the same seat at the same moment. Optimistic concurrency on PostgreSQL `xmin`, the loser gets `409` ([ADR 0002](docs/adr/0002-seat-concurrency.md)).
 - DB write and broker publish must not drift apart. Transactional outbox with a relay using `FOR UPDATE SKIP LOCKED` ([ADR 0001](docs/adr/0001-transactional-outbox.md)).
-- Messages can arrive twice. Inbox table for idempotent consumers, publisher confirms, dead-letter queues.
+- Messages can arrive twice. Inbox table for idempotent consumers, publisher confirms, delayed retries (5 s, 30 s, 2 min, 10 min) and then dead-letter queues ([ADR 0005](docs/adr/0005-delayed-retries.md)).
 - Unpaid holds have to free their seats. A `BackgroundService` with `PeriodicTimer` expires them.
 - The seat map has to update across several API replicas. SignalR hub fed by a per-instance RabbitMQ queue, so no sticky sessions.
 - One pending reservation per user and event, even with double clicks or two tabs. A partial unique index in PostgreSQL, mapped to `409`.
 - Bots and credential stuffing. ASP.NET Core rate limiting per user and per IP.
 - A stolen token shouldn't mean a stolen account. 15 min access token kept in memory, rotating refresh token in an `httpOnly` `SameSite=Strict` cookie (hashed in the DB), and reuse detection that revokes the whole token family ([details](docs/features/auth-refresh-tokens.md)).
 - Hot read endpoints. HybridCache (memory L1 + Redis L2) with stampede protection and tag invalidation. Seat statuses are never cached on purpose ([details](docs/features/caching.md)).
-- Testing messaging for real. Integration tests against a real RabbitMQ (Testcontainers): relay to consumer, duplicate delivery, poison message to DLQ.
+- Testing messaging for real. Integration tests against a real RabbitMQ (Testcontainers): relay to consumer, duplicate delivery, delayed retries, poison message to DLQ.
 - Proof under load. k6 with 500 users on one seat gives exactly 1 sale, 499 x `409` and 0 errors ([results](tests/load/README.md#results-local-run-macbook-with-8-gb-ram-whole-stack-in-docker-compose)).
 - Forged QR tickets, or one ticket scanned at two gates at once. HMAC-signed compact QR token plus `xmin` on the ticket, so exactly one gate lets it in ([details](docs/features/qr-check-in.md)).
 - Paying through an external provider. Stripe Checkout where only a signature-verified webhook confirms, one checkout per reservation, and an automatic refund when a payment lands after the seats were released ([details](docs/features/payments.md)).
@@ -74,7 +74,7 @@ src/
 tests/
   TicketFlow.UnitTests         xUnit, domain rules and message contracts.
   TicketFlow.IntegrationTests  xUnit + WebApplicationFactory + Testcontainers (real PostgreSQL), incl. a concurrency test;
-                               messaging tests against a real RabbitMQ (outbox -> broker -> Worker consumer, inbox, DLQ).
+                               messaging tests against a real RabbitMQ (outbox -> broker -> Worker consumer, inbox, delayed retries, DLQ).
   TicketFlow.ArchitectureTests  ArchUnitNET rules for layering and conventions (ADR 0004).
   load/                        k6 scripts: same-seat contention (exactly one 201) and read throughput.
 e2e/                         Playwright E2E tests (purchase, real-time seat map, conflicts, admin) against docker compose, see e2e/README.md.
@@ -117,7 +117,7 @@ Open Jaeger at http://localhost:16686, pick service `ticketflow-api` and the `PO
 
 - Backend: C# 14, .NET 10 (LTS), ASP.NET Core Minimal APIs, EF Core 10, Npgsql, FluentValidation, Serilog, SignalR
 - Observability: OpenTelemetry (traces + metrics, OTLP), Jaeger, Serilog with trace/span ids
-- Messaging: RabbitMQ (RabbitMQ.Client 7, topic exchange, publisher confirms, DLQ), transactional outbox / inbox, LISTEN/NOTIFY wake-up, retention job
+- Messaging: RabbitMQ (RabbitMQ.Client 7, topic exchange, publisher confirms, DLQ), delayed retries (TTL + DLX), transactional outbox / inbox, LISTEN/NOTIFY wake-up, retention job
 - Payments: Stripe Checkout (Stripe.net), signature-verified webhooks, idempotent checkout and refunds
 - Database: PostgreSQL 17 (EF Core migrations, `jsonb`, partial indexes, `xmin` concurrency token)
 - Caching: HybridCache (`Microsoft.Extensions.Caching.Hybrid`) with Redis 8 as the distributed L2

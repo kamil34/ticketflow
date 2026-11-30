@@ -208,8 +208,9 @@ public abstract class RabbitMqConsumer(
 
     /// <summary>
     /// Publishes a copy to the retry tier (it comes back to <paramref name="queue"/> after the delay), then acks the
-    /// original. The confirm comes first: if the process dies in between, the original is redelivered as well and
-    /// the inbox drops the duplicate - a message is never lost, only possibly handled twice and deduplicated.
+    /// original. The broker confirms the copy first, so the hand-over can't lose the message: if the process dies in
+    /// between, the original is redelivered as well and the inbox drops the duplicate. (The way back from the tier is
+    /// RabbitMQ's own dead-lettering - see ADR 0005 for its guarantees.)
     /// </summary>
     private static async Task ScheduleDelayedRetryAsync(
         IChannel channel, string queue, string routingKey, BasicDeliverEventArgs delivery, int retry, TimeSpan delay, CancellationToken ct)

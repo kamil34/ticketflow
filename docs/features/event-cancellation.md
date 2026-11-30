@@ -42,8 +42,9 @@ through the gate. What happens to existing reservations is done by the worker, a
 A big event has hundreds of reservations, and some buyers are paying or cancelling while the admin presses the
 button. One transaction for all of them would be rolled back by a single conflict. Per reservation, a conflict
 (`xmin`) costs one reservation: the consumer finishes the rest and then throws, the base class retries the
-message, and the retry only finds the reservations that are still active. If the retries run out (three attempts,
-then the DLQ), the reconciliation job finishes what's left.
+message, and the retry only finds the reservations that are still active. If the retries run out (quick attempts,
+then delayed retries for about 13 minutes, see [ADR 0005](../adr/0005-delayed-retries.md), then the DLQ), the
+reconciliation job finishes what's left.
 
 The consumer has no inbox row on purpose: the work is "whatever is still active for a cancelled event", read from
 the database. Running it twice is harmless, and an inbox row would actually be wrong here - it would mark the
@@ -51,8 +52,8 @@ message done even when some reservations still need a retry.
 
 ### Safety net: reconciliation job
 
-A message is retried only a few times before it goes to the DLQ, and Stripe, the database or the worker itself can
-be down for longer than that. For seats and money that isn't enough, so `CancellationReconciliationService`
+A message gets about 13 minutes of retries before it goes to the DLQ, and Stripe, the database or the worker itself
+can be down for longer than that. For seats and money that isn't enough, so `CancellationReconciliationService`
 (worker) checks every `Reconciliation:Interval` (1 minute by default) for cancellation work that should be done by
 now, up to 50 of each kind per run:
 
