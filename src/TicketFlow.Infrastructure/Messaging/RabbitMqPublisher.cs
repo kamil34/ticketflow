@@ -63,7 +63,7 @@ internal sealed class RabbitMqPublisher(RabbitMqConnection connection, TimeProvi
         _channel = await conn.CreateChannelAsync(
             new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true),
             cancellationToken);
-        await RabbitMqTopology.DeclareAsync(_channel, cancellationToken);
+        await RabbitMqTopology.DeclareAsync(_channel, cancellationToken, connection.Options.EffectiveRetryDelays);
         return _channel;
     }
 

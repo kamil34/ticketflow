@@ -138,6 +138,63 @@ public class MessagingTests(MessagingFixture fixture) : IClassFixture<MessagingF
     }
 
     [Fact]
+    public async Task HandlerFailingForAWhile_GetsADelayedRetry_AndTheMessageIsHandled()
+    {
+        using var channel = await fixture.OpenChannelAsync();
+        await PurgeTicketEmailQueuesAsync(channel);
+        var message = new TicketsIssuedV1(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 2) { OccurredAt = DateTimeOffset.UtcNow };
+        var logger = new CapturingLogger<FlakyConsumer>();
+
+        // All quick in-process attempts of the first delivery fail (say the SMTP server is restarting).
+        var consumer = ActivatorUtilities.CreateInstance<FlakyConsumer>(fixture.Services, (ILogger<FlakyConsumer>)logger, 3);
+        await consumer.StartAsync(Ct);
+        try
+        {
+            await PublishAsync(message);
+            await Eventually.UntilAsync(() => consumer.Handled.Contains(message.Id), "the message was handled after a delayed retry");
+        }
+        finally
+        {
+            await consumer.StopAsync(CancellationToken.None);
+            consumer.Dispose();
+        }
+
+        Assert.Equal(4, consumer.Calls); // 3 failed attempts, then the retried delivery succeeds
+        Assert.Equal(typeof(TicketsIssuedV1), consumer.HandledTypes.Single()); // type found via the original routing key
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("delayed retry 1/2", StringComparison.Ordinal));
+        Assert.Equal(0u, await channel.MessageCountAsync(TicketEmailDlq, Ct));
+    }
+
+    [Fact]
+    public async Task HandlerThatKeepsFailing_GoesThroughEveryRetryTier_ThenToTheDlq()
+    {
+        using var channel = await fixture.OpenChannelAsync();
+        await PurgeTicketEmailQueuesAsync(channel);
+        var message = new TicketsIssuedV1(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1) { OccurredAt = DateTimeOffset.UtcNow };
+        var logger = new CapturingLogger<FlakyConsumer>();
+
+        var consumer = ActivatorUtilities.CreateInstance<FlakyConsumer>(fixture.Services, (ILogger<FlakyConsumer>)logger, int.MaxValue);
+        await consumer.StartAsync(Ct);
+        BasicGetResult deadLettered;
+        try
+        {
+            await PublishAsync(message);
+            deadLettered = await Eventually.UntilAsync(
+                () => GetAsync(channel, TicketEmailDlq), "the message reached the DLQ after all retry tiers", TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            await consumer.StopAsync(CancellationToken.None);
+            consumer.Dispose();
+        }
+
+        Assert.Equal(message.Id.ToString(), deadLettered.BasicProperties.MessageId);
+        Assert.Equal(MessagingFixture.RetryDelays.Count, MessageRetryHeaders.ReadAttempt(deadLettered.BasicProperties));
+        Assert.Equal(3 * (MessagingFixture.RetryDelays.Count + 1), consumer.Calls); // 3 quick attempts per delivery
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("dead-lettering", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task MessagePublishedBeforeAnyConsumerStarted_WaitsInDurableQueue_AndIsProcessedLater()
     {
         // Start from a broker without the consumer queue, as on a fresh deployment where the API starts first.
@@ -169,6 +226,19 @@ public class MessagingTests(MessagingFixture fixture) : IClassFixture<MessagingF
         }
     }
 
+    private const string TicketEmailDlq = RabbitMqTopology.TicketEmailQueue + ".dlq";
+
+    private static async Task PurgeTicketEmailQueuesAsync(IChannel channel)
+    {
+        await RabbitMqTopology.DeclareAsync(channel, Ct, MessagingFixture.RetryDelays);
+        await channel.QueuePurgeAsync(RabbitMqTopology.TicketEmailQueue, Ct); // leftovers of other tests
+        await channel.QueuePurgeAsync(TicketEmailDlq, Ct);
+    }
+
+    private Task PublishAsync(IntegrationEvent message) =>
+        fixture.Services.GetRequiredService<IMessagePublisher>().PublishAsync(
+            MessageTopology.RoutingKeyFor(message.GetType()), message.Id, Encoding.UTF8.GetBytes(MessageSerializer.Serialize(message)), headers: null, Ct);
+
     private Task<int> CountTicketsAsync(Guid reservationId) =>
         fixture.WithDbAsync(db => db.Tickets.CountAsync(t => t.ReservationId == reservationId, Ct));
 
@@ -199,5 +269,41 @@ public class MessagingTests(MessagingFixture fixture) : IClassFixture<MessagingF
         }
 
         return null;
+    }
+}
+
+/// <summary>
+/// Test consumer on the ticket e-mail queue (no worker consumer of it runs in these tests): fails the first
+/// <c>failures</c> calls, then handles messages. No inbox - every delivery reaches the handler.
+/// </summary>
+internal sealed class FlakyConsumer(
+    RabbitMqConnection connection,
+    IServiceScopeFactory scopeFactory,
+    TimeProvider clock,
+    ILogger<FlakyConsumer> logger,
+    int failures) : RabbitMqConsumer(connection, scopeFactory, clock, logger)
+{
+    private int _calls;
+
+    public int Calls => _calls;
+
+    public System.Collections.Concurrent.ConcurrentBag<Guid> Handled { get; } = [];
+
+    public System.Collections.Concurrent.ConcurrentBag<Type> HandledTypes { get; } = [];
+
+    protected override string QueueName => RabbitMqTopology.TicketEmailQueue;
+
+    protected override bool UseInbox => false;
+
+    protected override Task HandleAsync(IntegrationEvent message, IServiceProvider services, CancellationToken cancellationToken)
+    {
+        if (Interlocked.Increment(ref _calls) <= failures)
+        {
+            throw new InvalidOperationException("SMTP server is restarting");
+        }
+
+        HandledTypes.Add(message.GetType());
+        Handled.Add(message.Id);
+        return Task.CompletedTask;
     }
 }

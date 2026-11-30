@@ -15,6 +15,8 @@ public sealed class RabbitMqConnection(IOptions<RabbitMqOptions> options, ILogge
     private readonly SemaphoreSlim _lock = new(1, 1);
     private IConnection? _connection;
 
+    public RabbitMqOptions Options => options.Value;
+
     public async Task<IConnection> GetAsync(CancellationToken cancellationToken)
     {
         // A non-null connection may be temporarily closed while the library recovers it - do NOT replace it.

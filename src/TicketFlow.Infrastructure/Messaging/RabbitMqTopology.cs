@@ -44,10 +44,36 @@ public static class RabbitMqTopology
         [RefundEmailQueue] = [MessageTopology.RoutingKeyFor<ReservationRefundedV1>()],
     };
 
-    public static async Task DeclareAsync(IChannel channel, CancellationToken ct)
+    /// <summary>
+    /// Name of the retry exchange and queue for one delay, e.g. "ticketflow.retry.30s". The delay is part of the name
+    /// because a queue's TTL can't change once declared: a new delay simply gets a new queue.
+    /// </summary>
+    public static string RetryTierName(TimeSpan delay) =>
+        delay.TotalSeconds == Math.Floor(delay.TotalSeconds)
+            ? $"ticketflow.retry.{(long)delay.TotalSeconds}s"
+            : $"ticketflow.retry.{(long)delay.TotalMilliseconds}ms";
+
+    /// <param name="retryDelays">Delays of the delayed-retry tiers; default <see cref="RabbitMqOptions.DefaultRetryDelays"/>.</param>
+    public static async Task DeclareAsync(IChannel channel, CancellationToken ct, IReadOnlyList<TimeSpan>? retryDelays = null)
     {
         await channel.ExchangeDeclareAsync(MessageTopology.EventsExchange, ExchangeType.Topic, durable: true, cancellationToken: ct);
         await channel.ExchangeDeclareAsync(MessageTopology.DeadLetterExchange, ExchangeType.Direct, durable: true, cancellationToken: ct);
+
+        // Delayed retries, one tier per delay, shared by all queues. A consumer publishes the failed message to the
+        // tier's fanout exchange with the routing key = its own queue's name. The tier queue holds it for the TTL and
+        // then dead-letters it to the default exchange, which routes by queue name - straight back to that queue.
+        foreach (var delay in retryDelays ?? RabbitMqOptions.DefaultRetryDelays)
+        {
+            var tier = RetryTierName(delay);
+            await channel.ExchangeDeclareAsync(tier, ExchangeType.Fanout, durable: true, cancellationToken: ct);
+            var tierArguments = new Dictionary<string, object?>
+            {
+                ["x-message-ttl"] = (int)delay.TotalMilliseconds,
+                ["x-dead-letter-exchange"] = "", // the default exchange; the message keeps its routing key (= target queue)
+            };
+            await channel.QueueDeclareAsync(tier, durable: true, exclusive: false, autoDelete: false, tierArguments, cancellationToken: ct);
+            await channel.QueueBindAsync(tier, tier, routingKey: "", cancellationToken: ct);
+        }
 
         foreach (var (queue, routingKeys) in DurableQueues)
         {

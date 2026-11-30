@@ -12,8 +12,13 @@ using TicketFlow.Infrastructure.Telemetry;
 namespace TicketFlow.Infrastructure.Messaging;
 
 /// <summary>
-/// Base class for queue consumers. Handles topology, manual acks, short in-process retries for transient
-/// failures, immediate dead-lettering of poison messages and inbox-based deduplication.
+/// Base class for queue consumers. Handles topology, manual acks, inbox-based deduplication and failures:
+/// <list type="bullet">
+/// <item>poison messages (<see cref="PoisonMessageException"/>, unknown or malformed): dead-lettered at once,</item>
+/// <item>other failures: a few quick in-process retries (deadlock, failover), then delayed retries through the
+/// retry tiers of <see cref="RabbitMqTopology"/> (5 s, 30 s, 2 min, 10 min by default) - long enough to ride out a
+/// restart of the database, SMTP server or Stripe - and only then the dead-letter queue.</item>
+/// </list>
 /// </summary>
 public abstract class RabbitMqConsumer(
     RabbitMqConnection connection,
@@ -21,6 +26,7 @@ public abstract class RabbitMqConsumer(
     TimeProvider clock,
     ILogger logger) : BackgroundService
 {
+    /// <summary>Quick attempts per delivery, before a delayed retry is scheduled.</summary>
     private const int MaxAttempts = 3;
 
     /// <summary>Durable queue name, must be declared in <see cref="RabbitMqTopology"/>. Ignored when <see cref="PerInstanceQueue"/> is true.</summary>
@@ -67,7 +73,11 @@ public abstract class RabbitMqConsumer(
     private async Task ConsumeUntilChannelClosesAsync(CancellationToken stoppingToken)
     {
         var conn = await connection.GetAsync(stoppingToken);
-        await using var channel = await conn.CreateChannelAsync(cancellationToken: stoppingToken);
+        // Publisher confirms: a delayed retry is published on this channel, and the original may only be acked
+        // once the broker has taken the copy.
+        await using var channel = await conn.CreateChannelAsync(
+            new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true),
+            stoppingToken);
         await channel.BasicQosAsync(0, PrefetchCount, global: false, stoppingToken);
 
         var queue = await DeclareTopologyAsync(channel, stoppingToken);
@@ -97,7 +107,7 @@ public abstract class RabbitMqConsumer(
 
     private async Task<string> DeclareTopologyAsync(IChannel channel, CancellationToken ct)
     {
-        await RabbitMqTopology.DeclareAsync(channel, ct);
+        await RabbitMqTopology.DeclareAsync(channel, ct, connection.Options.EffectiveRetryDelays);
 
         if (!PerInstanceQueue)
         {
@@ -118,15 +128,19 @@ public abstract class RabbitMqConsumer(
 
     private async Task OnMessageAsync(IChannel channel, string queue, BasicDeliverEventArgs delivery, CancellationToken ct)
     {
+        // A delayed retry comes back through the default exchange (routing key = queue name); the event's own
+        // routing key, which identifies the message type, is in a header then.
+        var routingKey = MessageRetryHeaders.ReadRoutingKey(delivery.BasicProperties, delivery.RoutingKey);
+        var retry = MessageRetryHeaders.ReadAttempt(delivery.BasicProperties);
+
         // Continues the producer's trace; handler work (SQL, new outbox rows) becomes children of this span.
         using var activity = MessagingTelemetry.StartProcess(
-            queue, delivery.RoutingKey, delivery.BasicProperties.MessageId, delivery.BasicProperties.Headers);
-
-        var type = MessageTopology.TypeFor(delivery.RoutingKey);
+            queue, routingKey, delivery.BasicProperties.MessageId, delivery.BasicProperties.Headers);
+        var type = MessageTopology.TypeFor(routingKey);
         var message = type is null ? null : MessageSerializer.TryDeserialize(delivery.Body.Span, type);
         if (message is null)
         {
-            logger.LogError("Unknown or malformed message with routing key {RoutingKey}, dead-lettering", delivery.RoutingKey);
+            logger.LogError("Unknown or malformed message with routing key {RoutingKey}, dead-lettering", routingKey);
             activity?.SetStatus(ActivityStatusCode.Error, "Unknown or malformed message");
             await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, ct);
             return;
@@ -135,7 +149,7 @@ public abstract class RabbitMqConsumer(
         using var scope = logger.BeginScope(new Dictionary<string, object>
         {
             ["MessageId"] = message.Id,
-            ["RoutingKey"] = delivery.RoutingKey,
+            ["RoutingKey"] = routingKey,
         });
 
         try
@@ -164,14 +178,24 @@ public abstract class RabbitMqConsumer(
 
                 if (attempt >= MaxAttempts)
                 {
-                    logger.LogError(failure, "Handling failed after {Max} attempts, dead-lettering", MaxAttempts);
                     activity?.SetStatus(ActivityStatusCode.Error, failure.Message);
-                    await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, ct);
+                    var delays = connection.Options.EffectiveRetryDelays;
+                    if (PerInstanceQueue || retry >= delays.Count)
+                    {
+                        // Per-instance queues carry live UI notifications: a late one is useless, so no delayed retry.
+                        logger.LogError(failure, "Handling failed after {Max} attempts and {Retries} delayed retries, dead-lettering",
+                            MaxAttempts, retry);
+                        await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, ct);
+                        return;
+                    }
+
+                    await ScheduleDelayedRetryAsync(channel, queue, routingKey, delivery, retry + 1, delays[retry], ct);
+                    logger.LogWarning(failure, "Handling failed after {Max} attempts, delayed retry {Retry}/{Retries} in {Delay}",
+                        MaxAttempts, retry + 1, delays.Count, delays[retry]);
                     return;
                 }
 
-                // Short in-process backoff for transient faults (DB failover, deadlock). Longer outages are
-                // better handled by a delayed-retry queue (TTL + DLX) - a possible next step.
+                // Short in-process backoff for transient faults (deadlock, failover); longer outages get the delayed retries.
                 logger.LogWarning(failure, "Handling failed (attempt {Attempt}/{Max}), retrying", attempt, MaxAttempts);
                 await Task.Delay(TimeSpan.FromMilliseconds(200 * Math.Pow(2, attempt)), ct);
             }
@@ -180,6 +204,20 @@ public abstract class RabbitMqConsumer(
         {
             // Shutting down: leave the message unacked, the broker redelivers it to the next consumer.
         }
+    }
+
+    /// <summary>
+    /// Publishes a copy to the retry tier (it comes back to <paramref name="queue"/> after the delay), then acks the
+    /// original. The confirm comes first: if the process dies in between, the original is redelivered as well and
+    /// the inbox drops the duplicate - a message is never lost, only possibly handled twice and deduplicated.
+    /// </summary>
+    private static async Task ScheduleDelayedRetryAsync(
+        IChannel channel, string queue, string routingKey, BasicDeliverEventArgs delivery, int retry, TimeSpan delay, CancellationToken ct)
+    {
+        var properties = MessageRetryHeaders.ForRetry(delivery.BasicProperties, routingKey, retry);
+        await channel.BasicPublishAsync(
+            RabbitMqTopology.RetryTierName(delay), routingKey: queue, mandatory: false, properties, delivery.Body, ct);
+        await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, ct);
     }
 
     private async Task ProcessAsync(IntegrationEvent message, CancellationToken ct)

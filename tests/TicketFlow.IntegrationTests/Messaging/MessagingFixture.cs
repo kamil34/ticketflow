@@ -43,6 +43,9 @@ public sealed class MessagingFixture : IAsyncLifetime
 
     public IServiceProvider Services => _services ?? throw new InvalidOperationException("Fixture not initialized.");
 
+    /// <summary>The delayed-retry tiers configured for these tests.</summary>
+    public static IReadOnlyList<TimeSpan> RetryDelays { get; } = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)];
+
     public async ValueTask InitializeAsync()
     {
         await Task.WhenAll(_postgres.StartAsync(), _rabbit.StartAsync());
@@ -57,6 +60,9 @@ public sealed class MessagingFixture : IAsyncLifetime
                 ["RabbitMq:UserName"] = BrokerUser,
                 ["RabbitMq:Password"] = BrokerPassword,
                 ["RabbitMq:ClientName"] = "ticketflow-integration-tests",
+                // Short delayed-retry tiers, so a test can watch a message go through all of them.
+                ["RabbitMq:RetryDelays:0"] = "00:00:01",
+                ["RabbitMq:RetryDelays:1"] = "00:00:02",
             })
             .Build();
 
