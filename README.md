@@ -33,6 +33,7 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 - Proof under load. k6 with 500 users on one seat gives exactly 1 sale, 499 x `409` and 0 errors ([results](tests/load/README.md#results-local-run-macbook-with-8-gb-ram-whole-stack-in-docker-compose)).
 - Forged QR tickets, or one ticket scanned at two gates at once. HMAC-signed compact QR token plus `xmin` on the ticket, so exactly one gate lets it in ([details](docs/features/qr-check-in.md)).
 - Paying through an external provider. Stripe Checkout where only a signature-verified webhook confirms, one checkout per reservation, and an automatic refund when a payment lands after the seats were released ([details](docs/features/payments.md)).
+- An organiser calls an event off. Pending reservations are cancelled, paid ones refunded and the waitlist closed by the worker, one reservation per transaction so a buyer paying at that very second can't roll back the rest ([details](docs/features/event-cancellation.md)).
 - Sold-out events. A waitlist where released seats are offered FIFO as time-limited reservations, with `xmin` on seats and entries so two worker replicas never double-offer ([docs](docs/features/waitlist.md)).
 
 ## Architecture
@@ -199,6 +200,7 @@ It's infrastructure as code only. I haven't deployed it, so it costs nothing.
 | GET | `/api/events?search=&page=` | - | Upcoming events with availability |
 | GET | `/api/events/{id}/seats` | - | Seat map |
 | POST | `/api/events` | Admin | Create event with seat layout |
+| POST | `/api/events/{id}/cancel` | Admin | Cancel the event: reservations released or refunded by the worker |
 | POST | `/api/reservations` | User | Hold seats (`409` if taken) |
 | GET | `/api/reservations/mine` | User | My reservations |
 | POST | `/api/reservations/{id}/confirm` | User | Pay (simulated provider), `410` if the hold expired |
@@ -213,7 +215,7 @@ It's infrastructure as code only. I haven't deployed it, so it costs nothing.
 | POST | `/api/events/{id}/waitlist` | User | Join the waitlist (sold-out events) |
 | GET | `/api/events/{id}/waitlist/me` | User | My position in the queue |
 | DELETE | `/api/events/{id}/waitlist` | User | Leave the waitlist |
-| WS | `/hubs/events` | optional | `SeatsChanged`, `ReservationChanged` |
+| WS | `/hubs/events` | optional | `SeatsChanged`, `ReservationChanged`, `EventCancelled` |
 | GET | `/health/live`, `/health/ready` | - | Kubernetes probes |
 
 Errors are RFC 9457 `application/problem+json` with a stable `code` (e.g. `Seat.NotAvailable`).
