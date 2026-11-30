@@ -247,7 +247,7 @@ public sealed class Reservation : AggregateRoot
 
     /// <summary>
     /// A refund attempt failed: try again after 1, 2, 4, ... minutes (at most 6 hours apart). Without the backoff a
-    /// refund that always fails (wrong key, disputed charge) would be retried every run and crowd out the others.
+    /// refund that always fails (a disputed charge, a payment Stripe no longer has) would be retried every run and crowd out the others.
     /// Returns true when the attempts are used up - from then on it needs manual action.
     /// </summary>
     public Result<bool> ScheduleRefundRetry(DateTimeOffset now)

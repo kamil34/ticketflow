@@ -56,18 +56,32 @@ be down for longer than that. For seats and money that isn't enough, so `Cancell
 (worker) checks every `Reconciliation:Interval` (1 minute by default) for cancellation work that should be done by
 now, up to 50 of each kind per run:
 
-- **Cancelled events with something still active**: pending or confirmed reservations, waiting or offered waitlist
-  entries. The job runs `EventCancellationProcessor` for them, the same code as the consumer.
+- **Unfinished cancelled events**: cancelled, but no `CancellationCompletedAt` yet. The job runs
+  `EventCancellationProcessor` for them, the same code as the consumer. A processor run without lost races (in
+  either path) ends by checking in the database that no pending or confirmed reservation and no waiting or offered
+  waitlist entry is left, and only then sets `CancellationCompletedAt`. From then on the event is out of the query
+  for good, so the query doesn't grow with every cancelled event. An event whose reservation keeps failing for a
+  reason other than a race stays in the list and is logged on every run - that data needs fixing by hand.
 - **Refunds that never reached Stripe**: refunded reservations with a `PaymentId` but no `RefundIssuedAt`. The job
   runs `RefundPaymentCommand` again, with the same idempotency key. If Stripe answers `charge_already_refunded`
   (for example a retry after it dropped the key, which it keeps for 24 hours), the money is already back and that
-  counts as done.
+  counts as done. A failed attempt is recorded on the reservation (`RefundAttempts`, `NextRefundAttemptAt`), and
+  the job skips it until the next one is due: 1, 2, 4, ... minutes later, at most 6 hours apart. So a refund that
+  always fails (say, a disputed charge) can't crowd out the others. After 10 failed attempts the job gives up and
+  logs a critical error: that refund has to be made by hand in the Stripe dashboard. Only the job counts these
+  attempts; the message path has its own retries.
 
 Only work older than `Reconciliation:Grace` (2 minutes by default) is picked up, so the message-driven path gets a
-head start, and when the two do meet, nothing happens twice. One failing item (Stripe still down, say) is logged and
-doesn't stop the others; it's tried again on the next run. A partial index, `IX_reservations_refund_not_issued`
-(refunded and `RefundIssuedAt` null), backs the refund query and only holds the few rows still waiting. The job
-covers seats and money only: a refund e-mail whose message ends up in the DLQ is not sent again.
+head start, and when the two do meet, nothing happens twice. One failing item (Stripe down or timing out, say) is
+logged and doesn't stop the others; it's tried again on a later run. A partial index,
+`IX_reservations_refund_not_issued` (refunded, `PaymentId` set, `RefundIssuedAt` null), backs the refund query and
+only holds the few rows still waiting; simulated refunds are not in it. The job covers seats and money only: a
+refund e-mail whose message ends up in the DLQ is not sent again.
+
+With several worker replicas, only one runs the job at a time. Each run takes a PostgreSQL advisory lock
+(`PostgresAdvisoryLock`: `pg_try_advisory_lock` on its own unpooled connection, so closing the connection releases
+it, and so does a crashed process). A replica that doesn't get the lock skips that run. The work is idempotent
+anyway; the lock saves duplicate Stripe calls and conflicting updates.
 
 ### Races that are handled
 
@@ -83,14 +97,18 @@ covers seats and money only: a refund e-mail whose message ends up in the DLQ is
 ## Tests
 
 - Unit: `Event.Cancel` rules and event, reservation on a cancelled event, `Reservation.Refund`, waitlist join and
-  close.
+  close, the refund backoff (1, 2, ... minutes, capped at 6 hours, gives up after 10 attempts, no retry once the
+  refund was issued), and `MarkCancellationCompleted` (cancelled events only, once).
 - Integration (`EventCancellationTests`, real PostgreSQL): admin only, list/seat map/reservation behaviour, and the
   worker steps on one event with a pending reservation, a paid one with a ticket and a waitlist entry - including
   running them twice, the gate rejecting the ticket, no waitlist offers, and ticket issuing skipped after a refund.
-  Also the reconciliation job finishing a cancellation whose message was lost.
+  Also the reconciliation job finishing a cancellation whose message was lost and marking it completed, and the
+  advisory lock: one holder at a time, free again after release.
 - Integration (`PaymentTests`): refund through Stripe after the cancellation (fake gateway, real signatures), a
-  payment that arrives after the cancellation, and a lost refund message: the reconciliation job sends the refund
-  exactly once and records `RefundIssuedAt`.
+  payment that arrives after the cancellation, a lost refund message (the reconciliation job sends the refund
+  exactly once and records `RefundIssuedAt`), and a refund that keeps failing: no new Stripe call before the backoff
+  is over, and the refund goes through once Stripe is back. The two classes that run the job share an xUnit
+  collection, because in parallel the lock would make one of them skip its run.
 - Web: the cancelled banner (on load and pushed by the hub), the cancel form for admins only, the event reloaded
   after a failed cancel (another admin was first), and a refunded reservation without tickets.
 - E2E (`event-cancel.spec.ts`): customer pays, admin cancels in the UI, the worker refunds through RabbitMQ and the

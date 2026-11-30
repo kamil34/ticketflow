@@ -50,10 +50,11 @@ are enough), and the reservation is confirmed only by Stripe's webhook. Card dat
   payment is never refunded twice. That's why confirming also links the checkout to the reservation, in case
   starting the checkout lost a race and its session id never got saved.
 - **Refunds are recorded.** Once Stripe accepts such a refund, the reservation gets `RefundIssuedAt` and later
-  attempts do nothing; until then a reconciliation job in the worker keeps re-sending it. A refund from the webhook
-  needs no marker: if it fails, the webhook fails and Stripe delivers it again. Stripe's `charge_already_refunded`
-  error counts as success, since the money is already back (for example a retry after Stripe has dropped the
-  idempotency key, which it keeps for 24 hours).
+  attempts do nothing. Until then a reconciliation job in the worker re-sends it, waiting longer after each
+  failure; after 10 failed attempts the refund has to be made by hand in the Stripe dashboard. A refund from the
+  webhook needs no marker: if it fails, the webhook fails and Stripe delivers it again. Stripe's
+  `charge_already_refunded` error counts as success, since the money is already back (for example a retry after
+  Stripe has dropped the idempotency key, which it keeps for 24 hours).
 - **Paid in time, webhook a bit late.** The reservation is confirmed against the payment time from the event, not
   the time the webhook arrives. A payment made in the last seconds of the hold counts, as long as the expiry job
   hasn't released the seats yet. If the job and the webhook race, `xmin` lets only one of them win. A losing webhook
