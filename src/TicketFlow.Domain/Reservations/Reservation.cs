@@ -41,6 +41,9 @@ public sealed class Reservation : AggregateRoot
     public string? PaymentId { get; private set; }
 
     public DateTimeOffset? RefundedAt { get; private set; }
+
+    /// <summary>When the provider accepted the refund. Null on a refunded reservation = the money hasn't been sent yet.</summary>
+    public DateTimeOffset? RefundIssuedAt { get; private set; }
     public uint Version { get; private set; }
 
     public IReadOnlyList<ReservationItem> Items => _items.AsReadOnly();
@@ -138,7 +141,11 @@ public sealed class Reservation : AggregateRoot
     /// When the payment happened. A provider callback passes the payment time, so a payment made within the hold
     /// still counts when its webhook arrives a few seconds after the hold ended (as long as the seats weren't released).
     /// </param>
-    public Result Confirm(IReadOnlyCollection<Seat> seats, DateTimeOffset now, string? paymentId = null)
+    /// <param name="payment">
+    /// The provider's checkout and payment, when paid through one. The checkout is linked here too, in case starting
+    /// it lost a race and never got saved - the refund key is derived from it.
+    /// </param>
+    public Result Confirm(IReadOnlyCollection<Seat> seats, DateTimeOffset now, ProviderPayment? payment = null)
     {
         if (Status != ReservationStatus.Pending)
         {
@@ -163,7 +170,8 @@ public sealed class Reservation : AggregateRoot
 
         Status = ReservationStatus.Confirmed;
         ConfirmedAt = now;
-        PaymentId = paymentId;
+        PaymentId = payment?.PaymentId;
+        CheckoutSessionId ??= payment?.CheckoutSessionId;
         Raise(new ReservationConfirmedDomainEvent(Id, EventId, UserId, SeatIds, TotalPrice, now));
         return Result.Success();
     }
@@ -226,6 +234,23 @@ public sealed class Reservation : AggregateRoot
         return Result.Success();
     }
 
+    /// <summary>The provider accepted the refund. Returns false when that was already recorded.</summary>
+    public Result<bool> MarkRefundIssued(DateTimeOffset now)
+    {
+        if (Status != ReservationStatus.Refunded)
+        {
+            return Result<bool>.Failure(ReservationErrors.NotRefunded);
+        }
+
+        if (RefundIssuedAt is not null)
+        {
+            return false;
+        }
+
+        RefundIssuedAt = now;
+        return true;
+    }
+
     /// <summary>Idempotency guard for the ticket issuing consumer: returns false when tickets were already issued.</summary>
     public Result<bool> MarkTicketsIssued(int ticketCount, DateTimeOffset now)
     {
@@ -273,3 +298,6 @@ public sealed class Reservation : AggregateRoot
         return foreign is null ? Result.Success() : SeatErrors.NotHeldByReservation(foreign.Label);
     }
 }
+
+/// <summary>A payment made through the provider's checkout (Stripe Checkout Session + PaymentIntent).</summary>
+public sealed record ProviderPayment(string CheckoutSessionId, string PaymentId);

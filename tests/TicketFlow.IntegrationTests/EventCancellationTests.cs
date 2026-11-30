@@ -120,6 +120,29 @@ public class EventCancellationTests(ApiFactory factory)
         Assert.Equal(0, await factory.WithDbAsync(db => db.Tickets.CountAsync(t => t.ReservationId == paid.Id, Ct)));
     }
 
+    [Fact]
+    public async Task Reconciliation_FinishesACancellationWhoseMessageWasLost()
+    {
+        var eventId = await CreateEventStartingSoonAsync(seats: 2);
+        using var holder = await factory.CreateAuthenticatedClientAsync();
+        using var buyer = await factory.CreateAuthenticatedClientAsync();
+        var map = await holder.GetFromJsonAsync<EventSeatMapDto>($"/api/events/{eventId}/seats", ApiFactory.Json, Ct);
+        var pending = await ReserveAsync(holder, eventId, map!.Seats[0].Id);
+        var paid = await ReserveAsync(buyer, eventId, map.Seats[1].Id);
+        (await buyer.PostAsync($"/api/reservations/{paid.Id}/confirm", null, Ct)).EnsureSuccessStatusCode();
+        using var admin = await factory.CreateAdminClientAsync();
+        (await admin.PostAsJsonAsync($"/api/events/{eventId}/cancel", new CancelEventRequest("Lost message"), Ct)).EnsureSuccessStatusCode();
+
+        // The worker never handled EventCancelled (dead-lettered, or down at the time).
+        await factory.WithDbAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
+            $"""UPDATE events SET "CancelledAt" = now() - interval '10 minutes' WHERE "Id" = {eventId}""", Ct));
+
+        await PaymentTests.CreateReconciliation(factory.Services).RunOnceAsync(Ct);
+
+        Assert.Equal(ReservationStatus.Cancelled, await StatusAsync(pending.Id));
+        Assert.Equal(ReservationStatus.Refunded, await StatusAsync(paid.Id));
+    }
+
     /// <summary>What EventCancellationConsumer does: close the waitlist, then release reservations one by one.</summary>
     private async Task<(int Closed, int Released)> RunCancellationStepsAsync(Guid eventId)
     {

@@ -29,6 +29,9 @@ public enum PaymentOutcome
 
     /// <summary>The payment could not be accepted (hold over and seats released, wrong amount, ...) and was refunded.</summary>
     Refunded,
+
+    /// <summary>Not a reservation of this installation - left alone.</summary>
+    Ignored,
 }
 
 /// <summary>Starts (or resumes) the provider's hosted checkout for a pending reservation of the current user.</summary>
@@ -122,7 +125,11 @@ internal sealed class CompletePaymentCommandHandler(
         var reservation = await db.Reservations.SingleOrDefaultAsync(r => r.Id == payment.ReservationId, cancellationToken);
         if (reservation is null)
         {
-            return await RefundAsync(payment, "unknown reservation", LogLevel.Error, cancellationToken);
+            // Stripe sends every event of the account to every endpoint: a local `stripe listen` and a deployed demo on
+            // the same test account each see the other's payments. Refunding here would undo someone else's sale.
+            logger.LogWarning("Payment {SessionId} is for reservation {ReservationId}, which this installation doesn't know - ignored",
+                payment.SessionId, payment.ReservationId);
+            return PaymentOutcome.Ignored;
         }
 
         // The same checkout reported again. A paid checkout for an already confirmed reservation that is NOT the
@@ -149,7 +156,7 @@ internal sealed class CompletePaymentCommandHandler(
         var seats = await db.Seats.Where(s => seatIds.Contains(s.Id)).ToListAsync(cancellationToken);
 
         // Checked against the payment time: paid within the hold counts, even if the webhook comes a bit later.
-        var confirmed = reservation.Confirm(seats, payment.PaidAt, payment.PaymentIntentId);
+        var confirmed = reservation.Confirm(seats, payment.PaidAt, new ProviderPayment(payment.SessionId, payment.PaymentIntentId));
         if (confirmed.IsFailure)
         {
             // Typically: paid after the hold ended and the seats were released (maybe sold to someone else),

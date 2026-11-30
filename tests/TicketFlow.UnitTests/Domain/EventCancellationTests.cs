@@ -52,7 +52,7 @@ public class EventCancellationTests
         var (@event, seats) = TestData.CreateEvent();
         var selected = seats.Take(2).ToList();
         var reservation = Reservation.Create(UserId, @event, selected, TestData.Now, TestData.Hold).Value;
-        reservation.Confirm(selected, TestData.Now, paymentId: "pi_1");
+        reservation.Confirm(selected, TestData.Now, new ProviderPayment("cs_1", "pi_1"));
 
         var result = reservation.Refund(TestData.Now.AddDays(1));
 

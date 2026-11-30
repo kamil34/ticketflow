@@ -140,6 +140,9 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<DateTimeOffset?>("RefundIssuedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("RefundedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -163,6 +166,10 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("EventId");
+
+                    b.HasIndex("RefundedAt")
+                        .HasDatabaseName("IX_reservations_refund_not_issued")
+                        .HasFilter("\"Status\" = 'Refunded' AND \"RefundIssuedAt\" IS NULL");
 
                     b.HasIndex("UserId");
 

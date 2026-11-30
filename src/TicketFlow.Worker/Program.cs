@@ -21,6 +21,9 @@ builder.Services
 builder.Services.AddHostedService<OutboxNotificationListener>();
 builder.Services.AddHostedService<OutboxRelayService>();
 builder.Services.AddHostedService<MessageRetentionService>();
+builder.Services.AddOptions<ReconciliationOptions>().Bind(builder.Configuration.GetSection(ReconciliationOptions.SectionName));
+builder.Services.AddSingleton<EventCancellationProcessor>();
+builder.Services.AddHostedService<CancellationReconciliationService>();
 builder.Services.AddHostedService<ReservationExpiryService>();
 builder.Services.AddHostedService<TicketIssuanceConsumer>();
 builder.Services.AddHostedService<TicketEmailConsumer>();

@@ -67,11 +67,21 @@ internal sealed class StripePaymentGateway(IStripeClient client) : IPaymentGatew
         await sessions.ExpireAsync(sessionId, cancellationToken: cancellationToken);
     }
 
-    public async Task RefundAsync(string paymentIntentId, string idempotencyKey, CancellationToken cancellationToken) =>
-        await new RefundService(client).CreateAsync(
-            new RefundCreateOptions { PaymentIntent = paymentIntentId },
-            new RequestOptions { IdempotencyKey = idempotencyKey },
-            cancellationToken);
+    public async Task RefundAsync(string paymentIntentId, string idempotencyKey, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await new RefundService(client).CreateAsync(
+                new RefundCreateOptions { PaymentIntent = paymentIntentId },
+                new RequestOptions { IdempotencyKey = idempotencyKey },
+                cancellationToken);
+        }
+        catch (StripeException ex) when (ex.StripeError?.Code == "charge_already_refunded")
+        {
+            // The money is already back - the goal of the call. Happens when a retry comes after Stripe forgot the
+            // idempotency key (24 h), or when another path refunded the same payment.
+        }
+    }
 }
 
 /// <summary>

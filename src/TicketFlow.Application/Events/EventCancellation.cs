@@ -27,6 +27,43 @@ public sealed record RefundPaymentCommand(Guid ReservationId);
 /// <summary>ReservationRefunded: tell the customer the event is off and the money is on its way back.</summary>
 public sealed record SendRefundEmailCommand(Guid ReservationId);
 
+/// <summary>
+/// Cancellation work that should be done by now but isn't: the EventCancelled or ReservationRefunded message was
+/// dead-lettered, lost too many races, or the worker was down. Only items older than <paramref name="StartedBefore"/>,
+/// so the normal message-driven path gets the first go.
+/// </summary>
+public sealed record GetUnfinishedCancellationsQuery(DateTimeOffset StartedBefore, int MaxItems = 50);
+
+/// <param name="EventIds">Cancelled events that still have active reservations or waitlist entries.</param>
+/// <param name="UnsentRefundIds">Refunded reservations paid through the provider whose refund wasn't accepted yet.</param>
+public sealed record UnfinishedCancellations(IReadOnlyList<Guid> EventIds, IReadOnlyList<Guid> UnsentRefundIds);
+
+internal sealed class GetUnfinishedCancellationsQueryHandler(IAppDbContext db)
+    : IQueryHandler<GetUnfinishedCancellationsQuery, UnfinishedCancellations>
+{
+    public async Task<Result<UnfinishedCancellations>> Handle(GetUnfinishedCancellationsQuery query, CancellationToken cancellationToken)
+    {
+        var eventIds = await db.Events.AsNoTracking()
+            .Where(e => e.Status == EventStatus.Cancelled && e.CancelledAt < query.StartedBefore
+                && (db.Reservations.Any(r => r.EventId == e.Id && (r.Status == ReservationStatus.Pending || r.Status == ReservationStatus.Confirmed))
+                    || db.WaitlistEntries.Any(w => w.EventId == e.Id && (w.Status == WaitlistStatus.Waiting || w.Status == WaitlistStatus.Offered))))
+            .OrderBy(e => e.CancelledAt)
+            .Select(e => e.Id)
+            .Take(query.MaxItems)
+            .ToListAsync(cancellationToken);
+
+        var refundIds = await db.Reservations.AsNoTracking()
+            .Where(r => r.Status == ReservationStatus.Refunded && r.PaymentId != null && r.RefundIssuedAt == null
+                && r.RefundedAt < query.StartedBefore)
+            .OrderBy(r => r.RefundedAt)
+            .Select(r => r.Id)
+            .Take(query.MaxItems)
+            .ToListAsync(cancellationToken);
+
+        return new UnfinishedCancellations(eventIds, refundIds);
+    }
+}
+
 internal sealed class GetActiveReservationsOfEventQueryHandler(IAppDbContext db)
     : IQueryHandler<GetActiveReservationsOfEventQuery, IReadOnlyList<Guid>>
 {
@@ -112,27 +149,36 @@ internal sealed class CloseWaitlistOfCancelledEventCommandHandler(IAppDbContext 
     }
 }
 
-internal sealed class RefundPaymentCommandHandler(IAppDbContext db, IPaymentGateway gateway)
+internal sealed class RefundPaymentCommandHandler(IAppDbContext db, IPaymentGateway gateway, TimeProvider clock)
     : ICommandHandler<RefundPaymentCommand, bool>
 {
     public async Task<Result<bool>> Handle(RefundPaymentCommand command, CancellationToken cancellationToken)
     {
-        var reservation = await db.Reservations.AsNoTracking()
-            .Where(r => r.Id == command.ReservationId)
-            .Select(r => new { r.Status, r.PaymentId, r.CheckoutSessionId })
-            .SingleOrDefaultAsync(cancellationToken);
+        var reservation = await db.Reservations.SingleOrDefaultAsync(r => r.Id == command.ReservationId, cancellationToken);
         if (reservation is null)
         {
             return ReservationErrors.NotFound;
         }
 
-        if (reservation.Status != ReservationStatus.Refunded || reservation.PaymentId is null)
+        if (reservation.Status != ReservationStatus.Refunded || reservation.PaymentId is null || reservation.RefundIssuedAt is not null)
         {
-            return false; // simulated payment: nothing to give back
+            return false; // simulated payment (nothing to give back), or already sent
         }
 
-        // Same key as a refund from the webhook path, so one checkout can never be refunded twice.
-        await gateway.RefundAsync(reservation.PaymentId, $"refund-{reservation.CheckoutSessionId ?? command.ReservationId.ToString()}", cancellationToken);
+        // Same key as a refund from the webhook path, so one checkout can never be refunded twice. If saving the
+        // marker below fails, the next attempt sends the same request again - Stripe answers with the same refund.
+        await gateway.RefundAsync(reservation.PaymentId, $"refund-{reservation.CheckoutSessionId ?? reservation.Id.ToString()}", cancellationToken);
+
+        reservation.MarkRefundIssued(clock.GetUtcNow());
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false; // a parallel attempt recorded it first
+        }
+
         return true;
     }
 }

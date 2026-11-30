@@ -1,3 +1,5 @@
+extern alias worker;
+
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
@@ -8,6 +10,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Events;
 using TicketFlow.Application.Payments;
@@ -15,6 +19,7 @@ using TicketFlow.Application.Reservations;
 using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Reservations;
 using static TicketFlow.IntegrationTests.TestHelpers;
+using worker::TicketFlow.Worker.Jobs;
 
 namespace TicketFlow.IntegrationTests;
 
@@ -258,6 +263,46 @@ public sealed class PaymentTests(ApiFactory factory) : IAsyncDisposable
         Assert.Contains(_gateway.Refunds, r => r.IdempotencyKey == $"refund-{sessionId}");
     }
 
+    [Fact]
+    public async Task Stripe_PaymentForAReservationThisInstallationDoesNotKnow_IsIgnored_NotRefunded()
+    {
+        // Another installation on the same Stripe account (e.g. a local `stripe listen` next to the demo).
+        var foreign = Guid.NewGuid();
+
+        var response = await PostWebhookAsync(StripeHost.CreateClient(), PaidEvent(foreign, "cs_foreign_1", 5000));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain(_gateway.Refunds, r => r.IdempotencyKey == "refund-cs_foreign_1");
+    }
+
+    [Fact]
+    public async Task Stripe_LostRefundMessage_IsSentByReconciliation_ExactlyOnce()
+    {
+        var (_, reservation) = await StripeReservationAsync();
+        var sessionId = FakePaymentGateway.SessionIdFor(reservation.Id);
+        (await PostWebhookAsync(StripeHost.CreateClient(), PaidEvent(reservation.Id, sessionId, ToMinor(reservation.TotalPrice))))
+            .EnsureSuccessStatusCode();
+        await CancelEventAsync(reservation.EventId);
+        await using (var scope = StripeHost.Services.CreateAsyncScope())
+        {
+            var released = await scope.ServiceProvider.GetRequiredService<ICommandHandler<ReleaseReservationOfCancelledEventCommand, bool>>()
+                .Handle(new ReleaseReservationOfCancelledEventCommand(reservation.Id), Ct);
+            Assert.True(released.Value);
+        }
+
+        // ReservationRefunded was dead-lettered (say Stripe was down): the refund never went out.
+        await factory.WithDbAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
+            $"""UPDATE reservations SET "RefundedAt" = now() - interval '10 minutes' WHERE "Id" = {reservation.Id}""", Ct));
+        var reconciliation = CreateReconciliation(StripeHost.Services);
+
+        await reconciliation.RunOnceAsync(Ct);
+        await reconciliation.RunOnceAsync(Ct); // the next tick finds nothing left
+
+        Assert.Single(_gateway.Refunds, r => r.IdempotencyKey == $"refund-{sessionId}");
+        Assert.NotNull(await factory.WithDbAsync(db =>
+            db.Reservations.Where(r => r.Id == reservation.Id).Select(r => r.RefundIssuedAt).SingleAsync(Ct)));
+    }
+
     // ---------- helpers ----------
 
     /// <summary>A pending reservation of a fresh user, with the checkout already started on the Stripe host.</summary>
@@ -277,6 +322,17 @@ public sealed class PaymentTests(ApiFactory factory) : IAsyncDisposable
         var map = await CreateEventAsync(factory);
         var seatIds = map.Seats.Where(s => s.Status == SeatStatus.Available).Take(seats).Select(s => s.Id).ToList();
         return await (await client.PostAsJsonAsync("/api/reservations", new CreateReservationCommand(map.Id, seatIds), Ct)).ReadAsync<ReservationDto>();
+    }
+
+    internal static CancellationReconciliationService CreateReconciliation(IServiceProvider services)
+    {
+        var scopes = services.GetRequiredService<IServiceScopeFactory>();
+        return new CancellationReconciliationService(
+            scopes,
+            new EventCancellationProcessor(scopes, NullLogger<EventCancellationProcessor>.Instance),
+            Options.Create(new ReconciliationOptions()),
+            TimeProvider.System,
+            NullLogger<CancellationReconciliationService>.Instance);
     }
 
     private async Task CancelEventAsync(Guid eventId)
