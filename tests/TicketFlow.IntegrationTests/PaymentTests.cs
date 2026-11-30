@@ -1,0 +1,308 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Payments;
+using TicketFlow.Application.Reservations;
+using TicketFlow.Domain.Events;
+using TicketFlow.Domain.Reservations;
+using static TicketFlow.IntegrationTests.TestHelpers;
+
+namespace TicketFlow.IntegrationTests;
+
+/// <summary>
+/// Stripe Checkout flow against a second API host configured with Payments:Provider = Stripe. Same database and
+/// JWT key as the default (simulated) host. Stripe itself is replaced by <see cref="FakePaymentGateway"/>, but webhook
+/// signatures are verified for real by Stripe.net with a test endpoint secret.
+/// </summary>
+public sealed class PaymentTests(ApiFactory factory) : IAsyncDisposable
+{
+    private const string WebhookSecret = "whsec_integration_tests_0123456789";
+    private const string WebhookUrl = "/api/payments/stripe/webhook";
+
+    private readonly FakePaymentGateway _gateway = new();
+    private WebApplicationFactory<Program>? _stripeHost;
+
+    private WebApplicationFactory<Program> StripeHost => _stripeHost ??= factory.WithWebHostBuilder(builder =>
+    {
+        builder.UseSetting("Payments:Provider", "Stripe");
+        builder.UseSetting("Payments:Stripe:SecretKey", "sk_test_not_used_by_the_fake");
+        builder.UseSetting("Payments:Stripe:WebhookSecret", WebhookSecret);
+        builder.UseSetting("Payments:PublicWebUrl", "https://tickets.test/");
+        builder.ConfigureTestServices(services => services.AddSingleton<IPaymentGateway>(_gateway));
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_stripeHost is not null)
+        {
+            await _stripeHost.DisposeAsync();
+        }
+    }
+
+    // ---------- simulated provider (default host) ----------
+
+    [Fact]
+    public async Task SimulatedProvider_ReportsItself_AndRefusesCheckoutAndWebhooks()
+    {
+        using var client = await factory.CreateAuthenticatedClientAsync();
+        var reservation = await ReserveAsync(client, seats: 1);
+
+        var config = await client.GetFromJsonAsync<JsonElement>("/api/payments/config", Ct);
+        var checkout = await client.PostAsync($"/api/reservations/{reservation.Id}/checkout", null, Ct);
+        var webhook = await PostWebhookAsync(factory.CreateClient(), PaidEvent(reservation.Id, "cs_x", 5000));
+
+        Assert.Equal("Simulated", config.GetProperty("provider").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, checkout.StatusCode);
+        Assert.Contains("Payment.CheckoutDisabled", await checkout.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(HttpStatusCode.BadRequest, webhook.StatusCode);
+    }
+
+    // ---------- Stripe provider ----------
+
+    [Fact]
+    public async Task Stripe_DirectConfirm_IsRefused()
+    {
+        var (client, reservation) = await StripeReservationAsync();
+
+        var response = await client.PostAsync($"/api/reservations/{reservation.Id}/confirm", null, Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("Payment.CheckoutRequired", await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Stripe_Checkout_SendsTheReservationToStripe_AndLinksTheSession()
+    {
+        var (client, reservation) = await StripeReservationAsync(seats: 2);
+
+        var first = await (await client.PostAsync($"/api/reservations/{reservation.Id}/checkout", null, Ct)).ReadAsync<CheckoutDto>();
+        var second = await (await client.PostAsync($"/api/reservations/{reservation.Id}/checkout", null, Ct)).ReadAsync<CheckoutDto>();
+
+        Assert.Equal(first.CheckoutUrl, second.CheckoutUrl); // same session, no second payment possible
+        var request = _gateway.Checkouts.First(c => c.ReservationId == reservation.Id);
+        Assert.Equal(2, request.Lines.Count);
+        Assert.Equal(reservation.TotalPrice, request.Lines.Sum(l => l.Price));
+        Assert.Equal("pln", request.Currency);
+        Assert.Equal(reservation.ExpiresAt + StartCheckoutCommand.CheckoutOpenAfterHold, request.ExpiresAt);
+        Assert.Equal($"https://tickets.test/reservations?paid={reservation.Id}", request.SuccessUrl);
+        Assert.Equal(FakePaymentGateway.SessionIdFor(reservation.Id), await SessionIdAsync(reservation.Id));
+    }
+
+    [Fact]
+    public async Task Stripe_PaidWebhook_ConfirmsOnce_EvenWhenDeliveredTwice()
+    {
+        var (_, reservation) = await StripeReservationAsync(seats: 2);
+        var sessionId = FakePaymentGateway.SessionIdFor(reservation.Id);
+        var payload = PaidEvent(reservation.Id, sessionId, ToMinor(reservation.TotalPrice));
+        var stripe = StripeHost.CreateClient();
+
+        var first = await PostWebhookAsync(stripe, payload);
+        var redelivered = await PostWebhookAsync(stripe, payload);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, redelivered.StatusCode);
+        Assert.Equal(ReservationStatus.Confirmed, await StatusAsync(reservation.Id));
+        Assert.Equal(1, await ConfirmedEventsAsync(reservation.Id)); // tickets are issued once
+        Assert.DoesNotContain(_gateway.Refunds, r => r.IdempotencyKey == $"refund-{sessionId}");
+    }
+
+    [Fact]
+    public async Task Stripe_WebhookWithWrongSignature_IsRejected()
+    {
+        var (_, reservation) = await StripeReservationAsync();
+        var payload = PaidEvent(reservation.Id, FakePaymentGateway.SessionIdFor(reservation.Id), ToMinor(reservation.TotalPrice));
+
+        var forged = await PostWebhookAsync(StripeHost.CreateClient(), payload, secret: "whsec_attacker");
+        var unsigned = await StripeHost.CreateClient().PostAsync(WebhookUrl, new StringContent(payload, Encoding.UTF8, "application/json"), Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, unsigned.StatusCode);
+        Assert.Equal(ReservationStatus.Pending, await StatusAsync(reservation.Id));
+    }
+
+    [Fact]
+    public async Task Stripe_PaymentForCancelledReservation_IsRefunded()
+    {
+        var (client, reservation) = await StripeReservationAsync();
+        (await client.PostAsync($"/api/reservations/{reservation.Id}/cancel", null, Ct)).EnsureSuccessStatusCode();
+        var sessionId = FakePaymentGateway.SessionIdFor(reservation.Id);
+
+        var response = await PostWebhookAsync(StripeHost.CreateClient(), PaidEvent(reservation.Id, sessionId, ToMinor(reservation.TotalPrice)));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(ReservationStatus.Cancelled, await StatusAsync(reservation.Id));
+        Assert.Contains(_gateway.Refunds, r => r == ($"pi_{sessionId}", $"refund-{sessionId}"));
+    }
+
+    [Fact]
+    public async Task Stripe_WrongAmount_IsRefunded_AndTheReservationStaysPending()
+    {
+        var (_, reservation) = await StripeReservationAsync();
+        var sessionId = FakePaymentGateway.SessionIdFor(reservation.Id);
+
+        var response = await PostWebhookAsync(StripeHost.CreateClient(), PaidEvent(reservation.Id, sessionId, ToMinor(reservation.TotalPrice) - 1));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(ReservationStatus.Pending, await StatusAsync(reservation.Id));
+        Assert.Contains(_gateway.Refunds, r => r.IdempotencyKey == $"refund-{sessionId}");
+    }
+
+    [Fact]
+    public async Task Stripe_PaidWithinTheHold_WebhookAfterTheHold_StillConfirms()
+    {
+        var (_, reservation) = await StripeReservationAsync();
+        var paidAt = DateTimeOffset.UtcNow.AddMinutes(-2);
+        // The hold ended a minute ago, the payment happened a minute before that; the expiry job hasn't run yet.
+        await factory.WithDbAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
+            $"""UPDATE reservations SET "ExpiresAt" = {paidAt.AddMinutes(1)} WHERE "Id" = {reservation.Id}""", Ct));
+
+        var response = await PostWebhookAsync(StripeHost.CreateClient(),
+            PaidEvent(reservation.Id, FakePaymentGateway.SessionIdFor(reservation.Id), ToMinor(reservation.TotalPrice), created: paidAt));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(ReservationStatus.Confirmed, await StatusAsync(reservation.Id));
+    }
+
+    [Fact]
+    public async Task Stripe_UnpaidOrForeignCheckout_IsAcknowledgedAndIgnored()
+    {
+        var (_, reservation) = await StripeReservationAsync();
+        var stripe = StripeHost.CreateClient();
+        var sessionId = FakePaymentGateway.SessionIdFor(reservation.Id);
+
+        var unpaid = await PostWebhookAsync(stripe, PaidEvent(reservation.Id, sessionId, ToMinor(reservation.TotalPrice), paymentStatus: "unpaid"));
+        var otherType = await PostWebhookAsync(stripe, PaidEvent(reservation.Id, sessionId, ToMinor(reservation.TotalPrice), type: "checkout.session.expired"));
+
+        Assert.Equal(HttpStatusCode.OK, unpaid.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, otherType.StatusCode);
+        Assert.Equal(ReservationStatus.Pending, await StatusAsync(reservation.Id));
+    }
+
+    [Fact]
+    public async Task Stripe_CloseCheckout_ExpiresTheSessionOfAReleasedReservation_Only()
+    {
+        var (client, pending) = await StripeReservationAsync();
+        var (otherClient, cancelled) = await StripeReservationAsync();
+        (await otherClient.PostAsync($"/api/reservations/{cancelled.Id}/cancel", null, Ct)).EnsureSuccessStatusCode();
+        GC.KeepAlive(client);
+
+        await using var scope = StripeHost.Services.CreateAsyncScope();
+        var handler = scope.ServiceProvider.GetRequiredService<ICommandHandler<CloseCheckoutCommand, bool>>();
+        var closedCancelled = await handler.Handle(new CloseCheckoutCommand(cancelled.Id), Ct);
+        var closedPending = await handler.Handle(new CloseCheckoutCommand(pending.Id), Ct);
+
+        Assert.True(closedCancelled.Value);
+        Assert.False(closedPending.Value); // still payable - must stay open
+        Assert.Contains(FakePaymentGateway.SessionIdFor(cancelled.Id), _gateway.Expired);
+        Assert.DoesNotContain(FakePaymentGateway.SessionIdFor(pending.Id), _gateway.Expired);
+    }
+
+    // ---------- helpers ----------
+
+    /// <summary>A pending reservation of a fresh user, with the checkout already started on the Stripe host.</summary>
+    private async Task<(HttpClient Client, ReservationDto Reservation)> StripeReservationAsync(int seats = 1)
+    {
+        using var simulated = await factory.CreateAuthenticatedClientAsync();
+        var reservation = await ReserveAsync(simulated, seats);
+
+        var client = StripeHost.CreateClient();
+        client.DefaultRequestHeaders.Authorization = simulated.DefaultRequestHeaders.Authorization; // same JWT key
+        (await client.PostAsync($"/api/reservations/{reservation.Id}/checkout", null, Ct)).EnsureSuccessStatusCode();
+        return (client, reservation);
+    }
+
+    private async Task<ReservationDto> ReserveAsync(HttpClient client, int seats)
+    {
+        var map = await CreateEventAsync(factory);
+        var seatIds = map.Seats.Where(s => s.Status == SeatStatus.Available).Take(seats).Select(s => s.Id).ToList();
+        return await (await client.PostAsJsonAsync("/api/reservations", new CreateReservationCommand(map.Id, seatIds), Ct)).ReadAsync<ReservationDto>();
+    }
+
+    private Task<ReservationStatus> StatusAsync(Guid reservationId) =>
+        factory.WithDbAsync(db => db.Reservations.Where(r => r.Id == reservationId).Select(r => r.Status).SingleAsync(Ct));
+
+    private Task<string?> SessionIdAsync(Guid reservationId) =>
+        factory.WithDbAsync(db => db.Reservations.Where(r => r.Id == reservationId).Select(r => r.CheckoutSessionId).SingleAsync(Ct));
+
+    private async Task<int> ConfirmedEventsAsync(Guid reservationId) =>
+        (await factory.WithDbAsync(db => db.OutboxMessages.Where(m => m.RoutingKey == "reservation.confirmed.v1").Select(m => m.Payload).ToListAsync(Ct)))
+        .Count(p => p.Contains(reservationId.ToString(), StringComparison.Ordinal));
+
+    private static long ToMinor(decimal amount) => (long)(amount * 100m);
+
+    private static string PaidEvent(
+        Guid reservationId, string sessionId, long amount, DateTimeOffset? created = null,
+        string type = "checkout.session.completed", string paymentStatus = "paid") =>
+        JsonSerializer.Serialize(new
+        {
+            id = $"evt_{Guid.NewGuid():N}",
+            @object = "event",
+            type,
+            api_version = "2025-01-01",
+            created = (created ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds(),
+            livemode = false,
+            data = new
+            {
+                @object = new
+                {
+                    id = sessionId,
+                    @object = "checkout.session",
+                    status = "complete",
+                    payment_status = paymentStatus,
+                    amount_total = amount,
+                    currency = "pln",
+                    payment_intent = $"pi_{sessionId}",
+                    metadata = new Dictionary<string, string> { ["reservation_id"] = reservationId.ToString() },
+                },
+            },
+        });
+
+    private static async Task<HttpResponseMessage> PostWebhookAsync(HttpClient client, string payload, string secret = WebhookSecret)
+    {
+        // Stripe's scheme: HMAC-SHA256 over "<unix time>.<raw body>" with the endpoint secret.
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var signature = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes($"{timestamp}.{payload}")));
+        using var request = new HttpRequestMessage(HttpMethod.Post, WebhookUrl)
+        {
+            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("Stripe-Signature", $"t={timestamp},v1={signature}");
+        return await client.SendAsync(request, Ct);
+    }
+}
+
+internal sealed class FakePaymentGateway : IPaymentGateway
+{
+    public ConcurrentBag<CheckoutRequest> Checkouts { get; } = [];
+    public ConcurrentBag<string> Expired { get; } = [];
+    public ConcurrentBag<(string PaymentIntentId, string IdempotencyKey)> Refunds { get; } = [];
+
+    public static string SessionIdFor(Guid reservationId) => $"cs_test_{reservationId:N}";
+
+    public Task<CheckoutSession> CreateCheckoutSessionAsync(CheckoutRequest request, CancellationToken cancellationToken)
+    {
+        Checkouts.Add(request);
+        var id = SessionIdFor(request.ReservationId); // idempotent per reservation, like the real call
+        return Task.FromResult(new CheckoutSession(id, $"https://checkout.stripe.test/{id}"));
+    }
+
+    public Task ExpireCheckoutSessionAsync(string sessionId, CancellationToken cancellationToken)
+    {
+        Expired.Add(sessionId);
+        return Task.CompletedTask;
+    }
+
+    public Task RefundAsync(string paymentIntentId, string idempotencyKey, CancellationToken cancellationToken)
+    {
+        Refunds.Add((paymentIntentId, idempotencyKey));
+        return Task.CompletedTask;
+    }
+}

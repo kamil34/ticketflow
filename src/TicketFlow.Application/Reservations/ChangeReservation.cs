@@ -1,13 +1,19 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Common;
+using TicketFlow.Application.Payments;
 using TicketFlow.Domain.Abstractions;
 using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Reservations;
 
 namespace TicketFlow.Application.Reservations;
 
-/// <summary>Payment is simulated: confirming a reservation stands in for a successful payment callback.</summary>
+/// <summary>
+/// Simulated payment (Payments:Provider = Simulated): confirming stands in for a successful payment. With a real
+/// provider the reservation is confirmed by the provider's webhook instead, so this command is refused.
+/// </summary>
 public sealed record ConfirmReservationCommand(Guid ReservationId);
 
 public sealed record CancelReservationCommand(Guid ReservationId);
@@ -16,10 +22,16 @@ internal sealed class ConfirmReservationCommandHandler(
     IAppDbContext db,
     ICurrentUser currentUser,
     TimeProvider clock,
+    IOptions<PaymentOptions> paymentOptions,
     ILogger<ConfirmReservationCommandHandler> logger) : ICommandHandler<ConfirmReservationCommand, ReservationDto>
 {
     public async Task<Result<ReservationDto>> Handle(ConfirmReservationCommand command, CancellationToken cancellationToken)
     {
+        if (paymentOptions.Value.Provider != PaymentProvider.Simulated)
+        {
+            return PaymentErrors.CheckoutRequired; // otherwise anyone could skip paying
+        }
+
         var loaded = await ReservationLoader.LoadOwnedAsync(db, currentUser, command.ReservationId, cancellationToken);
         if (loaded is null)
         {

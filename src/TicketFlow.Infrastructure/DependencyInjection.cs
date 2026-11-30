@@ -4,6 +4,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
+using Stripe;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Common;
 using TicketFlow.Infrastructure.Auth;
@@ -11,6 +13,7 @@ using TicketFlow.Infrastructure.Caching;
 using TicketFlow.Infrastructure.Email;
 using TicketFlow.Infrastructure.Messaging;
 using TicketFlow.Infrastructure.Outbox;
+using TicketFlow.Infrastructure.Payments;
 using TicketFlow.Infrastructure.Persistence;
 using TicketFlow.Infrastructure.Tickets;
 
@@ -40,6 +43,7 @@ public static class DependencyInjection
         services.AddOptions<WaitlistOptions>().Bind(configuration.GetSection(WaitlistOptions.SectionName));
         services.AddOptions<SmtpOptions>().Bind(configuration.GetSection(SmtpOptions.SectionName));
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddPayments(configuration);
 
         var health = services.AddHealthChecks()
             .AddDbContextCheck<TicketFlowDbContext>("postgres", tags: [ReadyTag]);
@@ -74,6 +78,43 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
         services.AddSingleton<ITicketTokenService, TicketTokenService>();
+        return services;
+    }
+
+    private static void AddPayments(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<PaymentOptions>().Bind(configuration.GetSection(PaymentOptions.SectionName));
+        var provider = configuration.GetSection(PaymentOptions.SectionName).GetValue("Provider", PaymentProvider.Simulated);
+        if (provider != PaymentProvider.Stripe)
+        {
+            services.AddSingleton<IPaymentGateway, DisabledPaymentGateway>();
+            services.AddSingleton<IPaymentWebhookParser, DisabledPaymentWebhookParser>();
+            return;
+        }
+
+        // A missing key must fail the deployment, not the first customer's checkout.
+        services.AddOptions<StripeOptions>()
+            .Bind(configuration.GetSection(StripeOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<IStripeClient>(sp => new StripeClient(sp.GetRequiredService<IOptions<StripeOptions>>().Value.SecretKey));
+        services.AddSingleton<IPaymentGateway, StripePaymentGateway>();
+        services.AddSingleton<IPaymentWebhookParser, StripeWebhookParser>();
+    }
+
+    /// <summary>
+    /// Stripe webhooks are received by the API only, so only the API requires the endpoint secret
+    /// (the worker needs just the API key to close checkouts).
+    /// </summary>
+    public static IServiceCollection AddPaymentWebhooks(this IServiceCollection services, IConfiguration configuration)
+    {
+        if (configuration.GetSection(PaymentOptions.SectionName).GetValue("Provider", PaymentProvider.Simulated) == PaymentProvider.Stripe)
+        {
+            services.AddOptions<StripeOptions>()
+                .Validate(o => !string.IsNullOrWhiteSpace(o.WebhookSecret), "Payments:Stripe:WebhookSecret is required to receive Stripe webhooks.")
+                .ValidateOnStart();
+        }
+
         return services;
     }
 

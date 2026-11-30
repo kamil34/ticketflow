@@ -33,6 +33,9 @@ public sealed class Reservation : AggregateRoot
     public DateTimeOffset ExpiresAt { get; private set; }
     public DateTimeOffset? ConfirmedAt { get; private set; }
     public DateTimeOffset? TicketsIssuedAt { get; private set; }
+
+    /// <summary>Payment provider checkout (e.g. Stripe Checkout Session id) started for this reservation, if any.</summary>
+    public string? CheckoutSessionId { get; private set; }
     public uint Version { get; private set; }
 
     public IReadOnlyList<ReservationItem> Items => _items.AsReadOnly();
@@ -96,6 +99,35 @@ public sealed class Reservation : AggregateRoot
         return reservation;
     }
 
+    /// <summary>
+    /// Remembers the provider's checkout so it can be closed when the reservation expires or is cancelled.
+    /// One checkout per reservation: the provider call is idempotent per reservation, so a retry gets the same id.
+    /// </summary>
+    public Result AttachCheckoutSession(string sessionId, DateTimeOffset now)
+    {
+        if (Status != ReservationStatus.Pending)
+        {
+            return ReservationErrors.NotPending;
+        }
+
+        if (IsHoldExpired(now))
+        {
+            return ReservationErrors.Expired;
+        }
+
+        if (CheckoutSessionId is not null && CheckoutSessionId != sessionId)
+        {
+            return ReservationErrors.CheckoutMismatch;
+        }
+
+        CheckoutSessionId = sessionId;
+        return Result.Success();
+    }
+
+    /// <param name="now">
+    /// When the payment happened. A provider callback passes the payment time, so a payment made within the hold
+    /// still counts when its webhook arrives a few seconds after the hold ended (as long as the seats weren't released).
+    /// </param>
     public Result Confirm(IReadOnlyCollection<Seat> seats, DateTimeOffset now)
     {
         if (Status != ReservationStatus.Pending)

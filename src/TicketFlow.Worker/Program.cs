@@ -26,6 +26,7 @@ builder.Services.AddHostedService<TicketIssuanceConsumer>();
 builder.Services.AddHostedService<TicketEmailConsumer>();
 builder.Services.AddHostedService<WaitlistOfferConsumer>();
 builder.Services.AddHostedService<WaitlistOfferEmailConsumer>();
+builder.Services.AddHostedService<CheckoutCleanupConsumer>();
 
 var host = builder.Build();
 await host.RunAsync();

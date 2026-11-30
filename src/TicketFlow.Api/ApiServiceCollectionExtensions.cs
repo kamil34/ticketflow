@@ -43,6 +43,7 @@ internal static class ApiServiceCollectionExtensions
 
         services.AddJwtAuthentication(configuration);
         services.AddTicketTokens(configuration);
+        services.AddPaymentWebhooks(configuration);
 
         // Behind nginx / an ingress the TCP peer is the proxy. Without this, RemoteIpAddress is the proxy's IP
         // and per-IP rate limiting would throttle all users together. Forwarded headers from any upstream are

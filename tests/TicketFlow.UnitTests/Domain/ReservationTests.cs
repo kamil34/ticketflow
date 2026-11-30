@@ -94,6 +94,33 @@ public class ReservationTests
     }
 
     [Fact]
+    public void AttachCheckoutSession_IsIdempotent_ButRejectsADifferentSession()
+    {
+        var (reservation, _) = CreatePending();
+
+        var first = reservation.AttachCheckoutSession("cs_1", TestData.Now);
+        var again = reservation.AttachCheckoutSession("cs_1", TestData.Now);
+        var other = reservation.AttachCheckoutSession("cs_2", TestData.Now);
+
+        Assert.True(first.IsSuccess);
+        Assert.True(again.IsSuccess);
+        Assert.Equal(ReservationErrors.CheckoutMismatch, other.Error);
+        Assert.Equal("cs_1", reservation.CheckoutSessionId);
+    }
+
+    [Fact]
+    public void AttachCheckoutSession_AfterHoldOrWhenNotPending_Fails()
+    {
+        var (expired, _) = CreatePending();
+        var (cancelled, seats) = CreatePending();
+        cancelled.Cancel(seats, TestData.Now);
+
+        Assert.Equal(ReservationErrors.Expired, expired.AttachCheckoutSession("cs_1", TestData.Now + TestData.Hold).Error);
+        Assert.Equal(ReservationErrors.NotPending, cancelled.AttachCheckoutSession("cs_1", TestData.Now).Error);
+        Assert.Null(expired.CheckoutSessionId);
+    }
+
+    [Fact]
     public void Confirm_WithWrongSeats_Fails()
     {
         var (reservation, seats) = CreatePending();

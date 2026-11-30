@@ -16,5 +16,7 @@ public static class ReservationErrors
     public static readonly Error NotYetExpired = Error.Conflict("Reservation.NotYetExpired", "The hold has not expired yet.");
     public static readonly Error NotConfirmed = Error.Conflict("Reservation.NotConfirmed", "Tickets can only be issued for confirmed reservations.");
     public static readonly Error SeatsMismatch = Error.Validation("Reservation.SeatsMismatch", "Provided seats do not match the reservation.");
+    public static readonly Error CheckoutMismatch = Error.Conflict(
+        "Reservation.CheckoutMismatch", "A different payment checkout is already linked to this reservation.");
     public static readonly Error ConcurrentUpdate = Error.Conflict("Reservation.ConcurrentUpdate", "The reservation was modified concurrently. Please retry.");
 }

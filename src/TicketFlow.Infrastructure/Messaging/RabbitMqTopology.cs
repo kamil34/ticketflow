@@ -14,6 +14,7 @@ public static class RabbitMqTopology
     public const string TicketEmailQueue = "worker.ticket-email";
     public const string WaitlistOffersQueue = "worker.waitlist-offers";
     public const string WaitlistEmailQueue = "worker.waitlist-email";
+    public const string CheckoutCleanupQueue = "worker.checkout-cleanup";
 
     public static readonly IReadOnlyDictionary<string, string[]> DurableQueues = new Dictionary<string, string[]>
     {
@@ -27,6 +28,12 @@ public static class RabbitMqTopology
             MessageTopology.RoutingKeyFor<ReservationConfirmedV1>(),
         ],
         [WaitlistEmailQueue] = [MessageTopology.RoutingKeyFor<WaitlistOfferMadeV1>()],
+        // Released seats must not be payable any more: close the reservation's payment checkout.
+        [CheckoutCleanupQueue] =
+        [
+            MessageTopology.RoutingKeyFor<ReservationExpiredV1>(),
+            MessageTopology.RoutingKeyFor<ReservationCancelledV1>(),
+        ],
     };
 
     public static async Task DeclareAsync(IChannel channel, CancellationToken ct)

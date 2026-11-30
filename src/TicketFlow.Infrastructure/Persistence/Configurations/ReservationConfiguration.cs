@@ -15,6 +15,7 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
         builder.HasKey(r => r.Id);
         builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(r => r.Version).IsRowVersion();
+        builder.Property(r => r.CheckoutSessionId).HasMaxLength(255);
         builder.Ignore(r => r.TotalPrice);
         builder.Ignore(r => r.SeatIds);
 
