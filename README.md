@@ -33,7 +33,7 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 - Proof under load. k6 with 500 users on one seat gives exactly 1 sale, 499 x `409` and 0 errors ([results](tests/load/README.md#results-local-run-macbook-with-8-gb-ram-whole-stack-in-docker-compose)).
 - Forged QR tickets, or one ticket scanned at two gates at once. HMAC-signed compact QR token plus `xmin` on the ticket, so exactly one gate lets it in ([details](docs/features/qr-check-in.md)).
 - Paying through an external provider. Stripe Checkout where only a signature-verified webhook confirms, one checkout per reservation, and an automatic refund when a payment lands after the seats were released ([details](docs/features/payments.md)).
-- An organiser calls an event off. Pending reservations are cancelled, paid ones refunded and the waitlist closed by the worker, one reservation per transaction so a buyer paying at that very second can't roll back the rest ([details](docs/features/event-cancellation.md)).
+- An organiser calls an event off. Pending reservations are cancelled, paid ones refunded and the waitlist closed by the worker, one reservation per transaction so a buyer paying at that very second can't roll back the rest, and a reconciliation job finishes whatever a lost message left undone ([details](docs/features/event-cancellation.md)).
 - Sold-out events. A waitlist where released seats are offered FIFO as time-limited reservations, with `xmin` on seats and entries so two worker replicas never double-offer ([docs](docs/features/waitlist.md)).
 
 ## Architecture
@@ -70,7 +70,7 @@ src/
   TicketFlow.Contracts       Versioned integration events shared over RabbitMQ (ReservationConfirmedV1, ...).
   TicketFlow.Infrastructure  EF Core + Npgsql, migrations, outbox/inbox, RabbitMQ publisher & consumer base, SMTP, health checks.
   TicketFlow.Api             Minimal API, JWT auth, SignalR, OpenAPI (Scalar), ProblemDetails, rate limiting.
-  TicketFlow.Worker          Worker Service: outbox relay (LISTEN/NOTIFY), expiry and retention jobs, message consumers.
+  TicketFlow.Worker          Worker Service: outbox relay (LISTEN/NOTIFY), expiry, retention and cancellation reconciliation jobs, message consumers.
 tests/
   TicketFlow.UnitTests         xUnit, domain rules and message contracts.
   TicketFlow.IntegrationTests  xUnit + WebApplicationFactory + Testcontainers (real PostgreSQL), incl. a concurrency test;

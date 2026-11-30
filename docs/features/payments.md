@@ -41,12 +41,29 @@ are enough), and the reservation is confirmed only by Stripe's webhook. Card dat
   maybe already sold to someone else), the webhook handler refunds it in full. Same for a wrong amount or currency,
   and for a second payment of an already confirmed reservation. Refunds use the idempotency key
   `refund-<session id>`, so a redelivered webhook can't refund twice.
+- **Unknown reservation: ignored, not refunded.** A paid checkout for a reservation this installation doesn't know
+  is logged and answered `200`, nothing more. Stripe sends every event of the account to every endpoint, so a local
+  `stripe listen` and a deployed demo on the same test account each see the other's payments. Refunding them would
+  undo someone else's sale.
+- **One refund key per payment.** Refunds after an event cancellation are sent by the worker (see
+  [event cancellation](event-cancellation.md)) with the same `refund-<session id>` key as the webhook, so one
+  payment is never refunded twice. That's why confirming also links the checkout to the reservation, in case
+  starting the checkout lost a race and its session id never got saved.
+- **Refunds are recorded.** Once Stripe accepts such a refund, the reservation gets `RefundIssuedAt` and later
+  attempts do nothing; until then a reconciliation job in the worker keeps re-sending it. A refund from the webhook
+  needs no marker: if it fails, the webhook fails and Stripe delivers it again. Stripe's `charge_already_refunded`
+  error counts as success, since the money is already back (for example a retry after Stripe has dropped the
+  idempotency key, which it keeps for 24 hours).
 - **Paid in time, webhook a bit late.** The reservation is confirmed against the payment time from the event, not
   the time the webhook arrives. A payment made in the last seconds of the hold counts, as long as the expiry job
   hasn't released the seats yet. If the job and the webhook race, `xmin` lets only one of them win. A losing webhook
   gets `409`, Stripe retries it, and the retry sees the final state (confirmed or refunded).
 - **Duplicates.** Stripe delivers webhooks at least once. A second `completed` for the linked session is answered
   `200` and changes nothing.
+- **The pay button waits for the provider.** The reservations page keeps it disabled until
+  `GET /api/payments/config` answers, so a quick click can't start the wrong flow. If that call fails, the page
+  assumes the simulated flow; on a Stripe installation `confirm` then answers `409 Payment.CheckoutRequired`, and
+  the page goes to the Stripe checkout instead of showing the error.
 
 ## Configuration
 
@@ -79,6 +96,9 @@ Pay with the test card `4242 4242 4242 4242`, any future date and any CVC.
   by a fake gateway, but webhook signatures are checked for real by Stripe.net. Covers direct confirm refused,
   checkout parameters and idempotency, paid webhook delivered twice, forged and unsigned webhooks, refund for a
   cancelled reservation, refund for a wrong amount, payment within the hold with a late webhook, ignored events,
-  and closing the checkout of a released reservation.
+  a payment for a reservation this installation doesn't know (ignored, not refunded), and closing the checkout of
+  a released reservation.
 - Unit: `AttachCheckoutSession` rules on the `Reservation` aggregate.
-- Web: the reservations page confirms directly or redirects to the checkout, depending on the provider.
+- Web: the reservations page confirms directly or redirects to the checkout, depending on the provider, keeps the
+  pay button disabled until the provider is known, and falls back to the checkout when the server answers
+  `Payment.CheckoutRequired`.
