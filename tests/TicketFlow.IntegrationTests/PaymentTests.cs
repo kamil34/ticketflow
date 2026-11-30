@@ -172,6 +172,22 @@ public sealed class PaymentTests(ApiFactory factory) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Stripe_OversizedWebhook_IsRejected_EvenWithoutContentLength()
+    {
+        var huge = new string('x', 300 * 1024);
+        var stripe = StripeHost.CreateClient();
+
+        var withLength = await stripe.PostAsync(WebhookUrl, new StringContent(huge, Encoding.UTF8, "application/json"), Ct);
+        var chunked = new StreamContent(new UnknownLengthStream(Encoding.UTF8.GetBytes(huge))); // no Content-Length
+        var withoutLength = await stripe.PostAsync(WebhookUrl, chunked, Ct);
+
+        Assert.Null(chunked.Headers.ContentLength);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, withLength.StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, withoutLength.StatusCode);
+    }
+
+    [Fact]
     public async Task Stripe_UnpaidOrForeignCheckout_IsAcknowledgedAndIgnored()
     {
         var (_, reservation) = await StripeReservationAsync();
@@ -305,4 +321,10 @@ internal sealed class FakePaymentGateway : IPaymentGateway
         Refunds.Add((paymentIntentId, idempotencyKey));
         return Task.CompletedTask;
     }
+}
+
+/// <summary>A stream that can't report its length, so HttpClient sends the body without Content-Length.</summary>
+internal sealed class UnknownLengthStream(byte[] data) : MemoryStream(data)
+{
+    public override bool CanSeek => false;
 }

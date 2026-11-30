@@ -40,14 +40,13 @@ internal static class PaymentEndpoints
                 ICommandHandler<CompletePaymentCommand, PaymentOutcome> handler,
                 CancellationToken ct) =>
             {
-                if (request.ContentLength > MaxWebhookBytes)
+                // The signature covers the exact bytes Stripe sent, so read the raw body - never re-serialize it.
+                var payload = await ReadBodyAsync(request, ct);
+                if (payload is null)
                 {
                     return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
                 }
 
-                // The signature covers the exact bytes Stripe sent, so read the raw body - never re-serialize it.
-                using var reader = new StreamReader(request.Body);
-                var payload = await reader.ReadToEndAsync(ct);
                 if (!parser.TryRead(payload, request.Headers["Stripe-Signature"], out var completed))
                 {
                     return Results.BadRequest();
@@ -66,5 +65,32 @@ internal static class PaymentEndpoints
             .ExcludeFromDescription();
 
         return app;
+    }
+
+    /// <summary>
+    /// The body as text, or null when it is larger than <see cref="MaxWebhookBytes"/>. Checks the bytes actually read,
+    /// not only Content-Length: a chunked request has none, and the endpoint is anonymous.
+    /// </summary>
+    private static async Task<string?> ReadBodyAsync(HttpRequest request, CancellationToken ct)
+    {
+        if (request.ContentLength > MaxWebhookBytes)
+        {
+            return null;
+        }
+
+        using var body = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        int read;
+        while ((read = await request.Body.ReadAsync(buffer, ct)) > 0)
+        {
+            if (body.Length + read > MaxWebhookBytes)
+            {
+                return null;
+            }
+
+            body.Write(buffer, 0, read);
+        }
+
+        return System.Text.Encoding.UTF8.GetString(body.GetBuffer(), 0, (int)body.Length);
     }
 }
