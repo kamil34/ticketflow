@@ -201,6 +201,8 @@ It's infrastructure as code only. I haven't deployed it, so it costs nothing.
 | GET | `/api/events/{id}/seats` | - | Seat map |
 | POST | `/api/events` | Admin | Create event with seat layout |
 | POST | `/api/events/{id}/cancel` | Admin | Cancel the event: reservations released or refunded by the worker |
+| GET | `/api/admin/sales` | Admin | Sales overview per event ([details](docs/features/admin-sales.md)) |
+| GET | `/api/admin/events/{id}/sales` | Admin | Seats, money, reservation statuses, check-ins, sales per day |
 | POST | `/api/reservations` | User | Hold seats (`409` if taken) |
 | GET | `/api/reservations/mine` | User | My reservations |
 | POST | `/api/reservations/{id}/confirm` | User | Pay (simulated provider), `410` if the hold expired |
