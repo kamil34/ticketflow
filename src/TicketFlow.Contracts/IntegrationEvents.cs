@@ -29,3 +29,10 @@ public sealed record TicketsIssuedV1(
 public sealed record WaitlistOfferMadeV1(
     Guid WaitlistEntryId, Guid EventId, Guid UserId, Guid ReservationId, IReadOnlyList<Guid> SeatIds, DateTimeOffset ExpiresAt)
     : IntegrationEvent;
+
+/// <summary>The paid reservation was refunded because its event was cancelled.</summary>
+public sealed record ReservationRefundedV1(
+    Guid ReservationId, Guid EventId, Guid UserId, IReadOnlyList<Guid> SeatIds, decimal TotalPrice) : IntegrationEvent;
+
+/// <summary>The organiser called the event off.</summary>
+public sealed record EventCancelledV1(Guid EventId, string Reason) : IntegrationEvent;

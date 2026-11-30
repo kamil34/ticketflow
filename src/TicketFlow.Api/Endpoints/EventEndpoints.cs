@@ -40,6 +40,18 @@ internal static class EventEndpoints
             .Produces(StatusCodes.Status201Created)
             .WithSummary("Create an event with its seat layout (admin only)");
 
+        group.MapPost("/{eventId:guid}/cancel", async (
+                Guid eventId,
+                CancelEventRequest request,
+                ICommandHandler<CancelEventCommand, bool> handler,
+                CancellationToken ct) =>
+            (await handler.Handle(new CancelEventCommand(eventId, request.Reason), ct)).Match(_ => TypedResults.NoContent()))
+            .Validate<CancelEventRequest>()
+            .RequireAuthorization(AuthConstants.AdminPolicy)
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithSummary("Cancel an event (admin): pending reservations are cancelled, paid ones refunded, the waitlist closed");
+
         return app;
     }
 }

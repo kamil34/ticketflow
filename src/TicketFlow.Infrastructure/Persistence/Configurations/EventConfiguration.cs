@@ -12,6 +12,9 @@ internal sealed class EventConfiguration : IEntityTypeConfiguration<Event>
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Title).HasMaxLength(Event.TitleMaxLength);
         builder.Property(e => e.Venue).HasMaxLength(Event.VenueMaxLength);
+        builder.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(e => e.CancellationReason).HasMaxLength(Event.CancellationReasonMaxLength);
+        builder.Property(e => e.Version).IsRowVersion(); // two admins cancelling at once: one wins
         builder.HasIndex(e => e.StartsAt);
     }
 }

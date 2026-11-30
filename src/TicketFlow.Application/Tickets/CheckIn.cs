@@ -65,6 +65,12 @@ internal sealed class CheckInTicketCommandHandler(
             return EventErrors.NotFound;
         }
 
+        // Refunded tickets of a cancelled event must not open the gate.
+        if (@event.IsCancelled)
+        {
+            return EventErrors.Cancelled;
+        }
+
         var checkIn = ticket.CheckIn(@event, currentUser.UserId, clock.GetUtcNow());
         if (checkIn.IsFailure)
         {
@@ -140,7 +146,7 @@ internal sealed class GetCheckInEventsQueryHandler(IAppDbContext db, TimeProvide
         var startedAfter = now - Ticket.CheckInClosesAfterStart;
 
         var events = await db.Events.AsNoTracking()
-            .Where(e => e.StartsAt >= startedAfter)
+            .Where(e => e.StartsAt >= startedAfter && e.Status == EventStatus.Scheduled)
             .OrderBy(e => e.StartsAt)
             .Take(MaxEvents)
             .Select(e => new { e.Id, e.Title, e.Venue, e.StartsAt })

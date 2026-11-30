@@ -5,6 +5,7 @@ using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Common;
 using TicketFlow.Application.Reservations;
 using TicketFlow.Domain.Abstractions;
+using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Reservations;
 
 namespace TicketFlow.Application.Payments;
@@ -66,6 +67,11 @@ internal sealed class StartCheckoutCommandHandler(
 
         var (reservation, _, @event, _) = loaded.Value;
         var now = clock.GetUtcNow();
+        if (@event.IsCancelled)
+        {
+            return EventErrors.Cancelled;
+        }
+
         if (reservation.Status != ReservationStatus.Pending)
         {
             return ReservationErrors.NotPending;
@@ -133,11 +139,17 @@ internal sealed class CompletePaymentCommandHandler(
                 payment, $"paid {payment.AmountMinor} {payment.Currency}, expected {expected} {options.Value.Currency}", LogLevel.Error, cancellationToken);
         }
 
+        var eventStatus = await db.Events.Where(e => e.Id == reservation.EventId).Select(e => e.Status).SingleAsync(cancellationToken);
+        if (eventStatus == EventStatus.Cancelled)
+        {
+            return await RefundAsync(payment, "event cancelled", LogLevel.Warning, cancellationToken);
+        }
+
         var seatIds = reservation.SeatIds;
         var seats = await db.Seats.Where(s => seatIds.Contains(s.Id)).ToListAsync(cancellationToken);
 
         // Checked against the payment time: paid within the hold counts, even if the webhook comes a bit later.
-        var confirmed = reservation.Confirm(seats, payment.PaidAt);
+        var confirmed = reservation.Confirm(seats, payment.PaidAt, payment.PaymentIntentId);
         if (confirmed.IsFailure)
         {
             // Typically: paid after the hold ended and the seats were released (maybe sold to someone else),

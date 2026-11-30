@@ -14,7 +14,9 @@ public sealed record EventSummaryDto(
 
 public sealed record SeatDto(Guid Id, string Row, int Number, decimal Price, SeatStatus Status);
 
-public sealed record EventSeatMapDto(Guid Id, string Title, string Venue, DateTimeOffset StartsAt, IReadOnlyList<SeatDto> Seats);
+public sealed record EventSeatMapDto(
+    Guid Id, string Title, string Venue, DateTimeOffset StartsAt, IReadOnlyList<SeatDto> Seats,
+    EventStatus Status = EventStatus.Scheduled, string? CancellationReason = null);
 
 public static class EventCache
 {
@@ -78,6 +80,51 @@ internal sealed class CreateEventCommandHandler(IAppDbContext db, HybridCache ca
     }
 }
 
+// ---------- Cancel event (admin) ----------
+
+/// <summary>Body of POST /api/events/{eventId}/cancel.</summary>
+public sealed record CancelEventRequest(string Reason);
+
+public sealed class CancelEventRequestValidator : AbstractValidator<CancelEventRequest>
+{
+    public CancelEventRequestValidator() =>
+        RuleFor(x => x.Reason).NotEmpty().MaximumLength(Event.CancellationReasonMaxLength);
+}
+
+public sealed record CancelEventCommand(Guid EventId, string Reason);
+
+internal sealed class CancelEventCommandHandler(IAppDbContext db, HybridCache cache, TimeProvider clock)
+    : ICommandHandler<CancelEventCommand, bool>
+{
+    public async Task<Result<bool>> Handle(CancelEventCommand command, CancellationToken cancellationToken)
+    {
+        var @event = await db.Events.SingleOrDefaultAsync(e => e.Id == command.EventId, cancellationToken);
+        if (@event is null)
+        {
+            return EventErrors.NotFound;
+        }
+
+        var cancelled = @event.Cancel(command.Reason, clock.GetUtcNow());
+        if (cancelled.IsFailure)
+        {
+            return cancelled.Error!;
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken); // + EventCancelled in the outbox, same transaction
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return EventErrors.AlreadyCancelled; // another admin was faster
+        }
+
+        // The event must disappear from the list right away, not after the TTL.
+        await cache.RemoveByTagAsync(EventCache.ListTag, cancellationToken);
+        return true;
+    }
+}
+
 // ---------- List events ----------
 
 public sealed record GetEventsQuery(string? Search, int Page = 1, int PageSize = 20) : ICachedQuery
@@ -113,7 +160,7 @@ internal sealed class GetEventsQueryHandler(IAppDbContext db, TimeProvider clock
     public async Task<Result<PagedResult<EventSummaryDto>>> Handle(GetEventsQuery query, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        var events = db.Events.AsNoTracking().Where(e => e.StartsAt > now);
+        var events = db.Events.AsNoTracking().Where(e => e.StartsAt > now && e.Status == EventStatus.Scheduled);
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -186,6 +233,12 @@ internal sealed class GetEventSeatMapQueryHandler(IAppDbContext db, HybridCache 
             return failure.Error;
         }
 
+        // Live, like the seat statuses: a cancellation must show at once on every replica (the layout cache isn't shared in L1).
+        var state = await db.Events.AsNoTracking()
+            .Where(e => e.Id == query.EventId)
+            .Select(e => new { e.Status, e.CancellationReason })
+            .SingleAsync(cancellationToken);
+
         // Narrow read (two columns, no join): the only part of the seat map that changes during a sale.
         var statuses = await db.Seats.AsNoTracking()
             .Where(s => s.EventId == query.EventId)
@@ -196,7 +249,7 @@ internal sealed class GetEventSeatMapQueryHandler(IAppDbContext db, HybridCache 
             .Select(s => new SeatDto(s.Id, s.Row, s.Number, s.Price, statuses.GetValueOrDefault(s.Id, SeatStatus.Available)))
             .ToList();
 
-        return new EventSeatMapDto(layout.Id, layout.Title, layout.Venue, layout.StartsAt, seats);
+        return new EventSeatMapDto(layout.Id, layout.Title, layout.Venue, layout.StartsAt, seats, state.Status, state.CancellationReason);
     }
 
     private static async Task<Result<EventLayout>> LoadLayoutAsync(IAppDbContext db, Guid eventId, CancellationToken ct)

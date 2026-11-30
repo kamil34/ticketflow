@@ -36,6 +36,11 @@ public sealed class Reservation : AggregateRoot
 
     /// <summary>Payment provider checkout (e.g. Stripe Checkout Session id) started for this reservation, if any.</summary>
     public string? CheckoutSessionId { get; private set; }
+
+    /// <summary>Provider's payment id (Stripe PaymentIntent) once paid through the checkout; needed for a refund.</summary>
+    public string? PaymentId { get; private set; }
+
+    public DateTimeOffset? RefundedAt { get; private set; }
     public uint Version { get; private set; }
 
     public IReadOnlyList<ReservationItem> Items => _items.AsReadOnly();
@@ -71,6 +76,11 @@ public sealed class Reservation : AggregateRoot
         if (seats.Any(s => s.EventId != @event.Id))
         {
             return ReservationErrors.SeatsFromDifferentEvents;
+        }
+
+        if (@event.IsCancelled)
+        {
+            return EventErrors.Cancelled;
         }
 
         if (@event.HasStarted(now))
@@ -128,7 +138,7 @@ public sealed class Reservation : AggregateRoot
     /// When the payment happened. A provider callback passes the payment time, so a payment made within the hold
     /// still counts when its webhook arrives a few seconds after the hold ended (as long as the seats weren't released).
     /// </param>
-    public Result Confirm(IReadOnlyCollection<Seat> seats, DateTimeOffset now)
+    public Result Confirm(IReadOnlyCollection<Seat> seats, DateTimeOffset now, string? paymentId = null)
     {
         if (Status != ReservationStatus.Pending)
         {
@@ -153,6 +163,7 @@ public sealed class Reservation : AggregateRoot
 
         Status = ReservationStatus.Confirmed;
         ConfirmedAt = now;
+        PaymentId = paymentId;
         Raise(new ReservationConfirmedDomainEvent(Id, EventId, UserId, SeatIds, TotalPrice, now));
         return Result.Success();
     }
@@ -195,6 +206,23 @@ public sealed class Reservation : AggregateRoot
 
         Status = ReservationStatus.Cancelled;
         Raise(new ReservationCancelledDomainEvent(Id, EventId, UserId, SeatIds, now));
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// The event was called off after the reservation was paid. The seats stay sold (there is nothing to resell);
+    /// the money goes back - the ReservationRefunded message triggers the provider refund and the e-mail.
+    /// </summary>
+    public Result Refund(DateTimeOffset now)
+    {
+        if (Status != ReservationStatus.Confirmed)
+        {
+            return ReservationErrors.NotConfirmed;
+        }
+
+        Status = ReservationStatus.Refunded;
+        RefundedAt = now;
+        Raise(new ReservationRefundedDomainEvent(Id, EventId, UserId, SeatIds, TotalPrice, now));
         return Result.Success();
     }
 

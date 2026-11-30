@@ -41,6 +41,11 @@ internal sealed class ConfirmReservationCommandHandler(
         var (reservation, seats, @event, fromWaitlist) = loaded.Value;
         var now = clock.GetUtcNow();
 
+        if (@event.IsCancelled)
+        {
+            return EventErrors.Cancelled; // the worker cancels this reservation shortly
+        }
+
         if (reservation.IsHoldExpired(now))
         {
             // The expiry job has not picked it up yet - expire eagerly so the seats are freed right away.

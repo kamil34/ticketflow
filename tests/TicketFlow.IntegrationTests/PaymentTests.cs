@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Events;
 using TicketFlow.Application.Payments;
 using TicketFlow.Application.Reservations;
 using TicketFlow.Domain.Events;
@@ -221,6 +222,42 @@ public sealed class PaymentTests(ApiFactory factory) : IAsyncDisposable
         Assert.DoesNotContain(FakePaymentGateway.SessionIdFor(pending.Id), _gateway.Expired);
     }
 
+    [Fact]
+    public async Task Stripe_EventCancelledAfterPayment_RefundsThroughStripe_OnceForTheCheckout()
+    {
+        var (_, reservation) = await StripeReservationAsync();
+        var sessionId = FakePaymentGateway.SessionIdFor(reservation.Id);
+        (await PostWebhookAsync(StripeHost.CreateClient(), PaidEvent(reservation.Id, sessionId, ToMinor(reservation.TotalPrice))))
+            .EnsureSuccessStatusCode();
+        await CancelEventAsync(reservation.EventId);
+
+        await using var scope = StripeHost.Services.CreateAsyncScope();
+        var release = await scope.ServiceProvider.GetRequiredService<ICommandHandler<ReleaseReservationOfCancelledEventCommand, bool>>()
+            .Handle(new ReleaseReservationOfCancelledEventCommand(reservation.Id), Ct);
+        var refund = await scope.ServiceProvider.GetRequiredService<ICommandHandler<RefundPaymentCommand, bool>>()
+            .Handle(new RefundPaymentCommand(reservation.Id), Ct);
+
+        Assert.True(release.Value);
+        Assert.True(refund.Value);
+        Assert.Equal(ReservationStatus.Refunded, await StatusAsync(reservation.Id));
+        // Same idempotency key as a webhook-path refund: Stripe never refunds this checkout twice.
+        Assert.Contains(_gateway.Refunds, r => r == ($"pi_{sessionId}", $"refund-{sessionId}"));
+    }
+
+    [Fact]
+    public async Task Stripe_PaymentAfterTheEventWasCancelled_IsRefunded()
+    {
+        var (_, reservation) = await StripeReservationAsync();
+        var sessionId = FakePaymentGateway.SessionIdFor(reservation.Id);
+        await CancelEventAsync(reservation.EventId);
+
+        var response = await PostWebhookAsync(StripeHost.CreateClient(), PaidEvent(reservation.Id, sessionId, ToMinor(reservation.TotalPrice)));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(ReservationStatus.Pending, await StatusAsync(reservation.Id)); // the worker cancels it
+        Assert.Contains(_gateway.Refunds, r => r.IdempotencyKey == $"refund-{sessionId}");
+    }
+
     // ---------- helpers ----------
 
     /// <summary>A pending reservation of a fresh user, with the checkout already started on the Stripe host.</summary>
@@ -240,6 +277,12 @@ public sealed class PaymentTests(ApiFactory factory) : IAsyncDisposable
         var map = await CreateEventAsync(factory);
         var seatIds = map.Seats.Where(s => s.Status == SeatStatus.Available).Take(seats).Select(s => s.Id).ToList();
         return await (await client.PostAsJsonAsync("/api/reservations", new CreateReservationCommand(map.Id, seatIds), Ct)).ReadAsync<ReservationDto>();
+    }
+
+    private async Task CancelEventAsync(Guid eventId)
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+        (await admin.PostAsJsonAsync($"/api/events/{eventId}/cancel", new CancelEventRequest("Cancelled in a test"), Ct)).EnsureSuccessStatusCode();
     }
 
     private Task<ReservationStatus> StatusAsync(Guid reservationId) =>

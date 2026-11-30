@@ -66,7 +66,7 @@ internal sealed class MakeWaitlistOffersCommandHandler(
         }
 
         var now = clock.GetUtcNow();
-        if (@event.HasStarted(now))
+        if (@event.HasStarted(now) || @event.IsCancelled)
         {
             return 0;
         }

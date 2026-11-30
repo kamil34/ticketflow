@@ -47,6 +47,11 @@ public sealed class WaitlistEntry : AggregateRoot
             return WaitlistErrors.InvalidSeatCount;
         }
 
+        if (@event.IsCancelled)
+        {
+            return EventErrors.Cancelled;
+        }
+
         if (@event.HasStarted(now))
         {
             return EventErrors.AlreadyStarted;
@@ -141,6 +146,21 @@ public sealed class WaitlistEntry : AggregateRoot
 
         Close(outcome.Value, now);
         return true;
+    }
+
+    /// <summary>
+    /// The event was called off. An offered entry is closed too: its pending reservation is cancelled separately,
+    /// and the late ResolveOffer then finds nothing to change.
+    /// </summary>
+    public Result CloseBecauseEventCancelled(DateTimeOffset now)
+    {
+        if (!IsActive)
+        {
+            return WaitlistErrors.NotWaiting;
+        }
+
+        Close(WaitlistStatus.EventCancelled, now);
+        return Result.Success();
     }
 
     private void Close(WaitlistStatus status, DateTimeOffset now)

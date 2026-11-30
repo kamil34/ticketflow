@@ -15,6 +15,9 @@ public static class RabbitMqTopology
     public const string WaitlistOffersQueue = "worker.waitlist-offers";
     public const string WaitlistEmailQueue = "worker.waitlist-email";
     public const string CheckoutCleanupQueue = "worker.checkout-cleanup";
+    public const string EventCancellationQueue = "worker.event-cancellation";
+    public const string RefundPaymentQueue = "worker.refund-payment";
+    public const string RefundEmailQueue = "worker.refund-email";
 
     public static readonly IReadOnlyDictionary<string, string[]> DurableQueues = new Dictionary<string, string[]>
     {
@@ -34,6 +37,11 @@ public static class RabbitMqTopology
             MessageTopology.RoutingKeyFor<ReservationExpiredV1>(),
             MessageTopology.RoutingKeyFor<ReservationCancelledV1>(),
         ],
+        // A cancelled event: release / refund its reservations and close its waitlist.
+        [EventCancellationQueue] = [MessageTopology.RoutingKeyFor<EventCancelledV1>()],
+        // Money back through the payment provider, and the e-mail - separate queues, so an SMTP outage never delays a refund.
+        [RefundPaymentQueue] = [MessageTopology.RoutingKeyFor<ReservationRefundedV1>()],
+        [RefundEmailQueue] = [MessageTopology.RoutingKeyFor<ReservationRefundedV1>()],
     };
 
     public static async Task DeclareAsync(IChannel channel, CancellationToken ct)

@@ -7,6 +7,7 @@ public sealed class Event : AggregateRoot
     public const int MaxSeats = 2_000;
     public const int TitleMaxLength = 200;
     public const int VenueMaxLength = 200;
+    public const int CancellationReasonMaxLength = 500;
 
     private Event(Guid id, string title, string venue, DateTimeOffset startsAt, DateTimeOffset createdAt)
         : base(id)
@@ -23,8 +24,38 @@ public sealed class Event : AggregateRoot
     public string Venue { get; private set; } = null!;
     public DateTimeOffset StartsAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    public EventStatus Status { get; private set; } = EventStatus.Scheduled;
+    public DateTimeOffset? CancelledAt { get; private set; }
+    public string? CancellationReason { get; private set; }
+    public uint Version { get; private set; }
 
     public bool HasStarted(DateTimeOffset now) => now >= StartsAt;
+
+    public bool IsCancelled => Status == EventStatus.Cancelled;
+
+    /// <summary>
+    /// The organiser calls the event off. Only the decision is recorded here; its consequences (pending reservations
+    /// cancelled, paid ones refunded, the waitlist closed, e-mails) are carried out by the worker from the
+    /// EventCancelled message, one reservation at a time.
+    /// </summary>
+    public Result Cancel(string reason, DateTimeOffset now)
+    {
+        if (IsCancelled)
+        {
+            return EventErrors.AlreadyCancelled;
+        }
+
+        if (HasStarted(now))
+        {
+            return EventErrors.AlreadyStarted;
+        }
+
+        Status = EventStatus.Cancelled;
+        CancelledAt = now;
+        CancellationReason = reason.Trim();
+        Raise(new EventCancelledDomainEvent(Id, CancellationReason, now));
+        return Result.Success();
+    }
 
     /// <summary>
     /// Creates an event together with its seats. Seats are separate aggregates (each seat is its own

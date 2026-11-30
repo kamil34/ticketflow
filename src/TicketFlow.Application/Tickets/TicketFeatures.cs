@@ -22,6 +22,11 @@ internal sealed class IssueTicketsCommandHandler(IAppDbContext db, TimeProvider 
             return ReservationErrors.NotFound;
         }
 
+        if (reservation.Status == ReservationStatus.Refunded)
+        {
+            return 0; // the event was cancelled and the payment refunded before the tickets were issued
+        }
+
         var now = clock.GetUtcNow();
         var marked = reservation.MarkTicketsIssued(reservation.Items.Count, now);
         if (marked.IsFailure)
@@ -50,12 +55,17 @@ internal sealed class SendTicketsEmailCommandHandler(IAppDbContext db, IEmailSen
     {
         var data = await db.Reservations.AsNoTracking()
             .Where(r => r.Id == command.ReservationId)
-            .Join(db.Users, r => r.UserId, u => u.Id, (r, u) => new { r.EventId, u.Email, u.DisplayName })
-            .Join(db.Events, x => x.EventId, e => e.Id, (x, e) => new { x.Email, x.DisplayName, e.Title, e.Venue, e.StartsAt })
+            .Join(db.Users, r => r.UserId, u => u.Id, (r, u) => new { r.EventId, r.Status, u.Email, u.DisplayName })
+            .Join(db.Events, x => x.EventId, e => e.Id, (x, e) => new { x.Status, x.Email, x.DisplayName, e.Title, e.Venue, e.StartsAt })
             .SingleOrDefaultAsync(cancellationToken);
         if (data is null)
         {
             return ReservationErrors.NotFound;
+        }
+
+        if (data.Status == ReservationStatus.Refunded)
+        {
+            return false; // the event was cancelled meanwhile - the refund e-mail replaces this one
         }
 
         var tickets = await db.Tickets.AsNoTracking()

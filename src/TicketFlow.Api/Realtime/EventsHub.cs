@@ -8,7 +8,11 @@ public interface IEventsClient
     Task SeatsChanged(SeatsChangedNotification notification);
     Task ReservationChanged(ReservationChangedNotification notification);
     Task WaitlistOfferReceived(WaitlistOfferNotification notification);
+    Task EventCancelled(EventCancelledNotification notification);
 }
+
+/// <summary>Sent to everyone watching the event's seat map.</summary>
+public sealed record EventCancelledNotification(Guid EventId, string Reason);
 
 public sealed record SeatsChangedNotification(Guid EventId, IReadOnlyList<Guid> SeatIds, string Status);
 

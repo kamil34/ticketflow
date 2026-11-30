@@ -21,3 +21,7 @@ public sealed record ReservationCancelledDomainEvent(
 public sealed record TicketsIssuedDomainEvent(
     Guid ReservationId, Guid EventId, Guid UserId, int TicketCount, DateTimeOffset OccurredAt)
     : IDomainEvent;
+
+public sealed record ReservationRefundedDomainEvent(
+    Guid ReservationId, Guid EventId, Guid UserId, IReadOnlyList<Guid> SeatIds, decimal TotalPrice, DateTimeOffset OccurredAt)
+    : IDomainEvent;

@@ -16,4 +16,7 @@ public enum WaitlistStatus
 
     /// <summary>The user left the queue (or declined an offer by cancelling the offered reservation).</summary>
     Left = 4,
+
+    /// <summary>The event was called off while the user was in the queue (or had an offer).</summary>
+    EventCancelled = 5,
 }
