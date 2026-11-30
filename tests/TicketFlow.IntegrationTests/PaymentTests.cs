@@ -1,5 +1,4 @@
 extern alias worker;
-
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
@@ -18,9 +17,9 @@ using TicketFlow.Application.Payments;
 using TicketFlow.Application.Reservations;
 using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Reservations;
-using static TicketFlow.IntegrationTests.TestHelpers;
 using TicketFlow.Infrastructure.Persistence;
 using worker::TicketFlow.Worker.Jobs;
+using static TicketFlow.IntegrationTests.TestHelpers;
 
 namespace TicketFlow.IntegrationTests;
 
