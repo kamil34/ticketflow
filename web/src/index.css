@@ -72,6 +72,7 @@ button.link { background: none; border: none; padding: 0; color: var(--primary);
 .badge.sold, .badge.status-expired, .badge.status-cancelled { background: var(--sold); }
 .badge.status-pending { background: var(--held); }
 .alert.error { color: var(--danger); }
+.alert.info { color: var(--primary); }
 
 .stage { text-align: center; margin: 1.5rem auto .75rem; padding: .35rem; max-width: 420px; border-radius: 6px; background: var(--sold); color: var(--muted); letter-spacing: .3em; font-size: .8rem; }
 .seat-map { display: flex; flex-direction: column; gap: 6px; align-items: center; overflow-x: auto; padding-bottom: .5rem; }

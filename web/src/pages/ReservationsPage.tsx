@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { Reservation, Ticket } from '../api/types'
+import type { PaymentProvider, Reservation, Ticket } from '../api/types'
 import Countdown from '../components/Countdown'
 import OfferBanner from '../components/OfferBanner'
 import TicketCard from '../components/TicketCard'
@@ -19,6 +20,14 @@ export default function ReservationsPage() {
   const [tickets, setTickets] = useState<Record<string, Ticket[]>>({})
   const [error, setError] = useState<string | null>(null)
   const [offer, setOffer] = useState<WaitlistOffer | null>(null)
+  const [provider, setProvider] = useState<PaymentProvider>('Simulated')
+  // Stripe sends the user back here with ?paid=<reservation id>; the webhook confirms the reservation moments later.
+  const [searchParams] = useSearchParams()
+  const paidId = searchParams.get('paid')
+
+  useEffect(() => {
+    api.paymentConfig().then(c => setProvider(c.provider)).catch(() => { /* keep the simulated flow */ })
+  }, [])
 
   const load = useCallback(() => {
     api.myReservations().then(setReservations).catch((e: Error) => setError(e.message))
@@ -63,12 +72,30 @@ export default function ReservationsPage() {
     load()
   }
 
+  // Stripe: leave for the hosted checkout page. The button stays disabled until the browser navigates away.
+  const pay = async (id: string) => {
+    if (provider !== 'Stripe') return act(api.confirm, id)
+    setError(null)
+    setBusyId(id)
+    try {
+      const { checkoutUrl } = await api.checkout(id)
+      window.location.assign(checkoutUrl)
+    } catch (e) {
+      setError((e as Error).message)
+      setBusyId(null)
+      load()
+    }
+  }
+
+  const awaitingPayment = paidId !== null && reservations?.some(r => r.id === paidId && r.status === 'Pending')
+
   if (!reservations) return <p className="muted">{error ?? 'Ładowanie…'}</p>
 
   return (
     <section>
       <h1>Moje rezerwacje</h1>
       {offer && <OfferBanner offer={offer} showLink={false} onClose={() => setOffer(null)} />}
+      {awaitingPayment && <p className="alert info" role="status">Płatność przyjęta - potwierdzenie rezerwacji pojawi się za chwilę.</p>}
       {error && <p className="alert error">{error}</p>}
       {reservations.length === 0 && <p className="muted">Nie masz jeszcze rezerwacji.</p>}
       <div className="stack">
@@ -91,7 +118,9 @@ export default function ReservationsPage() {
                 <>
                   <Countdown until={r.expiresAt} onElapsed={load} />
                   <div className="actions">
-                    <button className="primary" disabled={busyId === r.id} onClick={() => act(api.confirm, r.id)}>Zapłać (symulacja)</button>
+                    <button className="primary" disabled={busyId === r.id} onClick={() => pay(r.id)}>
+                      {provider === 'Stripe' ? 'Zapłać kartą' : 'Zapłać (symulacja)'}
+                    </button>
                     <button disabled={busyId === r.id} onClick={() => act(api.cancel, r.id)}>Anuluj</button>
                   </div>
                 </>

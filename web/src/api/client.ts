@@ -1,6 +1,6 @@
 import type {
   AuthResponse, CheckInEvent, CheckInResult, CheckInStats, CreatedResource, CreateEventRequest, EventSeatMap,
-  EventSummary, PagedResult, ProblemDetails, Reservation, Ticket, WaitlistEntry,
+  Checkout, EventSummary, PagedResult, PaymentConfig, ProblemDetails, Reservation, Ticket, WaitlistEntry,
 } from './types'
 
 /** Reads the JWT "exp" claim (no signature check - the server does that). */
@@ -140,6 +140,9 @@ export const api = {
   myReservations: () => request<Reservation[]>('/api/reservations/mine'),
   confirm: (id: string) => post<Reservation>(`/api/reservations/${id}/confirm`),
   cancel: (id: string) => post<Reservation>(`/api/reservations/${id}/cancel`),
+  paymentConfig: () => request<PaymentConfig>('/api/payments/config'),
+  /** Stripe only: URL of the hosted checkout page to send the user to. */
+  checkout: (id: string) => post<Checkout>(`/api/reservations/${id}/checkout`),
   tickets: (id: string) => request<Ticket[]>(`/api/reservations/${id}/tickets`),
 
   checkInEvents: () => request<CheckInEvent[]>('/api/check-in/events'),

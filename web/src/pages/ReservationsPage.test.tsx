@@ -1,0 +1,62 @@
+import { screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../api/client'
+import type { Reservation } from '../api/types'
+import { customer, renderWithProviders } from '../test/render'
+import ReservationsPage from './ReservationsPage'
+
+vi.mock('../api/client', async importOriginal => ({
+  ...(await importOriginal<typeof import('../api/client')>()),
+  api: { myReservations: vi.fn(), paymentConfig: vi.fn(), confirm: vi.fn(), checkout: vi.fn(), cancel: vi.fn(), tickets: vi.fn() },
+}))
+vi.mock('../realtime/useEventsHub', () => ({ useEventsHub: vi.fn() }))
+
+const pending: Reservation = {
+  id: 'r1', eventId: 'e1', eventTitle: 'Koncert', eventStartsAt: '2030-06-01T18:00:00Z', status: 'Pending',
+  createdAt: '2030-01-01T10:00:00Z', expiresAt: '2999-01-01T00:00:00Z', confirmedAt: null, ticketsIssued: false,
+  totalPrice: 100, items: [{ seatId: 's1', seatLabel: 'A1', price: 100 }], fromWaitlist: false,
+}
+
+describe('ReservationsPage payment', () => {
+  const assign = vi.fn()
+
+  beforeEach(() => {
+    vi.mocked(api.myReservations).mockResolvedValue([pending])
+    vi.stubGlobal('location', { ...window.location, assign })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('confirms directly with the simulated provider', async () => {
+    vi.mocked(api.paymentConfig).mockResolvedValue({ provider: 'Simulated' })
+    vi.mocked(api.confirm).mockResolvedValue({ ...pending, status: 'Confirmed' })
+    const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
+
+    await user.click(await screen.findByRole('button', { name: 'Zapłać (symulacja)' }))
+
+    expect(api.confirm).toHaveBeenCalledWith('r1')
+    expect(api.checkout).not.toHaveBeenCalled()
+  })
+
+  it('sends the user to the Stripe checkout page', async () => {
+    vi.mocked(api.paymentConfig).mockResolvedValue({ provider: 'Stripe' })
+    vi.mocked(api.checkout).mockResolvedValue({ checkoutUrl: 'https://checkout.stripe.test/cs_1' })
+    const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
+
+    await user.click(await screen.findByRole('button', { name: 'Zapłać kartą' }))
+
+    expect(api.checkout).toHaveBeenCalledWith('r1')
+    expect(api.confirm).not.toHaveBeenCalled()
+    expect(assign).toHaveBeenCalledWith('https://checkout.stripe.test/cs_1')
+    expect(screen.getByRole('button', { name: 'Zapłać kartą' })).toBeDisabled() // until the browser leaves
+  })
+
+  it('tells the user the payment is being confirmed after returning from Stripe', async () => {
+    vi.mocked(api.paymentConfig).mockResolvedValue({ provider: 'Stripe' })
+    renderWithProviders(<ReservationsPage />, { route: '/reservations?paid=r1', path: '/reservations', authUser: customer })
+
+    expect(await screen.findByText(/Płatność przyjęta/)).toHaveAttribute('role', 'status')
+  })
+})
