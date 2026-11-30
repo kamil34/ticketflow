@@ -25,8 +25,7 @@ public static class DependencyInjection
 
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("Postgres")
-            ?? throw new InvalidOperationException("Connection string 'Postgres' is not configured.");
+        var connectionString = PostgresConnectionString.From(configuration).ConnectionString;
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<DomainEventsToOutboxInterceptor>();

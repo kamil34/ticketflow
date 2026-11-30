@@ -3,6 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using TicketFlow.Infrastructure.Persistence;
 
 namespace TicketFlow.Infrastructure.Outbox;
 
@@ -32,11 +33,10 @@ public sealed class OutboxNotificationListener(
 
         // Own connection outside the pool: it stays open for the lifetime of the worker. The keepalive makes a
         // silently dropped connection fail WaitAsync instead of waiting forever.
-        var connectionString = new NpgsqlConnectionStringBuilder(configuration.GetConnectionString("Postgres"))
-        {
-            Pooling = false,
-            KeepAlive = 30,
-        }.ConnectionString;
+        var builder = PostgresConnectionString.From(configuration);
+        builder.Pooling = false;
+        builder.KeepAlive = 30;
+        var connectionString = builder.ConnectionString;
 
         while (!stoppingToken.IsCancellationRequested)
         {
