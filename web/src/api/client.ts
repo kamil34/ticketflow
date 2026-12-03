@@ -116,6 +116,24 @@ async function request<T>(path: string, init: RequestInit = {}, retryOnUnauthori
 const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
+/**
+ * POST that may be repeated safely: one Idempotency-Key per call, so if the connection drops before the response
+ * arrives, the single automatic retry (same key) gets the first response back instead of e.g. a second reservation.
+ */
+const idempotentPost = async <T>(path: string, body?: unknown): Promise<T> => {
+  const init: RequestInit = {
+    method: 'POST',
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }
+  try {
+    return await request<T>(path, init)
+  } catch (e) {
+    if (e instanceof TypeError) return request<T>(path, init) // network failure, not an HTTP error
+    throw e
+  }
+}
+
 /** Auth endpoints set / read the refresh cookie, so they always travel with credentials. */
 const authPost = <T>(path: string, body?: unknown) =>
   request<T>(path, {
@@ -142,13 +160,13 @@ export const api = {
   getSeatMap: (eventId: string) => request<EventSeatMap>(`/api/events/${eventId}/seats`),
   createEvent: (event: CreateEventRequest) => post<CreatedResource>('/api/events', event),
 
-  reserve: (eventId: string, seatIds: string[]) => post<Reservation>('/api/reservations', { eventId, seatIds }),
+  reserve: (eventId: string, seatIds: string[]) => idempotentPost<Reservation>('/api/reservations', { eventId, seatIds }),
   myReservations: () => request<Reservation[]>('/api/reservations/mine'),
-  confirm: (id: string) => post<Reservation>(`/api/reservations/${id}/confirm`),
+  confirm: (id: string) => idempotentPost<Reservation>(`/api/reservations/${id}/confirm`),
   cancel: (id: string) => post<Reservation>(`/api/reservations/${id}/cancel`),
   paymentConfig: () => request<PaymentConfig>('/api/payments/config'),
   /** Stripe only: URL of the hosted checkout page to send the user to. */
-  checkout: (id: string) => post<Checkout>(`/api/reservations/${id}/checkout`),
+  checkout: (id: string) => idempotentPost<Checkout>(`/api/reservations/${id}/checkout`),
   tickets: (id: string) => request<Ticket[]>(`/api/reservations/${id}/tickets`),
 
   checkInEvents: () => request<CheckInEvent[]>('/api/check-in/events'),

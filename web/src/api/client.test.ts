@@ -244,4 +244,29 @@ describe('api client', () => {
     fetchMock.mockResolvedValue(json(session('fresh')))
     expect(await getFreshAccessToken()).toBe('fresh')
   })
+
+  it('sends an Idempotency-Key with a reservation and retries a dropped connection with the same key', async () => {
+    tokenStore.set('jwt-123')
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(json({ id: 'r1' }, 201))
+
+    await api.reserve('e1', ['s1'])
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const [first, second] = fetchMock.mock.calls.map(([, init]) => headerOf(init, 'Idempotency-Key'))
+    expect(first).toMatch(/^[0-9a-f-]{36}$/)
+    expect(second).toBe(first)
+  })
+
+  it('uses a new Idempotency-Key for every new payment attempt', async () => {
+    tokenStore.set('jwt-123')
+    fetchMock.mockImplementation(async () => json({ id: 'r1' }))
+
+    await api.confirm('r1')
+    await api.confirm('r1')
+
+    const keys = fetchMock.mock.calls.map(([, init]) => headerOf(init, 'Idempotency-Key'))
+    expect(keys[0]).not.toBe(keys[1])
+  })
 })
