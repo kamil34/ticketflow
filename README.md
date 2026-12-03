@@ -117,6 +117,8 @@ API and Worker use OpenTelemetry (shared setup in `AddTicketFlowTelemetry`) and 
   Grafana with a provisioned TicketFlow dashboard at http://localhost:3000. A profile, so the default stack stays
   light on an 8 GB laptop.
 
+![Grafana TicketFlow dashboard: revenue, reservations per minute by status, gate and messaging panels](docs/screenshots/grafana-dashboard.png)
+
 Open Jaeger at http://localhost:16686, pick service `ticketflow-api` and the `POST .../confirm` operation.
 
 ![One trace across API and Worker: HTTP request, outbox publish, RabbitMQ consumers, SQL](docs/screenshots/jaeger-trace.png)
