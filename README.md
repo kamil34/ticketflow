@@ -28,6 +28,7 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 - One pending reservation per user and event, even with double clicks or two tabs. A partial unique index in PostgreSQL, mapped to `409`.
 - Bots and credential stuffing. ASP.NET Core rate limiting per user and per IP.
 - A stolen token shouldn't mean a stolen account. 15 min access token kept in memory, rotating refresh token in an `httpOnly` `SameSite=Strict` cookie (hashed in the DB), and reuse detection that revokes the whole token family ([details](docs/features/auth-refresh-tokens.md)).
+- Forgotten passwords. Reset link by e-mail with a one-time token that only the worker ever sees in plain text (the database keeps a hash), the same answer for unknown accounts, and every session ended after the reset ([details](docs/features/password-reset.md)).
 - Hot read endpoints. HybridCache (memory L1 + Redis L2) with stampede protection and tag invalidation. Seat statuses are never cached on purpose ([details](docs/features/caching.md)).
 - Testing messaging for real. Integration tests against a real RabbitMQ (Testcontainers): relay to consumer, duplicate delivery, delayed retries, poison message to DLQ.
 - Proof under load. k6 with 500 users on one seat gives exactly 1 sale, 499 x `409` and 0 errors ([results](tests/load/README.md#results-local-run-macbook-with-8-gb-ram-whole-stack-in-docker-compose)).
@@ -197,6 +198,8 @@ It's infrastructure as code only. I haven't deployed it, so it costs nothing.
 | POST | `/api/auth/login` | - | Returns JWT |
 | POST | `/api/auth/refresh` | cookie | Rotate refresh token, new access token |
 | POST | `/api/auth/logout` | cookie | Revoke the token family |
+| POST | `/api/auth/password-reset` | - | E-mail a reset link (`202` for any address) |
+| POST | `/api/auth/password-reset/confirm` | - | New password with the e-mailed token, ends all sessions |
 | GET | `/api/events?search=&page=` | - | Upcoming events with availability |
 | GET | `/api/events/{id}/seats` | - | Seat map |
 | POST | `/api/events` | Admin | Create event with seat layout |

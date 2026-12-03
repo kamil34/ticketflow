@@ -1,0 +1,36 @@
+# Password reset by e-mail
+
+A user who forgot the password asks for a link on `/forgot-password`, gets an e-mail and sets a new password on
+`/reset-password`.
+
+## API
+
+- `POST /api/auth/password-reset` with `{ "email" }`: always `202`, whether the account exists or not.
+- `POST /api/auth/password-reset/confirm` with `{ "token", "newPassword" }`: `204`, or `400` with
+  `PasswordReset.InvalidToken` for an unknown, used or expired link (one message for all three), or the usual
+  password rule errors (same rules as registration).
+- Both are behind the per-IP auth rate limit.
+
+## How it works
+
+1. The API looks the e-mail up. For an existing account it records the request on the user and raises
+   `PasswordResetRequested`, which goes through the outbox. Nothing else: no token, no e-mail in the request. The
+   answer is the same `202` either way, so the endpoint can't be used to find out who has an account.
+2. The worker (`PasswordResetEmailConsumer`) creates the token: 256 random bits. Only its SHA-256 hash is stored
+   (`password_reset_tokens`), the raw token exists only in the e-mail - not in the API, the outbox or the broker. Older
+   unused links of the user are deleted, so only the newest one works. Token and e-mail are in the inbox transaction:
+   if sending fails, the token is rolled back and the message retried.
+3. The reset claims the token with one conditional `UPDATE ... WHERE used_at IS NULL AND expires_at > now`, so two
+   requests with the same link can't both win. Then the password is set and every refresh token of the account is
+   revoked - whoever knew the old password may hold a session.
+
+Limits: a link is valid for 30 minutes and works once; one reset e-mail per account per 2 minutes, so a stranger
+can't flood someone's inbox.
+
+## Tests
+
+- Unit: the 2-minute cooldown, token lifetime.
+- Integration (`PasswordResetTests`): unknown e-mail answers `202` and queues nothing; two requests queue one e-mail;
+  the link from the e-mail changes the password, the old password stops working and an open session can't refresh
+  any more; a used, expired or unknown token and a weak password are refused; only the newest link works.
+- E2E (`password-reset.spec.ts`): the whole flow in the browser, with the e-mail read from Mailpit's API.
