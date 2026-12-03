@@ -117,9 +117,23 @@ async function request<T>(path: string, init: RequestInit = {}, retryOnUnauthori
 const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
+/** Waits before each re-poll of a request the server is still processing under the same Idempotency-Key. */
+const IN_PROGRESS_RETRY_DELAYS_MS = [500, 1000, 2000]
+
+let sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+/** Tests only: replaces the wait between in-progress retries (pass null to restore the real timer). */
+export const setRetrySleep = (fn: ((ms: number) => Promise<void>) | null) => {
+  sleep = fn ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)))
+}
+
+const isInProgress = (e: unknown) =>
+  e instanceof ApiError && e.status === 409 && e.problem.code === 'Idempotency.InProgress'
+
 /**
  * POST that may be repeated safely: one Idempotency-Key per call, so if the connection drops before the response
  * arrives, the single automatic retry (same key) gets the first response back instead of e.g. a second reservation.
+ * While the first request is still being processed the server answers 409 Idempotency.InProgress - then the same
+ * key is re-sent after 0.5 s, 1 s and 2 s until the stored response comes back.
  */
 const idempotentPost = async <T>(path: string, body?: unknown): Promise<T> => {
   const init: RequestInit = {
@@ -127,10 +141,20 @@ const idempotentPost = async <T>(path: string, body?: unknown): Promise<T> => {
     headers: { 'Idempotency-Key': crypto.randomUUID() },
     body: body === undefined ? undefined : JSON.stringify(body),
   }
+  const send = async (): Promise<T> => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await request<T>(path, init)
+      } catch (e) {
+        if (!isInProgress(e) || attempt >= IN_PROGRESS_RETRY_DELAYS_MS.length) throw e
+        await sleep(IN_PROGRESS_RETRY_DELAYS_MS[attempt])
+      }
+    }
+  }
   try {
-    return await request<T>(path, init)
+    return await send()
   } catch (e) {
-    if (e instanceof TypeError) return request<T>(path, init) // network failure, not an HTTP error
+    if (e instanceof TypeError) return send() // network failure, not an HTTP error
     throw e
   }
 }

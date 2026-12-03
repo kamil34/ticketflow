@@ -28,6 +28,7 @@ const seatMap: EventSeatMap = {
   seats: [...Array.from({ length: 8 }, (_, i) => seat(i + 1)), seat(9, 'Held')],
   status: 'Scheduled',
   cancellationReason: null,
+  version: 7,
 }
 
 /** The latest handlers EventPage passed to the (mocked) SignalR hook. */
@@ -247,7 +248,7 @@ describe('EventPage editing', () => {
     await user.click(saveButton())
 
     expect(api.updateEvent).toHaveBeenCalledWith('e1', {
-      title: 'Nowy koncert', venue: 'Spodek', startsAt: new Date('2030-07-02T20:30').toISOString(),
+      title: 'Nowy koncert', venue: 'Spodek', startsAt: new Date('2030-07-02T20:30').toISOString(), version: 7,
     })
     expect(await screen.findByRole('heading', { name: 'Nowy koncert' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Nazwa')).not.toBeInTheDocument()
@@ -263,7 +264,7 @@ describe('EventPage editing', () => {
     await user.click(saveButton())
 
     expect(api.updateEvent).toHaveBeenCalledWith('e1', {
-      title: 'Koncert testowy 2', venue: 'Hala Stulecia', startsAt: seatMap.startsAt,
+      title: 'Koncert testowy 2', venue: 'Hala Stulecia', startsAt: seatMap.startsAt, version: 7,
     })
   })
 
@@ -277,7 +278,8 @@ describe('EventPage editing', () => {
     await user.type(screen.getByLabelText('Miejsce'), ' B')
     await user.click(saveButton())
 
-    expect(await screen.findByText('The event was changed by someone else.')).toBeInTheDocument()
+    expect(await screen.findByText(
+      'Wydarzenie zmienił w międzyczasie ktoś inny - sprawdź aktualne dane i spróbuj ponownie.')).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Zmienione przez innego admina' })).toBeInTheDocument()
     expect(api.getSeatMap).toHaveBeenCalledTimes(2)
   })

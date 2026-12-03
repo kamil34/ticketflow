@@ -59,6 +59,8 @@ export interface EventSeatMap {
   status: EventStatus
   /** Set when the organiser cancelled the event. */
   cancellationReason: string | null
+  /** Row version of the event; sent back with an update so a concurrent change is detected (409). */
+  version: number
 }
 
 /** One row of the seat layout sent when creating an event (seats are numbered 1..seatCount). */
@@ -82,6 +84,8 @@ export interface UpdateEventRequest {
   venue: string
   /** ISO 8601, must be in the future. */
   startsAt: string
+  /** `version` of the seat map the edit started from; 409 Event.ConcurrentUpdate when the event changed since. */
+  version: number
 }
 
 export interface CreatedResource {

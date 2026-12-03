@@ -10,6 +10,7 @@ import { formatDate, formatMoney } from '../format'
 import { useEventsHub, type EventCancelled, type SeatsChanged, type WaitlistOffer } from '../realtime/useEventsHub'
 
 const MAX_SEATS = 6
+const CONCURRENT_UPDATE = 'Event.ConcurrentUpdate'
 
 /** Edit form state; `startsAt` is a datetime-local value in the browser's time zone. */
 interface EditDraft {
@@ -156,11 +157,14 @@ export default function EventPage() {
         title: editDraft.title.trim(),
         venue: editDraft.venue.trim(),
         startsAt: editStartChanged ? fromDateTimeLocal(editDraft.startsAt) : map.startsAt,
+        version: map.version,
       })
       setEditDraft(null)
       await loadMap()
     } catch (e) {
-      setError((e as Error).message)
+      setError(e instanceof ApiError && e.problem.code === CONCURRENT_UPDATE
+        ? 'Wydarzenie zmienił w międzyczasie ktoś inny - sprawdź aktualne dane i spróbuj ponownie.'
+        : (e as Error).message)
       // E.g. cancelled, already started or changed by another admin (409) - show the event as it is now.
       if (e instanceof ApiError && e.status === 409) void loadMap()
     } finally {

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AuthResponse } from './types'
-import { api, ApiError, getFreshAccessToken, refreshSession, setSessionRefreshedHandler, setUnauthorizedHandler, tokenStore } from './client'
+import {
+  api, ApiError, getFreshAccessToken, refreshSession, setRetrySleep, setSessionRefreshedHandler, setUnauthorizedHandler, tokenStore,
+} from './client'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -28,6 +30,7 @@ describe('api client', () => {
   afterEach(() => {
     setUnauthorizedHandler(null)
     setSessionRefreshedHandler(null)
+    setRetrySleep(null)
   })
 
   const lastRequest = () => {
@@ -288,6 +291,66 @@ describe('api client', () => {
     const [first, second] = fetchMock.mock.calls.map(([, init]) => headerOf(init, 'Idempotency-Key'))
     expect(first).toMatch(/^[0-9a-f-]{36}$/)
     expect(second).toBe(first)
+  })
+
+  const inProgress = () => json({ status: 409, code: 'Idempotency.InProgress', detail: 'Request still in progress.' }, 409)
+
+  it('re-polls with the same Idempotency-Key while the first request is still in progress', async () => {
+    tokenStore.set('jwt-123')
+    const delays: number[] = []
+    setRetrySleep(async ms => { delays.push(ms) })
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(inProgress())
+      .mockResolvedValueOnce(json({ id: 'r1' }, 201))
+
+    expect(await api.reserve('e1', ['s1'])).toEqual({ id: 'r1' })
+
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    const keys = new Set(fetchMock.mock.calls.map(([, init]) => headerOf(init, 'Idempotency-Key')))
+    expect(keys.size).toBe(1)
+    expect(delays).toEqual([500])
+  })
+
+  it('gives up after three in-progress retries', async () => {
+    tokenStore.set('jwt-123')
+    const delays: number[] = []
+    setRetrySleep(async ms => { delays.push(ms) })
+    fetchMock.mockImplementation(async () => inProgress())
+
+    const error = await api.confirm('r1').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).problem.code).toBe('Idempotency.InProgress')
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    expect(delays).toEqual([500, 1000, 2000])
+    expect(new Set(fetchMock.mock.calls.map(([, init]) => headerOf(init, 'Idempotency-Key'))).size).toBe(1)
+  })
+
+  it('waits with real timers between in-progress retries', async () => {
+    vi.useFakeTimers()
+    try {
+      tokenStore.set('jwt-123')
+      fetchMock.mockResolvedValueOnce(inProgress()).mockResolvedValueOnce(json({ id: 'r1' }))
+
+      const result = api.confirm('r1')
+      await vi.advanceTimersByTimeAsync(499)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(await result).toEqual({ id: 'r1' })
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not retry other conflicts', async () => {
+    tokenStore.set('jwt-123')
+    fetchMock.mockResolvedValue(json({ status: 409, code: 'Seat.Taken' }, 409))
+
+    await expect(api.reserve('e1', ['s1'])).rejects.toBeInstanceOf(ApiError)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('uses a new Idempotency-Key for every new payment attempt', async () => {
