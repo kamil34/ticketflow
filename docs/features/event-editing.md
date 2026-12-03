@@ -12,8 +12,11 @@ creating, start in the future), `409` with `Event.Cancelled`, `Event.AlreadyStar
 
 - `Event.Update` checks the rules. If the start time or the venue changed, it raises `EventRescheduled` (a title
   fix alone doesn't); it goes through the outbox in the same transaction as the change.
-- `xmin` on the event: two admins editing (or one editing while another cancels) - one wins, the other gets `409`.
-- `RescheduleEmailConsumer` (worker) e-mails everyone with a paid reservation: the new date and venue, and the old
+- `xmin` on the event, checked against the version the admin's form was loaded with (`version` in the seat map and
+  in the request): an edit from a stale form gets `409 Event.ConcurrentUpdate` instead of silently overwriting
+  someone else's change. Two admins saving at the same moment: one wins, the other gets `409`.
+- `RescheduleEmailConsumer` (worker) e-mails everyone who will come - holders of valid tickets (also tickets passed
+  on to them) and buyers whose tickets aren't issued yet: the new date and venue, and the old
   ones. It reads the event from the database, not from the message, so two quick edits still end with the right
   e-mail; a cancelled event gets none (the cancellation e-mail is what matters). E-mail stays at-least-once: a retry
   after a failure halfway sends the batch again.

@@ -111,8 +111,8 @@ API and Worker use OpenTelemetry (shared setup in `AddTicketFlowTelemetry`) and 
   seconds apart in different processes.
 - Metrics: ASP.NET Core, HttpClient, .NET runtime, Npgsql, plus business metrics of the `TicketFlow` meter
   (reservations by status, revenue, refunds, gate scans by result, outbox publish lag, consumer outcomes:
-  handled / retried / dead-lettered). They're recorded from the domain events of a committed transaction, so a
-  rolled-back change counts nothing. Serilog writes the `TraceId` on every console line.
+  handled / retried / dead-lettered). They're recorded from the domain events of a committed transaction - inside a
+  consumer's inbox transaction only once it commits - so a rolled-back or retried change isn't counted twice. Serilog writes the `TraceId` on every console line.
 - `docker compose --profile observability up` adds Prometheus (it receives the metrics over OTLP, no collector) and
   Grafana with a provisioned TicketFlow dashboard at http://localhost:3000. A profile, so the default stack stays
   light on an 8 GB laptop.

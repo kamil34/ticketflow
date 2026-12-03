@@ -32,6 +32,11 @@ responses. Keys are 1-100 characters.
   endpoint can still read it.
 - The response body is captured while the endpoint runs, then stored with the status code and content type.
 - The retention job in the worker deletes keys older than 24 hours.
+- A claim without a response for more than 2 minutes was abandoned (the process died mid-request): the next request
+  with the same key and body takes it over instead of getting `409 Idempotency.InProgress` for a day.
+- `Location` is stored with the response, so a replayed `201` still points to the created resource.
+- The web client retries `409 Idempotency.InProgress` with the same key after 0.5, 1 and 2 seconds: the first request
+  is still running, so the answer is only a moment away.
 
 ## Tests
 

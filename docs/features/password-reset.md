@@ -24,8 +24,14 @@ A user who forgot the password asks for a link on `/forgot-password`, gets an e-
    requests with the same link can't both win. Then the password is set and every refresh token of the account is
    revoked - whoever knew the old password may hold a session.
 
+The three writes of the reset (claim, password, sessions) run in one transaction: either the link is used and the
+password changed with every session ended, or nothing happened.
+
 Limits: a link is valid for 30 minutes and works once; one reset e-mail per account per 2 minutes, so a stranger
-can't flood someone's inbox.
+can't flood someone's inbox. `xmin` on the user makes the cooldown hold for parallel requests too.
+
+Known trade-off: for an existing account the request does a write, for an unknown one it doesn't, so the answer time
+differs slightly. The rate limit makes measuring it slow; a constant-time variant would need a queue in front.
 
 ## Tests
 

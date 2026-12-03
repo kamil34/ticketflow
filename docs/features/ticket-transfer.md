@@ -24,7 +24,10 @@ a new QR code; the old QR code no longer gets anyone in, so the person who gave 
 - `xmin` on the ticket: a gate scanning it at the moment it is passed on, or two transfers at once - one wins.
 - The unique index on `SeatId` became partial (`WHERE "TransferredAt" IS NULL`): one valid ticket per seat, history
   allowed. The gate counter counts valid tickets only, and the ticket e-mail of a reservation only the buyer's.
-- The recipient gets an e-mail (`TicketTransferred` -> outbox -> worker).
+- The recipient gets an e-mail (`TicketTransferred` -> outbox -> worker). Holders of passed-on tickets are also told
+  when the event moves or is cancelled (the refund itself goes to the buyer).
+- Rolling the `TicketTransfer` migration back fails once transfers exist (the old unique index on `SeatId` can't be
+  recreated with two tickets per seat) - by design, the history isn't thrown away.
 - Transfers go to existing accounts, so a signed-in ticket holder can learn whether an e-mail has an account.
   Accepted for a feature you use with people you know; the endpoint is rate limited.
 
