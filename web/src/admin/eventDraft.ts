@@ -123,12 +123,22 @@ export function validateDraft(draft: EventDraft, now: Date = new Date()): DraftE
 export const hasErrors = (errors: DraftErrors) =>
   !!(errors.title || errors.venue || errors.startsAt || errors.layout || Object.keys(errors.rows).length)
 
+/** `<input type="datetime-local">` value (browser local time, minute precision) -> ISO 8601 instant. */
+export const fromDateTimeLocal = (value: string) => new Date(value).toISOString()
+
+/** ISO 8601 instant -> `<input type="datetime-local">` value in the browser's local time ("YYYY-MM-DDTHH:mm"). */
+export function toDateTimeLocal(iso: string): string {
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 /** Builds the API payload. Call only for a draft that passed `validateDraft`. */
 export function toCreateEventRequest(draft: EventDraft): CreateEventRequest {
   return {
     title: draft.title.trim(),
     venue: draft.venue.trim(),
-    startsAt: new Date(draft.startsAt).toISOString(),
+    startsAt: fromDateTimeLocal(draft.startsAt),
     rows: draft.rows.map(r => ({
       row: normalizeRowLabel(r.row),
       seatCount: parseSeatCount(r.seatCount) ?? 0,

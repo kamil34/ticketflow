@@ -1,6 +1,7 @@
 import type {
   AuthResponse, CheckInEvent, CheckInResult, CheckInStats, CreatedResource, CreateEventRequest, EventSales, EventSeatMap,
-  Checkout, EventSummary, PagedResult, PaymentConfig, ProblemDetails, Reservation, SalesOverviewItem, Ticket, WaitlistEntry,
+  Checkout, EventSummary, PagedResult, PaymentConfig, ProblemDetails, Reservation, SalesOverviewItem, Ticket, UpdateEventRequest,
+  WaitlistEntry,
 } from './types'
 
 /** Reads the JWT "exp" claim (no signature check - the server does that). */
@@ -159,6 +160,12 @@ export const api = {
     request<PagedResult<EventSummary>>(`/api/events?${new URLSearchParams({ search, page: String(page) })}`),
   getSeatMap: (eventId: string) => request<EventSeatMap>(`/api/events/${eventId}/seats`),
   createEvent: (event: CreateEventRequest) => post<CreatedResource>('/api/events', event),
+  /**
+   * Admin: changes title, venue and start time (204). 409 with code Event.Cancelled, Event.AlreadyStarted or
+   * Event.ConcurrentUpdate. A new start time or venue makes the server e-mail holders of paid tickets.
+   */
+  updateEvent: (eventId: string, event: UpdateEventRequest) =>
+    request<void>(`/api/events/${encodeURIComponent(eventId)}`, { method: 'PUT', body: JSON.stringify(event) }),
 
   reserve: (eventId: string, seatIds: string[]) => idempotentPost<Reservation>('/api/reservations', { eventId, seatIds }),
   myReservations: () => request<Reservation[]>('/api/reservations/mine'),

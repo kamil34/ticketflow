@@ -4,12 +4,13 @@ import { api, ApiError } from '../api/client'
 import type { EventSeatMap, Seat } from '../api/types'
 import { formatMoney } from '../format'
 import { useEventsHub } from '../realtime/useEventsHub'
+import { toDateTimeLocal } from '../admin/eventDraft'
 import { admin, customer, renderWithProviders } from '../test/render'
 import EventPage from './EventPage'
 
 vi.mock('../api/client', async importOriginal => ({
   ...(await importOriginal<typeof import('../api/client')>()),
-  api: { getSeatMap: vi.fn(), reserve: vi.fn(), myWaitlistEntry: vi.fn(), cancelEvent: vi.fn() },
+  api: { getSeatMap: vi.fn(), reserve: vi.fn(), myWaitlistEntry: vi.fn(), cancelEvent: vi.fn(), updateEvent: vi.fn() },
 }))
 vi.mock('../realtime/useEventsHub', () => ({ useEventsHub: vi.fn() }))
 
@@ -184,5 +185,100 @@ describe('EventPage cancelled event', () => {
     await renderEventPage(customer)
 
     expect(screen.queryByRole('button', { name: 'Odwołaj wydarzenie' })).not.toBeInTheDocument()
+  })
+})
+
+describe('EventPage editing', () => {
+  beforeEach(() => {
+    vi.mocked(api.getSeatMap).mockReset().mockResolvedValue(structuredClone(seatMap))
+    vi.mocked(api.myWaitlistEntry).mockResolvedValue(null)
+    vi.mocked(api.updateEvent).mockReset()
+  })
+
+  const editButton = () => screen.queryByRole('button', { name: 'Edytuj wydarzenie' })
+  const saveButton = () => screen.getByRole('button', { name: 'Zapisz zmiany' })
+
+  it('offers editing to admins only', async () => {
+    const { unmount } = await renderEventPage(customer)
+    expect(editButton()).not.toBeInTheDocument()
+    unmount()
+
+    await renderEventPage(admin)
+    expect(editButton()).toBeInTheDocument()
+  })
+
+  it('does not offer editing on a cancelled event', async () => {
+    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), status: 'Cancelled', cancellationReason: 'Choroba artysty' })
+    await renderEventPage(admin)
+
+    expect(editButton()).not.toBeInTheDocument()
+  })
+
+  it('prefills the form and keeps saving disabled until something changes', async () => {
+    const { user } = await renderEventPage(admin)
+    await user.click(editButton()!)
+
+    expect(screen.getByLabelText('Nazwa')).toHaveValue('Koncert testowy')
+    expect(screen.getByLabelText('Miejsce')).toHaveValue('Hala Stulecia')
+    expect(screen.getByLabelText('Data i godzina')).toHaveValue(toDateTimeLocal(seatMap.startsAt))
+    expect(screen.getByText('Zmiana daty lub miejsca wyśle e-mail do osób z opłaconymi biletami.')).toBeInTheDocument()
+    expect(saveButton()).toBeDisabled()
+
+    await user.type(screen.getByLabelText('Nazwa'), ' ')
+    expect(saveButton()).toBeDisabled() // whitespace only - trimmed, so nothing changed
+
+    await user.click(screen.getByRole('button', { name: 'Anuluj' }))
+    expect(screen.queryByLabelText('Nazwa')).not.toBeInTheDocument()
+    expect(editButton()).toBeInTheDocument()
+  })
+
+  it('saves the changes, closes the form and reloads the event', async () => {
+    vi.mocked(api.updateEvent).mockResolvedValue(undefined)
+    const { user } = await renderEventPage(admin)
+    await user.click(editButton()!)
+
+    await user.clear(screen.getByLabelText('Nazwa'))
+    await user.type(screen.getByLabelText('Nazwa'), 'Nowy koncert')
+    await user.clear(screen.getByLabelText('Miejsce'))
+    await user.type(screen.getByLabelText('Miejsce'), 'Spodek')
+    await user.clear(screen.getByLabelText('Data i godzina'))
+    await user.type(screen.getByLabelText('Data i godzina'), '2030-07-02T20:30')
+    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), title: 'Nowy koncert', venue: 'Spodek' })
+    await user.click(saveButton())
+
+    expect(api.updateEvent).toHaveBeenCalledWith('e1', {
+      title: 'Nowy koncert', venue: 'Spodek', startsAt: new Date('2030-07-02T20:30').toISOString(),
+    })
+    expect(await screen.findByRole('heading', { name: 'Nowy koncert' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Nazwa')).not.toBeInTheDocument()
+    expect(api.getSeatMap).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends the original start time when only the title changes', async () => {
+    vi.mocked(api.updateEvent).mockResolvedValue(undefined)
+    const { user } = await renderEventPage(admin)
+    await user.click(editButton()!)
+
+    await user.type(screen.getByLabelText('Nazwa'), ' 2')
+    await user.click(saveButton())
+
+    expect(api.updateEvent).toHaveBeenCalledWith('e1', {
+      title: 'Koncert testowy 2', venue: 'Hala Stulecia', startsAt: seatMap.startsAt,
+    })
+  })
+
+  it('shows the error and reloads the event on a conflict', async () => {
+    vi.mocked(api.updateEvent).mockRejectedValue(
+      new ApiError(409, { code: 'Event.ConcurrentUpdate', detail: 'The event was changed by someone else.' }))
+    const { user } = await renderEventPage(admin)
+    await user.click(editButton()!)
+    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), title: 'Zmienione przez innego admina' })
+
+    await user.type(screen.getByLabelText('Miejsce'), ' B')
+    await user.click(saveButton())
+
+    expect(await screen.findByText('The event was changed by someone else.')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Zmienione przez innego admina' })).toBeInTheDocument()
+    expect(api.getSeatMap).toHaveBeenCalledTimes(2)
   })
 })

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { fromDateTimeLocal, TITLE_MAX_LENGTH, toDateTimeLocal, VENUE_MAX_LENGTH } from '../admin/eventDraft'
 import { api, ApiError } from '../api/client'
 import type { EventSeatMap, Seat } from '../api/types'
 import { useAuth } from '../auth/useAuth'
@@ -9,6 +10,13 @@ import { formatDate, formatMoney } from '../format'
 import { useEventsHub, type EventCancelled, type SeatsChanged, type WaitlistOffer } from '../realtime/useEventsHub'
 
 const MAX_SEATS = 6
+
+/** Edit form state; `startsAt` is a datetime-local value in the browser's time zone. */
+interface EditDraft {
+  title: string
+  venue: string
+  startsAt: string
+}
 
 export default function EventPage() {
   const { eventId = '' } = useParams()
@@ -25,6 +33,9 @@ export default function EventPage() {
   const [cancelFormOpen, setCancelFormOpen] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [cancelling, setCancelling] = useState(false)
+  // Admin: inline "edit the event" form; null while closed.
+  const [editDraft, setEditDraft] = useState<EditDraft | null>(null)
+  const [saving, setSaving] = useState(false)
 
   // Several loads can overlap (initial load, hub subscribed, reconnect) - only the newest one may win.
   const latestLoad = useRef(0)
@@ -124,6 +135,39 @@ export default function EventPage() {
     }
   }
 
+  const openEditForm = () => {
+    if (!map) return
+    setEditDraft({ title: map.title, venue: map.venue, startsAt: toDateTimeLocal(map.startsAt) })
+    setCancelFormOpen(false)
+  }
+
+  // The input has minute precision: an untouched start time keeps the original instant, so it is not reported as changed.
+  const editStartChanged = !!map && !!editDraft && editDraft.startsAt !== toDateTimeLocal(map.startsAt)
+  const editChanged = !!map && !!editDraft && (editStartChanged
+    || editDraft.title.trim() !== map.title || editDraft.venue.trim() !== map.venue)
+  const editValid = !!editDraft && !!editDraft.title.trim() && !!editDraft.venue.trim() && !!editDraft.startsAt
+
+  const saveEvent = async () => {
+    if (!map || !editDraft || !editChanged || !editValid) return
+    setSaving(true)
+    setError(null)
+    try {
+      await api.updateEvent(eventId, {
+        title: editDraft.title.trim(),
+        venue: editDraft.venue.trim(),
+        startsAt: editStartChanged ? fromDateTimeLocal(editDraft.startsAt) : map.startsAt,
+      })
+      setEditDraft(null)
+      await loadMap()
+    } catch (e) {
+      setError((e as Error).message)
+      // E.g. cancelled, already started or changed by another admin (409) - show the event as it is now.
+      if (e instanceof ApiError && e.status === 409) void loadMap()
+    } finally {
+      setSaving(false)
+    }
+  }
+
   if (!map) return <p className="muted">{error ?? 'Ładowanie…'}</p>
 
   return (
@@ -142,8 +186,36 @@ export default function EventPage() {
 
       {isAdmin && !cancelled && (
         <div className="admin-cancel">
-          {!cancelFormOpen ? (
-            <button className="danger" onClick={() => setCancelFormOpen(true)}>Odwołaj wydarzenie</button>
+          {editDraft ? (
+            <div className="card">
+              <label>
+                Nazwa
+                <input value={editDraft.title} maxLength={TITLE_MAX_LENGTH} disabled={saving}
+                  onChange={e => setEditDraft(d => d && { ...d, title: e.target.value })} />
+              </label>
+              <label>
+                Miejsce
+                <input value={editDraft.venue} maxLength={VENUE_MAX_LENGTH} disabled={saving}
+                  onChange={e => setEditDraft(d => d && { ...d, venue: e.target.value })} />
+              </label>
+              <label>
+                Data i godzina
+                <input type="datetime-local" value={editDraft.startsAt} disabled={saving}
+                  onChange={e => setEditDraft(d => d && { ...d, startsAt: e.target.value })} />
+              </label>
+              <p className="muted">Zmiana daty lub miejsca wyśle e-mail do osób z opłaconymi biletami.</p>
+              <div className="actions">
+                <button className="primary" disabled={!editChanged || !editValid || saving} onClick={saveEvent}>
+                  {saving ? 'Zapisuję…' : 'Zapisz zmiany'}
+                </button>
+                <button disabled={saving} onClick={() => setEditDraft(null)}>Anuluj</button>
+              </div>
+            </div>
+          ) : !cancelFormOpen ? (
+            <div className="actions">
+              <button onClick={openEditForm}>Edytuj wydarzenie</button>
+              <button className="danger" onClick={() => setCancelFormOpen(true)}>Odwołaj wydarzenie</button>
+            </div>
           ) : (
             <div className="card">
               <label>

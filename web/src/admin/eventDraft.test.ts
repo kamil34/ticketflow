@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  hasErrors, nextRowLabel, parsePrice, summarizeLayout, toCreateEventRequest, validateDraft, type EventDraft, type RowDraft,
+  fromDateTimeLocal, hasErrors, nextRowLabel, parsePrice, summarizeLayout, toCreateEventRequest, toDateTimeLocal, validateDraft,
+  type EventDraft, type RowDraft,
 } from './eventDraft'
 
 const now = new Date('2030-01-01T12:00:00')
@@ -39,6 +40,13 @@ describe('eventDraft', () => {
       title: 'Koncert', venue: 'Hala', startsAt: new Date('2030-02-01T19:00').toISOString(),
       rows: [{ row: 'B', seatCount: 5, price: 10.5 }],
     })
+  })
+
+  it('converts between ISO instants and datetime-local values in local time', () => {
+    const local = '2030-02-01T19:05'
+    const iso = fromDateTimeLocal(local)
+    expect(iso).toBe(new Date(2030, 1, 1, 19, 5).toISOString())
+    expect(toDateTimeLocal(iso)).toBe(local)
   })
 
   it('suggests the next row label', () => {

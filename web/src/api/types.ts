@@ -71,6 +71,14 @@ export interface CreateEventRequest {
   rows: SeatRowDefinition[]
 }
 
+/** Admin edit of an event: only these fields can change (seats and prices are fixed once sales start). */
+export interface UpdateEventRequest {
+  title: string
+  venue: string
+  /** ISO 8601, must be in the future. */
+  startsAt: string
+}
+
 export interface CreatedResource {
   id: string
 }
