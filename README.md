@@ -23,6 +23,7 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 - Two users click the same seat at the same moment. Optimistic concurrency on PostgreSQL `xmin`, the loser gets `409` ([ADR 0002](docs/adr/0002-seat-concurrency.md)).
 - DB write and broker publish must not drift apart. Transactional outbox with a relay using `FOR UPDATE SKIP LOCKED` ([ADR 0001](docs/adr/0001-transactional-outbox.md)).
 - Messages can arrive twice. Inbox table for idempotent consumers, publisher confirms, delayed retries (5 s, 30 s, 2 min, 10 min) and then dead-letter queues ([ADR 0005](docs/adr/0005-delayed-retries.md)).
+- A lost response must not mean a second reservation. `Idempotency-Key` on reserve and pay: a repeat gets the first response back, claimed with `INSERT ... ON CONFLICT` so parallel repeats can't both run ([details](docs/features/idempotency-keys.md)).
 - Unpaid holds have to free their seats. A `BackgroundService` with `PeriodicTimer` expires them.
 - The seat map has to update across several API replicas. SignalR hub fed by a per-instance RabbitMQ queue, so no sticky sessions.
 - One pending reservation per user and event, even with double clicks or two tabs. A partial unique index in PostgreSQL, mapped to `409`.
