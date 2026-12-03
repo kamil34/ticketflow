@@ -47,3 +47,15 @@ describe('admin route guard', () => {
     expect(api.adminSales).toHaveBeenCalledOnce()
   })
 })
+
+describe('password reset routes', () => {
+  it('are public', () => {
+    const { unmount } = renderWithProviders(<App />, { route: '/forgot-password', path: '*' })
+    expect(screen.getByRole('heading', { name: 'Nie pamiętasz hasła?' })).toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(<App />, { route: '/reset-password?token=t', path: '*' })
+    expect(screen.getByRole('heading', { name: 'Zmiana hasła' })).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/reset-password')
+  })
+})

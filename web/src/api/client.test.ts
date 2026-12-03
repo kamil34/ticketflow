@@ -121,6 +121,29 @@ describe('api client', () => {
     expect(headers.get('X-Requested-With')).toBe('XMLHttpRequest')
   })
 
+  it('requests a password reset and accepts the empty 202 response', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 202 }))
+
+    await expect(api.requestPasswordReset('demo@ticketflow.local')).resolves.toBeUndefined()
+
+    const { url, init } = lastRequest()
+    expect(url).toBe('/api/auth/password-reset')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({ email: 'demo@ticketflow.local' })
+  })
+
+  it('confirms a password reset and exposes the InvalidToken code', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await expect(api.resetPassword('tok', 'Nowe1234')).resolves.toBeUndefined()
+    expect(lastRequest().url).toBe('/api/auth/password-reset/confirm')
+    expect(JSON.parse(lastRequest().init.body as string)).toEqual({ token: 'tok', newPassword: 'Nowe1234' })
+
+    fetchMock.mockResolvedValueOnce(json({ status: 400, code: 'PasswordReset.InvalidToken', title: 'Invalid token' }, 400))
+    const error = await api.resetPassword('used', 'Nowe1234').catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).problem.code).toBe('PasswordReset.InvalidToken')
+  })
+
   it('restores the session from the refresh cookie', async () => {
     const onRefreshed = vi.fn()
     setSessionRefreshedHandler(onRefreshed)

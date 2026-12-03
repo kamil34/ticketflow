@@ -109,7 +109,8 @@ async function request<T>(path: string, init: RequestInit = {}, retryOnUnauthori
     if (response.status === 401) problem.detail ??= 'Sesja wygasła - zaloguj się ponownie.'
     throw new ApiError(response.status, problem)
   }
-  return response.status === 204 ? (undefined as T) : ((await response.json()) as T)
+  // 202 Accepted / 204 No Content carry no body.
+  return response.status === 202 || response.status === 204 ? (undefined as T) : ((await response.json()) as T)
 }
 
 const post = <T>(path: string, body?: unknown) =>
@@ -130,6 +131,11 @@ export const api = {
     authPost<AuthResponse>('/api/auth/register', { email, password, displayName }),
   /** Revokes the refresh token family on the server and clears the cookie. */
   logout: () => authPost<void>('/api/auth/logout'),
+  /** Always 202, also for unknown e-mails - the API never reveals whether an account exists. */
+  requestPasswordReset: (email: string) => authPost<void>('/api/auth/password-reset', { email }),
+  /** 400 with code PasswordReset.InvalidToken when the link is unknown, already used or expired. */
+  resetPassword: (token: string, newPassword: string) =>
+    authPost<void>('/api/auth/password-reset/confirm', { token, newPassword }),
 
   getEvents: (search = '', page = 1) =>
     request<PagedResult<EventSummary>>(`/api/events?${new URLSearchParams({ search, page: String(page) })}`),

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 
 export default function LoginPage() {
@@ -47,6 +47,7 @@ export default function LoginPage() {
         {error && <p className="alert error">{error}</p>}
         <button className="primary" disabled={busy}>{mode === 'login' ? 'Zaloguj' : 'Załóż konto'}</button>
       </form>
+      {mode === 'login' && <Link to="/forgot-password">Nie pamiętasz hasła?</Link>}
       <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
         {mode === 'login' ? 'Nie masz konta? Zarejestruj się' : 'Masz konto? Zaloguj się'}
       </button>

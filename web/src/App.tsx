@@ -6,9 +6,11 @@ import CreateEventPage from './pages/CreateEventPage'
 import EventPage from './pages/EventPage'
 import EventSalesPage from './pages/EventSalesPage'
 import EventsPage from './pages/EventsPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import GatePage from './pages/GatePage'
 import LoginPage from './pages/LoginPage'
 import ReservationsPage from './pages/ReservationsPage'
+import ResetPasswordPage from './pages/ResetPasswordPage'
 import SalesOverviewPage from './pages/SalesOverviewPage'
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -56,6 +58,8 @@ export default function App() {
           <Route path="/" element={<EventsPage />} />
           <Route path="/events/:eventId" element={<EventPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/reservations" element={<RequireAuth><ReservationsPage /></RequireAuth>} />
           <Route path="/admin/events/new" element={<RequireAdmin><CreateEventPage /></RequireAdmin>} />
           <Route path="/admin/sales" element={<RequireAdmin><SalesOverviewPage /></RequireAdmin>} />
