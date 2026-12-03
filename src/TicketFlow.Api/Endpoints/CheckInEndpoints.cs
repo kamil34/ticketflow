@@ -2,6 +2,7 @@ using TicketFlow.Api.Auth;
 using TicketFlow.Api.Common;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Tickets;
+using TicketFlow.Infrastructure.Telemetry;
 
 namespace TicketFlow.Api.Endpoints;
 
@@ -16,7 +17,11 @@ internal static class CheckInEndpoints
                 CheckInTicketCommand command,
                 ICommandHandler<CheckInTicketCommand, CheckInResultDto> handler,
                 CancellationToken ct) =>
-            (await handler.Handle(command, ct)).Match(r => TypedResults.Ok(r)))
+            {
+                var result = await handler.Handle(command, ct);
+                BusinessMetrics.RecordCheckIn(result.IsSuccess ? "admitted" : result.Error!.Code);
+                return result.Match(r => TypedResults.Ok(r));
+            })
             .Validate<CheckInTicketCommand>()
             .Produces<CheckInResultDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)

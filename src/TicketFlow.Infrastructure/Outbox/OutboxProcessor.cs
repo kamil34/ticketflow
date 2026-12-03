@@ -63,6 +63,7 @@ public sealed class OutboxProcessor(
                 var headers = MessagingTelemetry.CreatePublishHeaders(activity, message.TraceParent, message.TraceState);
                 await publisher.PublishAsync(message.RoutingKey, message.Id, Encoding.UTF8.GetBytes(message.Payload), headers, cancellationToken);
                 message.ProcessedAt = clock.GetUtcNow();
+                BusinessMetrics.RecordPublished(message.OccurredAt, message.ProcessedAt.Value);
                 published++;
             }
             catch (OperationCanceledException)

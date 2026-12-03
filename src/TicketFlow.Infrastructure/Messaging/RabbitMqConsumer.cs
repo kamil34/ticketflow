@@ -128,6 +128,9 @@ public abstract class RabbitMqConsumer(
 
     private async Task OnMessageAsync(IChannel channel, string queue, BasicDeliverEventArgs delivery, CancellationToken ct)
     {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        void Record(string outcome) => BusinessMetrics.RecordMessage(GetType().Name, outcome, System.Diagnostics.Stopwatch.GetElapsedTime(started));
+
         // A delayed retry comes back through the default exchange (routing key = queue name); the event's own
         // routing key, which identifies the message type, is in a header then.
         var routingKey = MessageRetryHeaders.ReadRoutingKey(delivery.BasicProperties, delivery.RoutingKey);
@@ -142,6 +145,7 @@ public abstract class RabbitMqConsumer(
         {
             logger.LogError("Unknown or malformed message with routing key {RoutingKey}, dead-lettering", routingKey);
             activity?.SetStatus(ActivityStatusCode.Error, "Unknown or malformed message");
+            Record("dead_lettered");
             await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, ct);
             return;
         }
@@ -161,12 +165,14 @@ public abstract class RabbitMqConsumer(
                 {
                     await ProcessAsync(message, ct);
                     await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, ct);
+                    Record("handled");
                     return;
                 }
                 catch (PoisonMessageException ex)
                 {
                     logger.LogError(ex, "Poison message, dead-lettering without retry");
                     activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                    Record("poison");
                     await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, ct);
                     return;
                 }
@@ -185,11 +191,13 @@ public abstract class RabbitMqConsumer(
                         // Per-instance queues carry live UI notifications: a late one is useless, so no delayed retry.
                         logger.LogError(failure, "Handling failed after {Max} attempts and {Retries} delayed retries, dead-lettering",
                             MaxAttempts, retry);
+                        Record("dead_lettered");
                         await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, ct);
                         return;
                     }
 
                     await ScheduleDelayedRetryAsync(channel, queue, routingKey, delivery, retry + 1, delays[retry], ct);
+                    Record("retried");
                     logger.LogWarning(failure, "Handling failed after {Max} attempts, delayed retry {Retry}/{Retries} in {Delay}",
                         MaxAttempts, retry + 1, delays.Count, delays[retry]);
                     return;

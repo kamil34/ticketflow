@@ -40,9 +40,20 @@ public static class TelemetryExtensions
                     .AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
-                    .AddNpgsqlInstrumentation();
+                    .AddNpgsqlInstrumentation()
+                    .AddMeter(BusinessMetrics.MeterName);
 
-                if (exportEnabled)
+                // Metrics can go somewhere else than traces: Jaeger takes traces, Prometheus (OTLP receiver) metrics.
+                var metricsEndpoint = configuration["OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"];
+                if (!string.IsNullOrWhiteSpace(metricsEndpoint))
+                {
+                    metrics.AddOtlpExporter(otlp =>
+                    {
+                        otlp.Endpoint = new Uri(metricsEndpoint); // full URL, e.g. http://prometheus:9090/api/v1/otlp/v1/metrics
+                        otlp.Protocol = OpenTelemetry.Exporter.OtlpExportProtocol.HttpProtobuf;
+                    });
+                }
+                else if (exportEnabled)
                 {
                     metrics.AddOtlpExporter();
                 }

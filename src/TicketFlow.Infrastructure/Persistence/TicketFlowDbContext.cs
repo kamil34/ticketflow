@@ -9,6 +9,7 @@ using TicketFlow.Domain.Users;
 using TicketFlow.Domain.Waitlist;
 using TicketFlow.Infrastructure.Messaging;
 using TicketFlow.Infrastructure.Outbox;
+using TicketFlow.Infrastructure.Telemetry;
 
 namespace TicketFlow.Infrastructure.Persistence;
 
@@ -28,9 +29,13 @@ public sealed class TicketFlowDbContext(DbContextOptions<TicketFlowDbContext> op
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        // Taken before saving: the outbox interceptor clears them while writing the outbox rows.
+        var domainEvents = ChangeTracker.Entries<AggregateRoot>().SelectMany(e => e.Entity.DomainEvents).ToList();
         try
         {
-            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            BusinessMetrics.RecordCommitted(domainEvents); // only what was really stored counts
+            return saved;
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
         {
