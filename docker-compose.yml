@@ -20,6 +20,7 @@ x-dotnet-env: &dotnet-env
   OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
   # Metrics to Prometheus (observability profile); without it running, the export just fails quietly.
   OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
+  OTEL_METRIC_EXPORT_INTERVAL: "10000" # ms; the SDK default of 60 s makes a demo dashboard lag a minute behind
 
 services:
   postgres:
