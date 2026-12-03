@@ -20,6 +20,7 @@ public interface IAppDbContext
     DbSet<Reservation> Reservations { get; }
     DbSet<Ticket> Tickets { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
+    DbSet<PasswordResetToken> PasswordResetTokens { get; }
     DbSet<WaitlistEntry> WaitlistEntries { get; }
 
     /// <summary>Lets a handler drop the state of a failed SaveChanges before retrying with fresh data (optimistic concurrency).</summary>

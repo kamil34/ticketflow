@@ -35,6 +35,27 @@ internal static class AuthEndpoints
             .RequireRateLimiting(RateLimitPolicies.Auth)
             .WithSummary("Exchange credentials for a short-lived access token; sets the refresh token cookie");
 
+        group.MapPost("/password-reset", async (
+                RequestPasswordResetCommand command,
+                ICommandHandler<RequestPasswordResetCommand, bool> handler,
+                CancellationToken ct) =>
+            (await handler.Handle(command, ct)).Match(_ => TypedResults.Accepted((string?)null)))
+            .Validate<RequestPasswordResetCommand>()
+            .Produces(StatusCodes.Status202Accepted)
+            .RequireRateLimiting(RateLimitPolicies.Auth)
+            .WithSummary("E-mail a password reset link; 202 whether the account exists or not");
+
+        group.MapPost("/password-reset/confirm", async (
+                ResetPasswordCommand command,
+                ICommandHandler<ResetPasswordCommand, bool> handler,
+                CancellationToken ct) =>
+            (await handler.Handle(command, ct)).Match(_ => TypedResults.NoContent()))
+            .Validate<ResetPasswordCommand>()
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .RequireRateLimiting(RateLimitPolicies.Auth)
+            .WithSummary("Set a new password with the e-mailed token; ends every session of the account");
+
         group.MapPost("/refresh", async (
                 ICommandHandler<RefreshSessionCommand, AuthSession> handler,
                 HttpContext http,

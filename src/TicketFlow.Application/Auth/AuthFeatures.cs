@@ -29,9 +29,7 @@ public sealed class RegisterCommandValidator : AbstractValidator<RegisterCommand
     {
         RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(User.EmailMaxLength);
         RuleFor(x => x.DisplayName).NotEmpty().MaximumLength(User.DisplayNameMaxLength);
-        RuleFor(x => x.Password).NotEmpty().MinimumLength(8).MaximumLength(128)
-            .Matches("[A-Z]").WithMessage("Password must contain an uppercase letter.")
-            .Matches("[0-9]").WithMessage("Password must contain a digit.");
+        RuleFor(x => x.Password).PasswordPolicy();
     }
 }
 

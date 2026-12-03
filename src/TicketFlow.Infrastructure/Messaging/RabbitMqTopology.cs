@@ -18,6 +18,7 @@ public static class RabbitMqTopology
     public const string EventCancellationQueue = "worker.event-cancellation";
     public const string RefundPaymentQueue = "worker.refund-payment";
     public const string RefundEmailQueue = "worker.refund-email";
+    public const string PasswordResetQueue = "worker.password-reset";
 
     public static readonly IReadOnlyDictionary<string, string[]> DurableQueues = new Dictionary<string, string[]>
     {
@@ -42,6 +43,7 @@ public static class RabbitMqTopology
         // Money back through the payment provider, and the e-mail - separate queues, so an SMTP outage never delays a refund.
         [RefundPaymentQueue] = [MessageTopology.RoutingKeyFor<ReservationRefundedV1>()],
         [RefundEmailQueue] = [MessageTopology.RoutingKeyFor<ReservationRefundedV1>()],
+        [PasswordResetQueue] = [MessageTopology.RoutingKeyFor<PasswordResetRequestedV1>()],
     };
 
     /// <summary>

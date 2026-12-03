@@ -20,6 +20,7 @@ public sealed class TicketFlowDbContext(DbContextOptions<TicketFlowDbContext> op
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<WaitlistEntry> WaitlistEntries => Set<WaitlistEntry>();
 
     internal DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();

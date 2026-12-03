@@ -2,10 +2,13 @@ using TicketFlow.Domain.Abstractions;
 
 namespace TicketFlow.Domain.Users;
 
-public sealed class User : Entity
+public sealed class User : AggregateRoot
 {
     public const int EmailMaxLength = 256;
     public const int DisplayNameMaxLength = 100;
+
+    /// <summary>One reset e-mail per user per this long - stops a stranger from flooding someone's inbox.</summary>
+    public static readonly TimeSpan PasswordResetCooldown = TimeSpan.FromMinutes(2);
 
     private User(Guid id, string email, string displayName, UserRole role, DateTimeOffset createdAt) : base(id)
     {
@@ -22,11 +25,28 @@ public sealed class User : Entity
     public string PasswordHash { get; private set; } = string.Empty;
     public UserRole Role { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset? PasswordResetRequestedAt { get; private set; }
 
     public static User Create(string email, string displayName, UserRole role, DateTimeOffset now) =>
         new(Guid.CreateVersion7(), NormalizeEmail(email), displayName.Trim(), role, now);
 
     public void SetPasswordHash(string passwordHash) => PasswordHash = passwordHash;
+
+    /// <summary>
+    /// Asks for a reset e-mail (the worker creates the token and sends it). Returns false - and does nothing - within
+    /// <see cref="PasswordResetCooldown"/> of the previous request.
+    /// </summary>
+    public bool RequestPasswordReset(DateTimeOffset now)
+    {
+        if (PasswordResetRequestedAt is { } last && now < last + PasswordResetCooldown)
+        {
+            return false;
+        }
+
+        PasswordResetRequestedAt = now;
+        Raise(new PasswordResetRequestedDomainEvent(Id, now));
+        return true;
+    }
 
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 }
@@ -36,3 +56,5 @@ public static class UserErrors
     public static readonly Error EmailTaken = Error.Conflict("User.EmailTaken", "An account with this email already exists.");
     public static readonly Error InvalidCredentials = Error.Unauthorized("User.InvalidCredentials", "Invalid email or password.");
 }
+
+public sealed record PasswordResetRequestedDomainEvent(Guid UserId, DateTimeOffset OccurredAt) : IDomainEvent;

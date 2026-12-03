@@ -33,6 +33,7 @@ builder.Services.AddHostedService<CheckoutCleanupConsumer>();
 builder.Services.AddHostedService<EventCancellationConsumer>();
 builder.Services.AddHostedService<RefundPaymentConsumer>();
 builder.Services.AddHostedService<RefundEmailConsumer>();
+builder.Services.AddHostedService<PasswordResetEmailConsumer>();
 
 var host = builder.Build();
 await host.RunAsync();

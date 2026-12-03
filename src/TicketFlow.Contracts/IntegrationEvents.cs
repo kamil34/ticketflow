@@ -36,3 +36,6 @@ public sealed record ReservationRefundedV1(
 
 /// <summary>The organiser called the event off.</summary>
 public sealed record EventCancelledV1(Guid EventId, string Reason) : IntegrationEvent;
+
+/// <summary>A user asked for a password reset; the worker creates the one-time token and e-mails the link.</summary>
+public sealed record PasswordResetRequestedV1(Guid UserId) : IntegrationEvent;

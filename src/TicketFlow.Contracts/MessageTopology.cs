@@ -16,6 +16,7 @@ public static class MessageTopology
         [typeof(WaitlistOfferMadeV1)] = "waitlist.offer-made.v1",
         [typeof(ReservationRefundedV1)] = "reservation.refunded.v1",
         [typeof(EventCancelledV1)] = "event.cancelled.v1",
+        [typeof(PasswordResetRequestedV1)] = "user.password-reset-requested.v1",
     };
 
     private static readonly Dictionary<string, Type> TypesByRoutingKey =
