@@ -1,9 +1,9 @@
 using TicketFlow.Contracts;
 using TicketFlow.Domain.Abstractions;
 using TicketFlow.Domain.Events;
+using TicketFlow.Domain.Reservations;
 using TicketFlow.Domain.Tickets;
 using TicketFlow.Domain.Users;
-using TicketFlow.Domain.Reservations;
 using TicketFlow.Domain.Waitlist;
 
 namespace TicketFlow.Infrastructure.Outbox;
