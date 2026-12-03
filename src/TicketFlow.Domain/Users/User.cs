@@ -32,6 +32,8 @@ public sealed class User : AggregateRoot
 
     public void SetPasswordHash(string passwordHash) => PasswordHash = passwordHash;
 
+    public void Rename(string displayName) => DisplayName = displayName.Trim();
+
     /// <summary>
     /// Asks for a reset e-mail (the worker creates the token and sends it). Returns false - and does nothing - within
     /// <see cref="PasswordResetCooldown"/> of the previous request.

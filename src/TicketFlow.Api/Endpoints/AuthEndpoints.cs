@@ -87,6 +87,36 @@ internal static class AuthEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .WithSummary("Revoke the refresh token family of this session and clear the cookie");
 
+        // Under /api/auth because they need this browser's refresh cookie (its path is /api/auth).
+        group.MapPost("/change-password", async (
+                ChangePasswordRequest request,
+                ICommandHandler<ChangePasswordCommand, PasswordChangedDto> handler,
+                HttpContext http,
+                CancellationToken ct) =>
+            (await handler.Handle(new ChangePasswordCommand(request.CurrentPassword, request.NewPassword, http.ReadRefreshToken()), ct))
+                .Match(changed => TypedResults.Ok(changed)))
+            .Validate<ChangePasswordRequest>()
+            .AddEndpointFilter<RequireCsrfHeaderFilter>()
+            .RequireAuthorization()
+            .RequireRateLimiting(RateLimitPolicies.Auth)
+            .Produces<PasswordChangedDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithSummary("Change the password (current one required); every other session ends, this one stays");
+
+        group.MapPost("/logout-everywhere", async (
+                ICommandHandler<LogoutEverywhereCommand, int> handler,
+                HttpContext http,
+                CancellationToken ct) =>
+            {
+                await handler.Handle(new LogoutEverywhereCommand(), ct);
+                http.DeleteRefreshToken();
+                return TypedResults.NoContent();
+            })
+            .AddEndpointFilter<RequireCsrfHeaderFilter>()
+            .RequireAuthorization()
+            .Produces(StatusCodes.Status204NoContent)
+            .WithSummary("End every session of the account, this one included");
+
         return app;
     }
 }
