@@ -204,6 +204,7 @@ It's infrastructure as code only. I haven't deployed it, so it costs nothing.
 | GET | `/api/events?search=&page=` | - | Upcoming events with availability |
 | GET | `/api/events/{id}/seats` | - | Seat map |
 | POST | `/api/events` | Admin | Create event with seat layout |
+| PUT | `/api/events/{id}` | Admin | Edit title, venue, start; buyers e-mailed when it moves ([details](docs/features/event-editing.md)) |
 | POST | `/api/events/{id}/cancel` | Admin | Cancel the event: reservations released or refunded by the worker |
 | GET | `/api/admin/sales` | Admin | Sales overview per event ([details](docs/features/admin-sales.md)) |
 | GET | `/api/admin/events/{id}/sales` | Admin | Seats, money, reservation statuses, check-ins, sales per day |
