@@ -26,6 +26,12 @@ public interface IAppDbContext
     /// <summary>Lets a handler drop the state of a failed SaveChanges before retrying with fresh data (optimistic concurrency).</summary>
     ChangeTracker ChangeTracker { get; }
 
+    /// <summary>Access to an entity's tracking info, e.g. to check a row version the client sent.</summary>
+    EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class;
+
+    /// <summary>For the few handlers whose writes include ExecuteUpdate/ExecuteDelete next to SaveChanges.</summary>
+    Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default);
+
     /// <exception cref="UniqueConstraintViolationException">A unique index was violated (e.g. a concurrent duplicate insert).</exception>
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

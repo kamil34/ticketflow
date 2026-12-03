@@ -29,11 +29,12 @@ public static class DependencyInjection
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<DomainEventsToOutboxInterceptor>();
+        services.AddSingleton<MetricsTransactionInterceptor>();
         services.AddDbContext<TicketFlowDbContext>((sp, options) => options
             .UseNpgsql(connectionString, npgsql => npgsql.ConfigureDataSource(dataSource => dataSource.ConfigureTracing(tracing =>
                 // Only trace SQL that is part of a request/message trace - keeps polling loops out of Jaeger.
                 tracing.ConfigureCommandFilter(_ => Activity.Current is not null))))
-            .AddInterceptors(sp.GetRequiredService<DomainEventsToOutboxInterceptor>()));
+            .AddInterceptors(sp.GetRequiredService<DomainEventsToOutboxInterceptor>(), sp.GetRequiredService<MetricsTransactionInterceptor>()));
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<TicketFlowDbContext>());
         services.AddScoped<DbSeeder>();
         services.AddSingleton<PostgresAdvisoryLock>();

@@ -27,6 +27,20 @@ public sealed class TicketFlowDbContext(DbContextOptions<TicketFlowDbContext> op
     internal DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     internal DbSet<ProcessedMessage> ProcessedMessages => Set<ProcessedMessage>();
 
+    // Domain events saved inside an explicit transaction; counted only when it commits (MetricsTransactionInterceptor).
+    private readonly List<IDomainEvent> _uncommittedEvents = [];
+
+    public Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default) =>
+        Database.BeginTransactionAsync(cancellationToken);
+
+    internal void OnTransactionStarted() => _uncommittedEvents.Clear();
+
+    internal void OnTransactionCommitted()
+    {
+        BusinessMetrics.RecordCommitted(_uncommittedEvents);
+        _uncommittedEvents.Clear();
+    }
+
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         // Taken before saving: the outbox interceptor clears them while writing the outbox rows.
@@ -34,7 +48,16 @@ public sealed class TicketFlowDbContext(DbContextOptions<TicketFlowDbContext> op
         try
         {
             var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-            BusinessMetrics.RecordCommitted(domainEvents); // only what was really stored counts
+            if (Database.CurrentTransaction is null)
+            {
+                BusinessMetrics.RecordCommitted(domainEvents); // committed right now
+            }
+            else
+            {
+                // E.g. a consumer's inbox transaction: a later step may still roll it back, and the retry would count again.
+                _uncommittedEvents.AddRange(domainEvents);
+            }
+
             return saved;
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
