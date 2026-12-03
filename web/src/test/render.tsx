@@ -29,8 +29,11 @@ export function renderWithProviders(ui: ReactNode, { route = '/', path, authUser
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
+    logoutEverywhere: vi.fn(),
+    updateUser: vi.fn(),
   }
   return {
+    auth,
     user: userEvent.setup(),
     ...render(
       <AuthContext.Provider value={auth}>

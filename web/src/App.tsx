@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import type { UserRole } from './api/types'
 import { useAuth } from './auth/useAuth'
+import AccountPage from './pages/AccountPage'
 import CreateEventPage from './pages/CreateEventPage'
 import EventPage from './pages/EventPage'
 import EventSalesPage from './pages/EventSalesPage'
@@ -48,6 +49,7 @@ export default function App() {
           {user?.role === 'Admin' && <NavLink to="/admin/events/new">Nowe wydarzenie</NavLink>}
           {user?.role === 'Admin' && <NavLink to="/admin/sales">Sprzedaż</NavLink>}
           {user && GATE_ROLES.includes(user.role) && <NavLink to="/gate">Bramka</NavLink>}
+          {user && <NavLink to="/account">Moje konto</NavLink>}
           {user
             ? <button className="link" onClick={logout}>Wyloguj ({user.displayName})</button>
             : <NavLink to="/login">Zaloguj</NavLink>}
@@ -61,6 +63,7 @@ export default function App() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/reservations" element={<RequireAuth><ReservationsPage /></RequireAuth>} />
+          <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
           <Route path="/admin/events/new" element={<RequireAdmin><CreateEventPage /></RequireAdmin>} />
           <Route path="/admin/sales" element={<RequireAdmin><SalesOverviewPage /></RequireAdmin>} />
           <Route path="/admin/sales/:eventId" element={<RequireAdmin><EventSalesPage /></RequireAdmin>} />

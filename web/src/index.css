@@ -102,6 +102,15 @@ button.link { background: none; border: none; padding: 0; color: var(--primary);
 .auth form { display: flex; flex-direction: column; gap: .75rem; }
 .auth label { display: flex; flex-direction: column; gap: .3rem; font-size: .9rem; }
 
+.account { max-width: 560px; margin: 0 auto; }
+.account-section { display: flex; flex-direction: column; gap: .75rem; margin: 0; }
+.account-section h2, .account-section p { margin: 0; }
+.account-section label { display: flex; flex-direction: column; gap: .3rem; font-size: .9rem; }
+.account-section input[aria-invalid='true'] { border-color: var(--danger); }
+.account-section > button { align-self: flex-start; }
+.account dl { margin: 0; }
+.account dd { margin: 0; }
+
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Admin: create event */

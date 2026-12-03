@@ -1,7 +1,7 @@
 import type {
-  AuthResponse, CheckInEvent, CheckInResult, CheckInStats, CreatedResource, CreateEventRequest, EventSales, EventSeatMap,
+  AuthResponse, ChangePasswordResult, CheckInEvent, CheckInResult, CheckInStats, CreatedResource, CreateEventRequest, EventSales, EventSeatMap,
   Checkout, EventSummary, PagedResult, PaymentConfig, ProblemDetails, Reservation, SalesOverviewItem, Ticket, UpdateEventRequest,
-  WaitlistEntry,
+  User, WaitlistEntry,
 } from './types'
 
 /** Reads the JWT "exp" claim (no signature check - the server does that). */
@@ -144,6 +144,18 @@ const authPost = <T>(path: string, body?: unknown) =>
     body: body === undefined ? undefined : JSON.stringify(body),
   }, false)
 
+/**
+ * Cookie + CSRF like authPost, but for a signed-in user: the bearer token identifies the account, and an expired
+ * token is refreshed once and the call retried (the server also checks the refresh cookie of this session).
+ */
+const sessionPost = <T>(path: string, body?: unknown) =>
+  request<T>(path, {
+    method: 'POST',
+    credentials: 'include',
+    headers: CSRF_HEADER,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+
 export const api = {
   login: (email: string, password: string) => authPost<AuthResponse>('/api/auth/login', { email, password }),
   register: (email: string, password: string, displayName: string) =>
@@ -155,6 +167,17 @@ export const api = {
   /** 400 with code PasswordReset.InvalidToken when the link is unknown, already used or expired. */
   resetPassword: (token: string, newPassword: string) =>
     authPost<void>('/api/auth/password-reset/confirm', { token, newPassword }),
+  /**
+   * Ends every other session of the account (this one stays). 400 with code Account.WrongPassword when the current
+   * password does not match, or validation errors for the new one.
+   */
+  changePassword: (currentPassword: string, newPassword: string) =>
+    sessionPost<ChangePasswordResult>('/api/auth/change-password', { currentPassword, newPassword }),
+  /** Ends every session of the account, this one included (204). */
+  logoutEverywhere: () => sessionPost<void>('/api/auth/logout-everywhere'),
+  /** Returns the updated user (same shape as in the auth response). */
+  updateProfile: (displayName: string) =>
+    request<User>('/api/account/profile', { method: 'PUT', body: JSON.stringify({ displayName }) }),
 
   getEvents: (search = '', page = 1) =>
     request<PagedResult<EventSummary>>(`/api/events?${new URLSearchParams({ search, page: String(page) })}`),

@@ -10,9 +10,15 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 function Probe() {
-  const { user, logout } = useAuth()
+  const { user, logout, logoutEverywhere, updateUser } = useAuth()
   return user
-    ? <button onClick={logout}>Wyloguj {user.displayName}</button>
+    ? (
+      <>
+        <button onClick={logout}>Wyloguj {user.displayName}</button>
+        <button onClick={() => updateUser({ ...user, displayName: 'Nowa' })}>Zmień nazwę</button>
+        <button onClick={() => void logoutEverywhere().catch(() => {})}>Wyloguj wszędzie</button>
+      </>
+    )
     : <p>Niezalogowany</p>
 }
 
@@ -64,5 +70,46 @@ describe('AuthProvider', () => {
     expect(screen.getByText('Niezalogowany')).toBeInTheDocument()
     expect(tokenStore.get()).toBeNull()
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/auth/logout')
+  })
+
+  const restored = () => json({
+    accessToken: 'jwt', expiresAt: '2030-01-01T00:00:00Z',
+    user: { id: 'u1', email: 'e', displayName: 'Demo', role: 'Customer' },
+  })
+
+  it('updateUser changes the shown user', async () => {
+    fetchMock.mockImplementation(async () => restored())
+    renderProvider()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Zmień nazwę' }))
+
+    expect(screen.getByRole('button', { name: 'Wyloguj Nowa' })).toBeInTheDocument()
+  })
+
+  it('logoutEverywhere ends all sessions on the server, then clears the local one', async () => {
+    fetchMock.mockImplementation(async url => url === '/api/auth/logout-everywhere'
+      ? new Response(null, { status: 204 })
+      : restored())
+    renderProvider()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Wyloguj wszędzie' }))
+
+    expect(await screen.findByText('Niezalogowany')).toBeInTheDocument()
+    expect(tokenStore.get()).toBeNull()
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/auth/logout-everywhere')
+  })
+
+  it('logoutEverywhere keeps the session when the server call fails', async () => {
+    fetchMock.mockImplementation(async url => url === '/api/auth/logout-everywhere'
+      ? json({ title: 'Too many requests' }, 429)
+      : restored())
+    renderProvider()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Wyloguj wszędzie' }))
+
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/auth/logout-everywhere'))
+    expect(screen.getByRole('button', { name: 'Wyloguj Demo' })).toBeInTheDocument()
+    expect(tokenStore.get()).toBe('jwt')
   })
 })

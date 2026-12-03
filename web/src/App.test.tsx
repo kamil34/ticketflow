@@ -59,3 +59,25 @@ describe('password reset routes', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/reset-password')
   })
 })
+
+describe('account page', () => {
+  beforeEach(() => {
+    vi.mocked(api.getEvents).mockResolvedValue({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
+  })
+
+  it('is linked from the nav and shown to signed-in users', () => {
+    renderWithProviders(<App />, { route: '/account', path: '*', authUser: customer })
+    expect(screen.getByRole('link', { name: 'Moje konto' })).toHaveAttribute('href', '/account')
+    expect(screen.getByRole('heading', { level: 1, name: 'Moje konto' })).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/account')
+  })
+
+  it('hides the link from anonymous users and sends them to the login page', () => {
+    const { unmount } = renderWithProviders(<App />, { route: '/', path: '*' })
+    expect(screen.queryByRole('link', { name: 'Moje konto' })).not.toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(<App />, { route: '/account', path: '*' })
+    expect(screen.getByTestId('location')).toHaveTextContent('/login')
+  })
+})

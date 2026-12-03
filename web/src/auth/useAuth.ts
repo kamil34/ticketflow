@@ -6,6 +6,10 @@ export interface AuthState {
   login: (email: string, password: string) => Promise<void>
   register: (email: string, password: string, displayName: string) => Promise<void>
   logout: () => void
+  /** Ends every session of the account on the server (this one too), then clears the local session. */
+  logoutEverywhere: () => Promise<void>
+  /** Replaces the shown user, e.g. after the profile was edited. */
+  updateUser: (user: User) => void
 }
 
 export const AuthContext = createContext<AuthState | null>(null)

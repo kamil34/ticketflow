@@ -121,6 +121,37 @@ describe('api client', () => {
     expect(headers.get('X-Requested-With')).toBe('XMLHttpRequest')
   })
 
+  it('sends account changes with the bearer token, and the cookie + CSRF header where the session is involved', async () => {
+    tokenStore.set('jwt-123')
+    fetchMock.mockResolvedValueOnce(json({ endedSessions: 2 }))
+    await expect(api.changePassword('Stare1234', 'Nowe1234')).resolves.toEqual({ endedSessions: 2 })
+    let { url, init, headers } = lastRequest()
+    expect(url).toBe('/api/auth/change-password')
+    expect(init.method).toBe('POST')
+    expect(init.credentials).toBe('include')
+    expect(headers.get('X-Requested-With')).toBe('XMLHttpRequest')
+    expect(headers.get('Authorization')).toBe('Bearer jwt-123')
+    expect(JSON.parse(init.body as string)).toEqual({ currentPassword: 'Stare1234', newPassword: 'Nowe1234' })
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await expect(api.logoutEverywhere()).resolves.toBeUndefined()
+    ;({ url, init, headers } = lastRequest())
+    expect(url).toBe('/api/auth/logout-everywhere')
+    expect(init.credentials).toBe('include')
+    expect(headers.get('X-Requested-With')).toBe('XMLHttpRequest')
+    expect(headers.get('Authorization')).toBe('Bearer jwt-123')
+    expect(init.body).toBeUndefined()
+
+    const updated = { id: 'u1', email: 'demo@ticketflow.local', displayName: 'Nowa', role: 'Customer' }
+    fetchMock.mockResolvedValueOnce(json(updated))
+    await expect(api.updateProfile('Nowa')).resolves.toEqual(updated)
+    ;({ url, init, headers } = lastRequest())
+    expect(url).toBe('/api/account/profile')
+    expect(init.method).toBe('PUT')
+    expect(headers.get('Authorization')).toBe('Bearer jwt-123')
+    expect(JSON.parse(init.body as string)).toEqual({ displayName: 'Nowa' })
+  })
+
   it('requests a password reset and accepts the empty 202 response', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 202 }))
 

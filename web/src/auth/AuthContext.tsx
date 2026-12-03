@@ -51,6 +51,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       apply(null)
       void api.logout().catch(() => { /* cookie expires on its own; nothing more to do offline */ })
     },
+    logoutEverywhere: async () => {
+      await api.logoutEverywhere() // on failure the session stays, so the caller can show the error
+      apply(null)
+    },
+    updateUser: setUser,
   }), [user, apply])
 
   return (

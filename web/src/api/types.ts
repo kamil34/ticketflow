@@ -19,6 +19,11 @@ export interface AuthResponse {
   user: User
 }
 
+export interface ChangePasswordResult {
+  /** How many sessions on other devices were logged out. */
+  endedSessions: number
+}
+
 export interface PagedResult<T> {
   items: T[]
   page: number
