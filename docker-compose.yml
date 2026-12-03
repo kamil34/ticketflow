@@ -18,6 +18,8 @@ x-dotnet-env: &dotnet-env
   RabbitMq__UserName: ticketflow
   RabbitMq__Password: ${RABBITMQ_PASSWORD:-ticketflow}
   OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+  # Metrics to Prometheus (observability profile); without it running, the export just fails quietly.
+  OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
 
 services:
   postgres:
@@ -66,6 +68,31 @@ services:
   jaeger:
     image: jaegertracing/jaeger:2.23.0
     ports: ["127.0.0.1:16686:16686", "127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+
+  # Metrics, only with `docker compose --profile observability up`: Prometheus receives OTLP from the apps,
+  # Grafana shows the provisioned TicketFlow dashboard (anonymous viewer, http://localhost:3000).
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [observability]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-otlp-receiver
+      - --storage.tsdb.retention.time=2d
+    volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [observability]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/ticketflow.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [prometheus]
 
   api:
     build:

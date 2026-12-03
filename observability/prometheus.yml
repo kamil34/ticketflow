@@ -1,0 +1,12 @@
+# Prometheus for the "observability" compose profile. The apps push their metrics over OTLP
+# (--web.enable-otlp-receiver), so there is nothing to scrape.
+global:
+  evaluation_interval: 30s
+
+otlp:
+  # Keep the service name (api / worker) as a label; Prometheus also puts it into "job".
+  promote_resource_attributes: [service.name]
+
+storage:
+  tsdb:
+    out_of_order_time_window: 30m
