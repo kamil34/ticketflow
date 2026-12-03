@@ -33,6 +33,8 @@ test.describe('Password reset', () => {
       await test.step('ask for a reset link', async () => {
         await page.goto('/login')
         await page.getByRole('link', { name: 'Nie pamiętasz hasła?' }).click()
+        // Wait for the new page: filling right after the click could still hit the login form's e-mail field.
+        await expect(page.getByRole('heading', { name: 'Nie pamiętasz hasła?' })).toBeVisible()
         await page.getByLabel('E-mail').fill(user.email)
         await page.getByRole('button', { name: 'Wyślij link' }).click()
         await expect(page.getByText(/Jeśli konto z tym adresem istnieje/)).toBeVisible()
@@ -41,6 +43,7 @@ test.describe('Password reset', () => {
       await test.step('open the link from the e-mail and choose a new password', async () => {
         const link = new URL(await readResetLink(user.email))
         await page.goto(link.pathname + link.search) // same app, whatever host the link was built for
+        await expect(page.getByRole('heading', { name: 'Zmiana hasła' })).toBeVisible()
         await page.getByLabel('Nowe hasło', { exact: true }).fill('Nowe1Haslo')
         await page.getByLabel('Powtórz nowe hasło').fill('Nowe1Haslo')
         await page.getByRole('button', { name: 'Zmień hasło' }).click()
