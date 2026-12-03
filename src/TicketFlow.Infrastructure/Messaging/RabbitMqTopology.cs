@@ -19,6 +19,7 @@ public static class RabbitMqTopology
     public const string RefundPaymentQueue = "worker.refund-payment";
     public const string RefundEmailQueue = "worker.refund-email";
     public const string PasswordResetQueue = "worker.password-reset";
+    public const string RescheduleEmailQueue = "worker.reschedule-email";
 
     public static readonly IReadOnlyDictionary<string, string[]> DurableQueues = new Dictionary<string, string[]>
     {
@@ -44,6 +45,7 @@ public static class RabbitMqTopology
         [RefundPaymentQueue] = [MessageTopology.RoutingKeyFor<ReservationRefundedV1>()],
         [RefundEmailQueue] = [MessageTopology.RoutingKeyFor<ReservationRefundedV1>()],
         [PasswordResetQueue] = [MessageTopology.RoutingKeyFor<PasswordResetRequestedV1>()],
+        [RescheduleEmailQueue] = [MessageTopology.RoutingKeyFor<EventRescheduledV1>()],
     };
 
     /// <summary>

@@ -40,6 +40,19 @@ internal static class EventEndpoints
             .Produces(StatusCodes.Status201Created)
             .WithSummary("Create an event with its seat layout (admin only)");
 
+        group.MapPut("/{eventId:guid}", async (
+                Guid eventId,
+                UpdateEventRequest request,
+                ICommandHandler<UpdateEventCommand, bool> handler,
+                CancellationToken ct) =>
+            (await handler.Handle(new UpdateEventCommand(eventId, request.Title, request.Venue, request.StartsAt), ct))
+                .Match(_ => TypedResults.NoContent()))
+            .Validate<UpdateEventRequest>()
+            .RequireAuthorization(AuthConstants.AdminPolicy)
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithSummary("Edit title, venue and start (admin); buyers get an e-mail when the date or venue changes");
+
         group.MapPost("/{eventId:guid}/cancel", async (
                 Guid eventId,
                 CancelEventRequest request,

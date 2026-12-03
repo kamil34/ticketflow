@@ -12,6 +12,7 @@ public static class EventErrors
     public static readonly Error TooManySeats = Error.Validation("Event.TooManySeats", $"An event can have at most {Event.MaxSeats} seats.");
     public static readonly Error Cancelled = Error.Conflict("Event.Cancelled", "The event has been cancelled.");
     public static readonly Error NotCancelled = Error.Conflict("Event.NotCancelled", "The event is not cancelled.");
+    public static readonly Error ConcurrentUpdate = Error.Conflict("Event.ConcurrentUpdate", "The event was changed by someone else. Reload and try again.");
     public static readonly Error AlreadyCancelled = Error.Conflict("Event.AlreadyCancelled", "The event is already cancelled.");
     public static readonly Error AlreadyStarted = Error.Conflict("Event.AlreadyStarted", "Reservations are closed because the event has already started.");
 }

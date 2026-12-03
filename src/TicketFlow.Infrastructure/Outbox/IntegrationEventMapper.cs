@@ -27,6 +27,8 @@ internal static class IntegrationEventMapper
         { OccurredAt = e.OccurredAt },
         ReservationRefundedDomainEvent e => new ReservationRefundedV1(e.ReservationId, e.EventId, e.UserId, e.SeatIds, e.TotalPrice)
         { OccurredAt = e.OccurredAt },
+        EventRescheduledDomainEvent e => new EventRescheduledV1(e.EventId, e.OldStartsAt, e.NewStartsAt, e.OldVenue, e.NewVenue)
+        { OccurredAt = e.OccurredAt },
         EventCancelledDomainEvent e => new EventCancelledV1(e.EventId, e.Reason) { OccurredAt = e.OccurredAt },
         PasswordResetRequestedDomainEvent e => new PasswordResetRequestedV1(e.UserId) { OccurredAt = e.OccurredAt },
         _ => null, // purely internal event, not published

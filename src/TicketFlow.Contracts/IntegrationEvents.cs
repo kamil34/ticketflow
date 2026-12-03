@@ -39,3 +39,7 @@ public sealed record EventCancelledV1(Guid EventId, string Reason) : Integration
 
 /// <summary>A user asked for a password reset; the worker creates the one-time token and e-mails the link.</summary>
 public sealed record PasswordResetRequestedV1(Guid UserId) : IntegrationEvent;
+
+/// <summary>The event moved: another start time and/or venue. Buyers are told by e-mail.</summary>
+public sealed record EventRescheduledV1(
+    Guid EventId, DateTimeOffset OldStartsAt, DateTimeOffset NewStartsAt, string OldVenue, string NewVenue) : IntegrationEvent;

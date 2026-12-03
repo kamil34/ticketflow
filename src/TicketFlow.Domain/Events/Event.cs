@@ -61,6 +61,40 @@ public sealed class Event : AggregateRoot
     }
 
     /// <summary>
+    /// Admin edit of the event's details. Moving it (another start or venue) raises EventRescheduled, so buyers are
+    /// told; a title fix alone doesn't. Seats and prices can't change here - they are part of what people paid for.
+    /// </summary>
+    public Result Update(string title, string venue, DateTimeOffset startsAt, DateTimeOffset now)
+    {
+        if (IsCancelled)
+        {
+            return EventErrors.Cancelled;
+        }
+
+        if (HasStarted(now))
+        {
+            return EventErrors.AlreadyStarted;
+        }
+
+        if (startsAt <= now)
+        {
+            return EventErrors.StartsInPast;
+        }
+
+        var (oldStartsAt, oldVenue) = (StartsAt, Venue);
+        Title = title.Trim();
+        Venue = venue.Trim();
+        StartsAt = startsAt;
+
+        if (StartsAt != oldStartsAt || Venue != oldVenue)
+        {
+            Raise(new EventRescheduledDomainEvent(Id, oldStartsAt, StartsAt, oldVenue, Venue, now));
+        }
+
+        return Result.Success();
+    }
+
+    /// <summary>
     /// Marks the cancellation as fully carried out, so the reconciliation job stops looking at this event.
     /// Returns false when it was already marked. The caller checks that nothing is active any more.
     /// </summary>
