@@ -9,6 +9,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
     public void Configure(EntityTypeBuilder<User> builder)
     {
         builder.ToTable("users");
+        builder.Property(u => u.Version).IsRowVersion();
         builder.HasKey(u => u.Id);
         builder.Property(u => u.Email).HasMaxLength(User.EmailMaxLength);
         builder.HasIndex(u => u.Email).IsUnique();

@@ -121,6 +121,9 @@ internal sealed class ResetPasswordCommandHandler(IAppDbContext db, IPasswordHas
         var now = clock.GetUtcNow();
         var hash = RefreshTokenSecret.Hash(command.Token);
 
+        // One transaction: claiming the link, the new password and ending the sessions happen together or not at all.
+        await using var transaction = await db.BeginTransactionAsync(cancellationToken);
+
         // Claim the token with a single conditional UPDATE: of two requests with the same link only one can win.
         var claimed = await db.PasswordResetTokens
             .Where(t => t.TokenHash == hash && t.UsedAt == null && t.ExpiresAt > now)
@@ -140,6 +143,7 @@ internal sealed class ResetPasswordCommandHandler(IAppDbContext db, IPasswordHas
             .Where(t => t.UserId == userId && t.RevokedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
         return true;
     }
 }

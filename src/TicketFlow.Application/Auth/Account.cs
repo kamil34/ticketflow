@@ -72,6 +72,8 @@ internal sealed class ChangePasswordCommandHandler(
             return AccountErrors.WrongPassword;
         }
 
+        // New password and ending the other sessions together, or not at all.
+        await using var transaction = await db.BeginTransactionAsync(cancellationToken);
         user.SetPasswordHash(passwordHasher.Hash(user, command.NewPassword));
         await db.SaveChangesAsync(cancellationToken);
 
@@ -85,6 +87,7 @@ internal sealed class ChangePasswordCommandHandler(
             .Where(t => t.UserId == user.Id && t.RevokedAt == null && t.FamilyId != currentFamily)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, clock.GetUtcNow()), cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
         return new PasswordChangedDto(ended);
     }
 

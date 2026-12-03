@@ -61,6 +61,11 @@ internal sealed class IdempotencyMiddleware(RequestDelegate next)
             case IdempotencyClaim.Completed:
                 context.Response.StatusCode = stored!.StatusCode;
                 context.Response.ContentType = stored.ContentType;
+                if (stored.Location is not null)
+                {
+                    context.Response.Headers.Location = stored.Location; // a replayed 201 still points to the resource
+                }
+
                 context.Response.Headers[ReplayedHeader] = "true";
                 await context.Response.Body.WriteAsync(stored.Body, ct);
                 return;
@@ -99,7 +104,8 @@ internal sealed class IdempotencyMiddleware(RequestDelegate next)
         else
         {
             await store.CompleteAsync(userId, key,
-                new StoredResponse(context.Response.StatusCode, context.Response.ContentType, buffer.ToArray()), CancellationToken.None);
+                new StoredResponse(context.Response.StatusCode, context.Response.ContentType,
+                    context.Response.Headers.Location.FirstOrDefault(), buffer.ToArray()), CancellationToken.None);
         }
 
         buffer.Position = 0;

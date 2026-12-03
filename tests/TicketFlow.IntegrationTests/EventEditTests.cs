@@ -74,6 +74,21 @@ public sealed class EventEditTests(ApiFactory factory) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Edit_FromAStaleForm_Returns409_InsteadOfOverwriting()
+    {
+        var map = await CreateEventAsync(factory);
+        using var admin = await factory.CreateAdminClientAsync();
+        var seen = (await admin.GetFromJsonAsync<EventSeatMapDto>($"/api/events/{map.Id}/seats", ApiFactory.Json, Ct))!.Version;
+
+        var otherAdmin = await admin.PutAsJsonAsync($"/api/events/{map.Id}", new UpdateEventRequest("First edit", map.Venue, map.StartsAt, seen), Ct);
+        var stale = await admin.PutAsJsonAsync($"/api/events/{map.Id}", new UpdateEventRequest("Second edit", map.Venue, map.StartsAt, seen), Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, otherAdmin.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Contains("Event.ConcurrentUpdate", await stale.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
     public async Task RescheduleEmails_GoToBuyersWithPaidReservations_Only()
     {
         var map = await CreateEventAsync(factory);

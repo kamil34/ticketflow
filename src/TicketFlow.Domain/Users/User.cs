@@ -27,6 +27,9 @@ public sealed class User : AggregateRoot
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? PasswordResetRequestedAt { get; private set; }
 
+    /// <summary>xmin: two reset requests at the same moment can't both pass the cooldown.</summary>
+    public uint Version { get; private set; }
+
     public static User Create(string email, string displayName, UserRole role, DateTimeOffset now) =>
         new(Guid.CreateVersion7(), NormalizeEmail(email), displayName.Trim(), role, now);
 

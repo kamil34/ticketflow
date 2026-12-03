@@ -28,10 +28,17 @@ internal sealed class SendRescheduleEmailsCommandHandler(IAppDbContext db, IEmai
         }
 
         // Current data from the database, not from the message: two quick edits still end with the right e-mail.
-        var recipients = await db.Reservations.AsNoTracking()
-            .Where(r => r.EventId == command.EventId && r.Status == ReservationStatus.Confirmed)
-            .Join(db.Users, r => r.UserId, u => u.Id, (r, u) => new { u.Email, u.DisplayName })
-            .Distinct()
+        // Everyone who will come: holders of valid tickets (also tickets passed on to them) and buyers whose tickets
+        // aren't issued yet.
+        var holderIds = db.Tickets
+            .Where(t => t.EventId == command.EventId && t.TransferredAt == null)
+            .Select(t => t.UserId);
+        var buyerIds = db.Reservations
+            .Where(r => r.EventId == command.EventId && r.Status == ReservationStatus.Confirmed && r.TicketsIssuedAt == null)
+            .Select(r => r.UserId);
+        var recipients = await db.Users.AsNoTracking()
+            .Where(u => holderIds.Contains(u.Id) || buyerIds.Contains(u.Id))
+            .Select(u => new { u.Email, u.DisplayName })
             .ToListAsync(cancellationToken);
 
         foreach (var recipient in recipients)

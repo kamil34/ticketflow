@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TicketFlow.Application.Reservations;
 using TicketFlow.Infrastructure.Outbox;
 using static TicketFlow.IntegrationTests.TestHelpers;
@@ -23,6 +24,7 @@ public class IdempotencyTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Created, retry.StatusCode); // not 409 "seat taken" - the same answer
         Assert.True(retry.Headers.Contains("Idempotent-Replayed"));
+        Assert.Equal(first.Headers.Location, retry.Headers.Location); // a replayed 201 keeps its Location
         var firstId = (await first.ReadAsync<ReservationDto>()).Id;
         Assert.Equal(firstId, (await retry.ReadAsync<ReservationDto>()).Id);
         Assert.Equal(1, await factory.WithDbAsync(db => db.Reservations.CountAsync(r => r.EventId == map.Id, Ct)));
@@ -85,6 +87,25 @@ public class IdempotencyTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode); // the seat is taken now
+    }
+
+    [Fact]
+    public async Task AnAbandonedClaim_CanBeTakenOver_ButARunningOneCannot()
+    {
+        var userId = Guid.NewGuid();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<TicketFlow.Infrastructure.Idempotency.IdempotencyStore>();
+
+        var first = await store.ClaimAsync(userId, "k", "hash", Ct);
+        var whileRunning = await store.ClaimAsync(userId, "k", "hash", Ct);
+        // The process that claimed it died: no response for longer than the takeover limit.
+        await factory.WithDbAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
+            $"""UPDATE idempotency_keys SET "CreatedAt" = now() - interval '3 minutes' WHERE "UserId" = {userId}""", Ct));
+        var afterCrash = await store.ClaimAsync(userId, "k", "hash", Ct);
+
+        Assert.Equal(TicketFlow.Infrastructure.Idempotency.IdempotencyClaim.Claimed, first.Claim);
+        Assert.Equal(TicketFlow.Infrastructure.Idempotency.IdempotencyClaim.InProgress, whileRunning.Claim);
+        Assert.Equal(TicketFlow.Infrastructure.Idempotency.IdempotencyClaim.Claimed, afterCrash.Claim);
     }
 
     [Fact]

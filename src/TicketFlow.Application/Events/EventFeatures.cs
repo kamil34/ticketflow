@@ -16,7 +16,7 @@ public sealed record SeatDto(Guid Id, string Row, int Number, decimal Price, Sea
 
 public sealed record EventSeatMapDto(
     Guid Id, string Title, string Venue, DateTimeOffset StartsAt, IReadOnlyList<SeatDto> Seats,
-    EventStatus Status = EventStatus.Scheduled, string? CancellationReason = null);
+    EventStatus Status = EventStatus.Scheduled, string? CancellationReason = null, uint Version = 0);
 
 public static class EventCache
 {
@@ -83,7 +83,9 @@ internal sealed class CreateEventCommandHandler(IAppDbContext db, HybridCache ca
 // ---------- Edit event (admin) ----------
 
 /// <summary>Body of PUT /api/events/{eventId}.</summary>
-public sealed record UpdateEventRequest(string Title, string Venue, DateTimeOffset StartsAt);
+/// <param name="Version">The event's version from the seat map the form was filled from: an edit based on stale data
+/// is refused (409) instead of silently overwriting someone else's change. Optional for API clients.</param>
+public sealed record UpdateEventRequest(string Title, string Venue, DateTimeOffset StartsAt, uint? Version = null);
 
 public sealed class UpdateEventRequestValidator : AbstractValidator<UpdateEventRequest>
 {
@@ -96,7 +98,7 @@ public sealed class UpdateEventRequestValidator : AbstractValidator<UpdateEventR
     }
 }
 
-public sealed record UpdateEventCommand(Guid EventId, string Title, string Venue, DateTimeOffset StartsAt);
+public sealed record UpdateEventCommand(Guid EventId, string Title, string Venue, DateTimeOffset StartsAt, uint? Version = null);
 
 internal sealed class UpdateEventCommandHandler(IAppDbContext db, HybridCache cache, TimeProvider clock)
     : ICommandHandler<UpdateEventCommand, bool>
@@ -107,6 +109,12 @@ internal sealed class UpdateEventCommandHandler(IAppDbContext db, HybridCache ca
         if (@event is null)
         {
             return EventErrors.NotFound;
+        }
+
+        if (command.Version is { } expected)
+        {
+            // xmin check against the version the admin saw, not only the one read in this request.
+            db.Entry(@event).Property(e => e.Version).OriginalValue = expected;
         }
 
         var updated = @event.Update(command.Title, command.Venue, command.StartsAt, clock.GetUtcNow());
@@ -287,7 +295,7 @@ internal sealed class GetEventSeatMapQueryHandler(IAppDbContext db, HybridCache 
         // cache lives in each replica's memory too, and removing it on one doesn't reach the others).
         var state = await db.Events.AsNoTracking()
             .Where(e => e.Id == query.EventId)
-            .Select(e => new { e.Title, e.Venue, e.StartsAt, e.Status, e.CancellationReason })
+            .Select(e => new { e.Title, e.Venue, e.StartsAt, e.Status, e.CancellationReason, e.Version })
             .SingleAsync(cancellationToken);
 
         // Narrow read (two columns, no join): the only part of the seat map that changes during a sale.
@@ -300,7 +308,7 @@ internal sealed class GetEventSeatMapQueryHandler(IAppDbContext db, HybridCache 
             .Select(s => new SeatDto(s.Id, s.Row, s.Number, s.Price, statuses.GetValueOrDefault(s.Id, SeatStatus.Available)))
             .ToList();
 
-        return new EventSeatMapDto(layout.Id, state.Title, state.Venue, state.StartsAt, seats, state.Status, state.CancellationReason);
+        return new EventSeatMapDto(layout.Id, state.Title, state.Venue, state.StartsAt, seats, state.Status, state.CancellationReason, state.Version);
     }
 
     private static async Task<Result<EventLayout>> LoadLayoutAsync(IAppDbContext db, Guid eventId, CancellationToken ct)

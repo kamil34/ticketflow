@@ -16,6 +16,7 @@ internal sealed class IdempotencyRecord
     public DateTimeOffset? CompletedAt { get; set; }
     public int? StatusCode { get; set; }
     public string? ContentType { get; set; }
+    public string? Location { get; set; }
     public byte[]? Body { get; set; }
 }
 
@@ -28,6 +29,7 @@ internal sealed class IdempotencyRecordConfiguration : IEntityTypeConfiguration<
         builder.Property(r => r.Key).HasMaxLength(IdempotencyRecord.KeyMaxLength);
         builder.Property(r => r.RequestHash).HasMaxLength(64);
         builder.Property(r => r.ContentType).HasMaxLength(128);
+        builder.Property(r => r.Location).HasMaxLength(500);
         builder.HasIndex(r => r.CreatedAt); // retention
     }
 }
@@ -47,13 +49,19 @@ public enum IdempotencyClaim
     Mismatch,
 }
 
-public sealed record StoredResponse(int StatusCode, string? ContentType, byte[] Body);
+public sealed record StoredResponse(int StatusCode, string? ContentType, string? Location, byte[] Body);
 
 /// <summary>Idempotency-Key bookkeeping in PostgreSQL. The primary key makes claiming a key atomic.</summary>
 public sealed class IdempotencyStore(TicketFlowDbContext db, TimeProvider clock)
 {
     public const int KeyMaxLength = IdempotencyRecord.KeyMaxLength;
     public static readonly TimeSpan KeyLifetime = TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// A claim older than this without a response was abandoned (the process died mid-request): the next request
+    /// with the same key may take it over instead of getting "in progress" until the key expires.
+    /// </summary>
+    public static readonly TimeSpan AbandonedAfter = TimeSpan.FromMinutes(2);
 
     public async Task<(IdempotencyClaim Claim, StoredResponse? Response)> ClaimAsync(
         Guid userId, string key, string requestHash, CancellationToken cancellationToken)
@@ -69,6 +77,17 @@ public sealed class IdempotencyStore(TicketFlowDbContext db, TimeProvider clock)
             return (IdempotencyClaim.Claimed, null);
         }
 
+        var now = clock.GetUtcNow();
+        var takenOver = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE idempotency_keys SET "CreatedAt" = {now}
+            WHERE "UserId" = {userId} AND "Key" = {key} AND "RequestHash" = {requestHash}
+              AND "CompletedAt" IS NULL AND "CreatedAt" < {now - AbandonedAfter}
+            """, cancellationToken);
+        if (takenOver == 1)
+        {
+            return (IdempotencyClaim.Claimed, null);
+        }
+
         var existing = await db.Set<IdempotencyRecord>().AsNoTracking()
             .SingleAsync(r => r.UserId == userId && r.Key == key, cancellationToken);
         if (existing.RequestHash != requestHash)
@@ -78,7 +97,7 @@ public sealed class IdempotencyStore(TicketFlowDbContext db, TimeProvider clock)
 
         return existing.CompletedAt is null
             ? (IdempotencyClaim.InProgress, null)
-            : (IdempotencyClaim.Completed, new StoredResponse(existing.StatusCode!.Value, existing.ContentType, existing.Body ?? []));
+            : (IdempotencyClaim.Completed, new StoredResponse(existing.StatusCode!.Value, existing.ContentType, existing.Location, existing.Body ?? []));
     }
 
     public Task CompleteAsync(Guid userId, string key, StoredResponse response, CancellationToken cancellationToken) =>
@@ -88,6 +107,7 @@ public sealed class IdempotencyStore(TicketFlowDbContext db, TimeProvider clock)
                 .SetProperty(r => r.CompletedAt, clock.GetUtcNow())
                 .SetProperty(r => r.StatusCode, response.StatusCode)
                 .SetProperty(r => r.ContentType, response.ContentType)
+                .SetProperty(r => r.Location, response.Location)
                 .SetProperty(r => r.Body, response.Body), cancellationToken);
 
     /// <summary>Forget a claimed key (server error): the client may retry with the same key.</summary>

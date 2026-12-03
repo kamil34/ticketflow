@@ -64,6 +64,18 @@ public sealed partial class PasswordResetTests(ApiFactory factory) : IAsyncDispo
     }
 
     [Fact]
+    public async Task ParallelRequests_PassTheCooldownOnce()
+    {
+        var (email, _) = await RegisterAsync();
+
+        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => factory.CreateClient().PostAsJsonAsync(
+            "/api/auth/password-reset", new RequestPasswordResetCommand(email), Ct)));
+
+        var userId = await factory.WithDbAsync(db => db.Users.Where(u => u.Email == email).Select(u => u.Id).SingleAsync(Ct));
+        Assert.Equal(1, await CountRequestsAsync(userId)); // xmin on the user: one e-mail, not five
+    }
+
+    [Fact]
     public async Task Reset_WithTheEmailedLink_ChangesThePassword_AndEndsAllSessions()
     {
         // A browser-like client (https + cookie jar) that stays logged in while the password is reset elsewhere.

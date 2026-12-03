@@ -289,6 +289,23 @@ internal sealed class SendRefundEmailCommandHandler(IAppDbContext db, IEmailSend
             """);
 
         await emailSender.SendAsync(data.Email, $"Cancelled: {data.Title} - you will get your money back", body, cancellationToken);
+
+        // Tickets of this reservation that were passed on: their holders paid nothing to us, but must not show up.
+        var holders = await db.Tickets.AsNoTracking()
+            .Where(t => t.ReservationId == command.ReservationId && t.TransferredAt == null && t.UserId != data.Reservation.UserId)
+            .Join(db.Users, t => t.UserId, u => u.Id, (t, u) => new { u.Email, u.DisplayName })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        foreach (var holder in holders)
+        {
+            var notice = string.Create(CultureInfo.InvariantCulture, $"""
+                <p>Hi {WebUtility.HtmlEncode(holder.DisplayName)},</p>
+                <p><b>{WebUtility.HtmlEncode(data.Title)}</b> ({data.StartsAt:yyyy-MM-dd HH:mm} UTC) has been cancelled by the
+                organiser, so the ticket passed on to you is no longer valid. The person who bought it gets the refund.</p>
+                """);
+            await emailSender.SendAsync(holder.Email, $"Cancelled: {data.Title}", notice, cancellationToken);
+        }
+
         return true;
     }
 }

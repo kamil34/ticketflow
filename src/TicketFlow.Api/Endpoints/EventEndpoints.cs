@@ -45,7 +45,7 @@ internal static class EventEndpoints
                 UpdateEventRequest request,
                 ICommandHandler<UpdateEventCommand, bool> handler,
                 CancellationToken ct) =>
-            (await handler.Handle(new UpdateEventCommand(eventId, request.Title, request.Venue, request.StartsAt), ct))
+            (await handler.Handle(new UpdateEventCommand(eventId, request.Title, request.Venue, request.StartsAt, request.Version), ct))
                 .Match(_ => TypedResults.NoContent()))
             .Validate<UpdateEventRequest>()
             .RequireAuthorization(AuthConstants.AdminPolicy)

@@ -123,6 +123,25 @@ public sealed class TicketTransferTests(ApiFactory factory) : IAsyncDisposable
         Assert.Contains(ticket.SeatLabel, mail.Body);
     }
 
+    [Fact]
+    public async Task TheRecipient_IsToldWhenTheEventMoves()
+    {
+        var (eventId, buyer, ticket) = await BuyTicketAsync();
+        var friendEmail = $"friend-{Guid.NewGuid():N}@test.local";
+        using var _ = await factory.CreateAuthenticatedClientAsync(friendEmail);
+        (await buyer.PostAsJsonAsync($"/api/tickets/{ticket.Id}/transfer", new TransferTicketRequest(friendEmail), Ct)).EnsureSuccessStatusCode();
+        using var admin = await factory.CreateAdminClientAsync();
+        var map = await admin.GetFromJsonAsync<EventSeatMapDto>($"/api/events/{eventId}/seats", ApiFactory.Json, Ct);
+        (await admin.PutAsJsonAsync($"/api/events/{eventId}", new UpdateEventRequest(map!.Title, "Other hall", map.StartsAt.AddDays(1)), Ct))
+            .EnsureSuccessStatusCode();
+
+        await using var scope = Host.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ICommandHandler<SendRescheduleEmailsCommand, int>>()
+            .Handle(new SendRescheduleEmailsCommand(eventId, map.StartsAt, map.Venue), Ct);
+
+        Assert.Contains(_mail.Sent, m => m.To == friendEmail && m.Body.Contains("Other hall", StringComparison.Ordinal));
+    }
+
     /// <summary>A paid seat with its ticket issued, for an event inside the check-in window.</summary>
     private async Task<(Guid EventId, HttpClient Buyer, TicketDto Ticket)> BuyTicketAsync(string? buyerEmail = null)
     {
