@@ -50,6 +50,15 @@ public sealed class MessageRetention(TicketFlowDbContext db, TimeProvider clock)
                 """, cancellationToken),
             batch);
 
+        // Idempotency keys are only promised for 24 hours.
+        var keysCutoff = now - Idempotency.IdempotencyStore.KeyLifetime;
+        await DeleteInBatchesAsync(
+            () => db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM idempotency_keys WHERE ("UserId", "Key") IN (
+                    SELECT "UserId", "Key" FROM idempotency_keys WHERE "CreatedAt" < {keysCutoff} LIMIT {batch})
+                """, cancellationToken),
+            batch);
+
         return (outbox, inbox);
     }
 

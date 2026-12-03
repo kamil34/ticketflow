@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<TicketFlowDbContext>());
         services.AddScoped<DbSeeder>();
         services.AddSingleton<PostgresAdvisoryLock>();
+        services.AddScoped<Idempotency.IdempotencyStore>();
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddOptions<ReservationOptions>().Bind(configuration.GetSection(ReservationOptions.SectionName));

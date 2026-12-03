@@ -16,6 +16,7 @@ internal static class ReservationEndpoints
                 CancellationToken ct) =>
             (await handler.Handle(command, ct)).Match(r => TypedResults.Created($"/api/reservations/{r.Id}", r)))
             .Validate<CreateReservationCommand>()
+            .WithIdempotency()
             .RequireRateLimiting(RateLimitPolicies.Reservations)
             .Produces<ReservationDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status409Conflict)
@@ -33,6 +34,7 @@ internal static class ReservationEndpoints
                 ICommandHandler<ConfirmReservationCommand, ReservationDto> handler,
                 CancellationToken ct) =>
             (await handler.Handle(new ConfirmReservationCommand(reservationId), ct)).Match(r => TypedResults.Ok(r)))
+            .WithIdempotency()
             .Produces<ReservationDto>()
             .ProducesProblem(StatusCodes.Status410Gone)
             .WithSummary("Confirm (pay for) a pending reservation; tickets are issued asynchronously");

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Scalar.AspNetCore;
 using Serilog;
 using TicketFlow.Api;
+using TicketFlow.Api.Common;
 using TicketFlow.Api.Endpoints;
 using TicketFlow.Api.Realtime;
 using TicketFlow.Application;
@@ -42,6 +43,7 @@ try
     app.UseAuthentication();
     app.UseAuthorization();
     app.UseRateLimiter();
+    app.UseIdempotency();
 
     app.MapAuthEndpoints();
     app.MapEventEndpoints();

@@ -27,6 +27,7 @@ internal static class PaymentEndpoints
             (await handler.Handle(new StartCheckoutCommand(reservationId), ct)).Match(c => TypedResults.Ok(c)))
             .WithTags("Payments")
             .RequireAuthorization()
+            .WithIdempotency()
             .RequireRateLimiting(RateLimitPolicies.Reservations)
             .Produces<CheckoutDto>()
             .ProducesProblem(StatusCodes.Status409Conflict)
