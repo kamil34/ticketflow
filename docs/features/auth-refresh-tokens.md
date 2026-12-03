@@ -127,3 +127,17 @@ ingress, so `Request.IsHttps` isn't a reliable signal there. Over plain http it'
 - A cleanup job for expired and revoked rows. They pile up, which is harmless for correctness.
 - An absolute session lifetime (max age of a family) on top of the sliding 7 days.
 - Cross-tab logout broadcast (`BroadcastChannel`). For now another tab notices on its next 401.
+
+## Account: password change and logging out everywhere
+
+- `POST /api/auth/change-password` (signed in, `X-Requested-With` header) with `{ "currentPassword", "newPassword" }`
+  returns `{ "endedSessions" }`. The current password is required, so a stolen access token alone can't take the
+  account over. Every other token family of the user is revoked; the family of this browser's cookie stays, so the
+  user isn't thrown out of the tab they're using. A wrong current password is `400 Account.WrongPassword`, not `401`:
+  the user is signed in, and a `401` would make the web app log them out.
+- `POST /api/auth/logout-everywhere` revokes every family of the user, this one included, and clears the cookie.
+- Both live under `/api/auth` because they need the refresh cookie, whose path is `/api/auth`.
+- `PUT /api/account/profile` changes the display name (no line breaks: it goes into e-mails).
+- Tests (`AccountTests`) use two browser-like clients (https and a cookie jar) as two devices: after a password
+  change on one, its refresh still works and the other's doesn't; after "log out everywhere" neither works.
+
