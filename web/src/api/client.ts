@@ -1,6 +1,6 @@
 import type {
   AuthResponse, ChangePasswordResult, CheckInEvent, CheckInResult, CheckInStats, CreatedResource, CreateEventRequest, EventSales, EventSeatMap,
-  Checkout, EventSummary, PagedResult, PaymentConfig, ProblemDetails, Reservation, SalesOverviewItem, Ticket, UpdateEventRequest,
+  Checkout, EventSummary, MyTicket, PagedResult, PaymentConfig, ProblemDetails, Reservation, SalesOverviewItem, Ticket, UpdateEventRequest,
   User, WaitlistEntry,
 } from './types'
 
@@ -198,6 +198,15 @@ export const api = {
   /** Stripe only: URL of the hosted checkout page to send the user to. */
   checkout: (id: string) => idempotentPost<Checkout>(`/api/reservations/${id}/checkout`),
   tickets: (id: string) => request<Ticket[]>(`/api/reservations/${id}/tickets`),
+  /** Active tickets of the signed-in user, received ones included, passed-on ones excluded. */
+  myTickets: () => request<MyTicket[]>('/api/tickets/mine'),
+  /**
+   * Passes the ticket on to the account with this e-mail (204): the recipient gets a new code and QR, the old one
+   * stops working. 404 Ticket.RecipientNotFound, 400 Ticket.TransferToSelf, 409 Ticket.Transferred,
+   * Ticket.AlreadyCheckedIn, Event.Cancelled or Event.AlreadyStarted.
+   */
+  transferTicket: (ticketId: string, email: string) =>
+    post<void>(`/api/tickets/${encodeURIComponent(ticketId)}/transfer`, { email }),
 
   checkInEvents: () => request<CheckInEvent[]>('/api/check-in/events'),
   checkIn: (eventId: string, token: string) => post<CheckInResult>('/api/check-in', { eventId, token }),

@@ -11,6 +11,7 @@ const ticket: Ticket = {
   issuedAt: '2026-11-01T10:00:00Z',
   checkedInAt: null,
   qrToken: 'AZmT2X8h3x5vT0n4b8sH1QGaJ5Y5vQ7kM2wq1n3c9Kx0.Qk7v0xZr8mA1nX3c5bT9eA',
+  transferredAt: null,
 }
 
 describe('TicketCard', () => {
@@ -27,5 +28,21 @@ describe('TicketCard', () => {
     render(<TicketCard ticket={{ ...ticket, checkedInAt: '2026-11-20T18:30:00Z' }} eventTitle="Koncert" eventStartsAt="2026-11-20T19:00:00Z" />)
 
     expect(screen.getByText(/Wykorzystany/)).toBeInTheDocument()
+  })
+
+  it('shows a passed-on ticket without the QR code', () => {
+    render(<TicketCard ticket={{ ...ticket, qrToken: '', transferredAt: '2026-11-10T12:00:00Z' }} eventTitle="Koncert" eventStartsAt="2026-11-20T19:00:00Z" />)
+
+    expect(screen.getByText(/^Przekazany /)).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /Kod QR/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Kod tekstowy/)).not.toBeInTheDocument()
+  })
+
+  it('hides the QR code of a ticket for a cancelled event and shows who passed the ticket on', () => {
+    render(<TicketCard ticket={ticket} eventTitle="Koncert" eventStartsAt="2026-11-20T19:00:00Z" receivedFrom="Anna" eventCancelled />)
+
+    expect(screen.getByText('Wydarzenie odwołane')).toBeInTheDocument()
+    expect(screen.getByText('Od: Anna')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /Kod QR/ })).not.toBeInTheDocument()
   })
 })

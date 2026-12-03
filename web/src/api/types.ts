@@ -130,8 +130,27 @@ export interface Ticket {
   price: number
   issuedAt: string
   checkedInAt: string | null
-  /** Signed payload rendered as the QR code - scanned at the venue gate. */
+  /** Signed payload rendered as the QR code - scanned at the venue gate. Empty once the ticket was passed on. */
   qrToken: string
+  /** Set when the ticket was passed on to another account (its QR code no longer works). */
+  transferredAt: string | null
+}
+
+/** Active ticket of the signed-in user (bought or received from someone else), from GET /api/tickets/mine. */
+export interface MyTicket {
+  ticketId: string
+  eventId: string
+  eventTitle: string
+  venue: string
+  startsAt: string
+  eventStatus: EventStatus
+  code: string
+  seatLabel: string
+  price: number
+  checkedInAt: string | null
+  qrToken: string
+  /** Display name of the person who passed the ticket on; null for tickets bought by the user. */
+  receivedFrom: string | null
 }
 
 export interface CheckInEvent {

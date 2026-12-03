@@ -6,7 +6,7 @@ import { admin, customer, renderWithProviders } from './test/render'
 
 vi.mock('./api/client', async importOriginal => ({
   ...(await importOriginal<typeof import('./api/client')>()),
-  api: { getEvents: vi.fn(), adminSales: vi.fn() },
+  api: { getEvents: vi.fn(), adminSales: vi.fn(), myTickets: vi.fn() },
 }))
 
 describe('admin route guard', () => {
@@ -78,6 +78,28 @@ describe('account page', () => {
     unmount()
 
     renderWithProviders(<App />, { route: '/account', path: '*' })
+    expect(screen.getByTestId('location')).toHaveTextContent('/login')
+  })
+})
+
+describe('my tickets page', () => {
+  beforeEach(() => {
+    vi.mocked(api.getEvents).mockResolvedValue({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
+    vi.mocked(api.myTickets).mockResolvedValue([])
+  })
+
+  it('is linked from the nav and shown to signed-in users', async () => {
+    renderWithProviders(<App />, { route: '/tickets', path: '*', authUser: customer })
+    expect(screen.getByRole('link', { name: 'Moje bilety' })).toHaveAttribute('href', '/tickets')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Moje bilety' })).toBeInTheDocument()
+  })
+
+  it('hides the link from anonymous users and sends them to the login page', () => {
+    const { unmount } = renderWithProviders(<App />, { route: '/', path: '*' })
+    expect(screen.queryByRole('link', { name: 'Moje bilety' })).not.toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(<App />, { route: '/tickets', path: '*' })
     expect(screen.getByTestId('location')).toHaveTextContent('/login')
   })
 })

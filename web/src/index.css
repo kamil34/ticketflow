@@ -186,6 +186,13 @@ button.danger { color: var(--danger); }
 .ticket-token { margin-top: .5rem; font-size: .8rem; color: var(--muted); }
 .ticket-token summary { cursor: pointer; }
 .ticket-token code { display: block; margin-top: .35rem; word-break: break-all; user-select: all; }
+.ticket-stamp.cancelled { border-color: var(--danger); color: var(--danger); }
+.ticket-actions { margin-top: .5rem; }
+.ticket-transfer { display: flex; flex-direction: column; gap: .5rem; margin-top: .75rem; max-width: 360px; }
+.ticket-transfer p { margin: 0; }
+.ticket-group header { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+.ticket-group h2 { margin: 0; }
+.ticket-group header p { margin: .25rem 0 0; }
 
 @media (max-width: 560px) {
   .tickets li.ticket-card { flex-direction: column-reverse; }

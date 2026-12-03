@@ -5,6 +5,7 @@ import type { PaymentProvider, Reservation, Ticket } from '../api/types'
 import Countdown from '../components/Countdown'
 import OfferBanner from '../components/OfferBanner'
 import TicketCard from '../components/TicketCard'
+import TicketTransfer from '../components/TicketTransfer'
 import { formatDate, formatMoney } from '../format'
 import { useEventsHub, type WaitlistOffer } from '../realtime/useEventsHub'
 
@@ -58,6 +59,13 @@ export default function ReservationsPage() {
         })
     })
   }, [reservations])
+
+  // After a transfer the passed-on ticket comes back marked as transferred, without its QR code.
+  const reloadTickets = useCallback((reservationId: string) => {
+    api.tickets(reservationId)
+      .then(t => setTickets(prev => ({ ...prev, [reservationId]: t })))
+      .catch((e: Error) => setError(e.message))
+  }, [])
 
   // Id of the reservation whose pay/cancel request is in flight - a double click must not send a second request.
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -152,7 +160,11 @@ export default function ReservationsPage() {
             {tickets[r.id] && r.status !== 'Refunded' && (
               <ul className="tickets">
                 {tickets[r.id].map(t => (
-                  <TicketCard key={t.id} ticket={t} eventTitle={r.eventTitle} eventStartsAt={r.eventStartsAt} />
+                  <TicketCard key={t.id} ticket={t} eventTitle={r.eventTitle} eventStartsAt={r.eventStartsAt}>
+                    {!t.transferredAt && t.checkedInAt === null && (
+                      <TicketTransfer ticketId={t.id} seatLabel={t.seatLabel} onTransferred={() => reloadTickets(r.id)} />
+                    )}
+                  </TicketCard>
                 ))}
               </ul>
             )}

@@ -1,13 +1,13 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError } from '../api/client'
-import type { Reservation } from '../api/types'
+import type { Reservation, Ticket } from '../api/types'
 import { customer, renderWithProviders } from '../test/render'
 import ReservationsPage from './ReservationsPage'
 
 vi.mock('../api/client', async importOriginal => ({
   ...(await importOriginal<typeof import('../api/client')>()),
-  api: { myReservations: vi.fn(), paymentConfig: vi.fn(), confirm: vi.fn(), checkout: vi.fn(), cancel: vi.fn(), tickets: vi.fn() },
+  api: { myReservations: vi.fn(), paymentConfig: vi.fn(), confirm: vi.fn(), checkout: vi.fn(), cancel: vi.fn(), tickets: vi.fn(), transferTicket: vi.fn() },
 }))
 vi.mock('../realtime/useEventsHub', () => ({ useEventsHub: vi.fn() }))
 
@@ -92,5 +92,79 @@ describe('ReservationsPage refunded reservation', () => {
     expect(screen.getByText(/bilety są nieważne/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Zapłać/ })).not.toBeInTheDocument()
     expect(api.tickets).not.toHaveBeenCalled()
+  })
+})
+
+describe('ReservationsPage ticket transfer', () => {
+  const confirmed: Reservation = { ...pending, status: 'Confirmed', ticketsIssued: true, confirmedAt: '2030-01-01T10:01:00Z' }
+  const ticket: Ticket = {
+    id: 't1', code: 'ABCDEFGH2345', seatLabel: 'A1', price: 100, issuedAt: '2030-01-01T10:02:00Z',
+    checkedInAt: null, qrToken: 'token-1', transferredAt: null,
+  }
+
+  beforeEach(() => {
+    vi.mocked(api.paymentConfig).mockResolvedValue({ provider: 'Simulated' })
+    vi.mocked(api.myReservations).mockResolvedValue([confirmed])
+    vi.mocked(api.tickets).mockReset().mockResolvedValue([ticket])
+    vi.mocked(api.transferTicket).mockReset()
+  })
+
+  const openForm = async (user: ReturnType<typeof renderWithProviders>['user']) => {
+    await user.click(await screen.findByRole('button', { name: 'Przekaż bilet A1' }))
+    await user.type(screen.getByLabelText('E-mail odbiorcy'), 'anna@example.com')
+  }
+
+  it('passes the ticket on and reloads the tickets of the reservation', async () => {
+    vi.mocked(api.transferTicket).mockResolvedValue(undefined)
+    const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
+
+    await openForm(user)
+    expect(screen.getByText('Bilet trafi na konto o tym adresie. Twój kod QR przestanie działać.')).toBeInTheDocument()
+    vi.mocked(api.tickets).mockResolvedValue([{ ...ticket, qrToken: '', transferredAt: '2030-01-02T10:00:00Z' }])
+    await user.click(screen.getByRole('button', { name: 'Przekaż bilet' }))
+
+    expect(api.transferTicket).toHaveBeenCalledWith('t1', 'anna@example.com')
+    expect(await screen.findByText(/^Przekazany /)).toBeInTheDocument()
+    expect(api.tickets).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('img', { name: /Kod QR/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Przekaż/ })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['Ticket.RecipientNotFound', 404, 'Nie ma konta z tym adresem - poproś tę osobę o rejestrację.'],
+    ['Ticket.TransferToSelf', 400, 'To Twój własny adres.'],
+    ['Event.AlreadyStarted', 409, 'The event has already started.'],
+  ])('shows a message for %s', async (code, status, message) => {
+    vi.mocked(api.transferTicket).mockRejectedValue(new ApiError(status, { code, detail: 'The event has already started.' }))
+    const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
+
+    await openForm(user)
+    await user.click(screen.getByRole('button', { name: 'Przekaż bilet' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(api.tickets).toHaveBeenCalledOnce()
+  })
+
+  it('closes the form on cancel without sending anything', async () => {
+    const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
+
+    await openForm(user)
+    const form = screen.getByLabelText('E-mail odbiorcy').closest('form')!
+    await user.click(within(form).getByRole('button', { name: 'Anuluj' }))
+
+    expect(screen.queryByLabelText('E-mail odbiorcy')).not.toBeInTheDocument()
+    expect(api.transferTicket).not.toHaveBeenCalled()
+  })
+
+  it('offers no transfer for used or passed-on tickets', async () => {
+    vi.mocked(api.tickets).mockResolvedValue([
+      { ...ticket, checkedInAt: '2030-06-01T17:30:00Z' },
+      { ...ticket, id: 't2', seatLabel: 'A2', qrToken: '', transferredAt: '2030-01-02T10:00:00Z' },
+    ])
+    renderWithProviders(<ReservationsPage />, { authUser: customer })
+
+    expect(await screen.findByText(/^Wykorzystany /)).toBeInTheDocument()
+    expect(screen.getByText(/^Przekazany /)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Przekaż/ })).not.toBeInTheDocument()
   })
 })

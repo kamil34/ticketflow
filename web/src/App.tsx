@@ -10,6 +10,7 @@ import EventsPage from './pages/EventsPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import GatePage from './pages/GatePage'
 import LoginPage from './pages/LoginPage'
+import MyTicketsPage from './pages/MyTicketsPage'
 import ReservationsPage from './pages/ReservationsPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import SalesOverviewPage from './pages/SalesOverviewPage'
@@ -46,6 +47,7 @@ export default function App() {
         <nav>
           <NavLink to="/" end>Wydarzenia</NavLink>
           {user && <NavLink to="/reservations">Moje rezerwacje</NavLink>}
+          {user && <NavLink to="/tickets">Moje bilety</NavLink>}
           {user?.role === 'Admin' && <NavLink to="/admin/events/new">Nowe wydarzenie</NavLink>}
           {user?.role === 'Admin' && <NavLink to="/admin/sales">Sprzedaż</NavLink>}
           {user && GATE_ROLES.includes(user.role) && <NavLink to="/gate">Bramka</NavLink>}
@@ -63,6 +65,7 @@ export default function App() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/reservations" element={<RequireAuth><ReservationsPage /></RequireAuth>} />
+          <Route path="/tickets" element={<RequireAuth><MyTicketsPage /></RequireAuth>} />
           <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
           <Route path="/admin/events/new" element={<RequireAdmin><CreateEventPage /></RequireAdmin>} />
           <Route path="/admin/sales" element={<RequireAdmin><SalesOverviewPage /></RequireAdmin>} />
