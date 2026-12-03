@@ -219,6 +219,8 @@ It's infrastructure as code only. I haven't deployed it, so it costs nothing.
 | GET | `/api/payments/config` | - | Which payment flow is active |
 | POST | `/api/reservations/{id}/cancel` | User | Release seats |
 | GET | `/api/reservations/{id}/tickets` | User | Issued tickets |
+| GET | `/api/tickets/mine` | User | My tickets, bought or received |
+| POST | `/api/tickets/{id}/transfer` | User | Pass a ticket on: new QR for the friend, old one void ([details](docs/features/ticket-transfer.md)) |
 | POST | `/api/check-in` | Staff | Admit a ticket from its QR token |
 | GET | `/api/check-in/events` | Staff | Events a gate can admit to right now |
 | GET | `/api/events/{id}/check-in-stats` | Staff | Checked-in count for the gate page |
