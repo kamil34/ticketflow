@@ -9,6 +9,14 @@ public static class TicketErrors
     // Deliberately vague: the gate must not learn *why* a token is rejected (malformed vs. forged).
     public static readonly Error InvalidToken = Error.Validation("Ticket.InvalidToken", "The ticket code is not valid.");
 
+    public static readonly Error Transferred = Error.Conflict(
+        "Ticket.Transferred", "This ticket was passed on to someone else - its QR code is no longer valid.");
+
+    public static readonly Error TransferToSelf = Error.Validation("Ticket.TransferToSelf", "You already hold this ticket.");
+
+    public static readonly Error RecipientNotFound = Error.NotFound(
+        "Ticket.RecipientNotFound", "There is no TicketFlow account with this e-mail. Ask the person to sign up first.");
+
     public static readonly Error WrongEvent = Error.Conflict("Ticket.WrongEvent", "This ticket is for a different event.");
 
     public static readonly Error CheckInClosed = Error.Conflict("Ticket.CheckInClosed", "Check-in for this event is already closed.");

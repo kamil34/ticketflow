@@ -43,3 +43,6 @@ public sealed record PasswordResetRequestedV1(Guid UserId) : IntegrationEvent;
 /// <summary>The event moved: another start time and/or venue. Buyers are told by e-mail.</summary>
 public sealed record EventRescheduledV1(
     Guid EventId, DateTimeOffset OldStartsAt, DateTimeOffset NewStartsAt, string OldVenue, string NewVenue) : IntegrationEvent;
+
+/// <summary>A ticket was passed on; <paramref name="NewTicketId"/> is the recipient's new ticket.</summary>
+public sealed record TicketTransferredV1(Guid TicketId, Guid NewTicketId, Guid EventId, Guid FromUserId, Guid ToUserId) : IntegrationEvent;

@@ -35,6 +35,7 @@ builder.Services.AddHostedService<RefundPaymentConsumer>();
 builder.Services.AddHostedService<RefundEmailConsumer>();
 builder.Services.AddHostedService<PasswordResetEmailConsumer>();
 builder.Services.AddHostedService<RescheduleEmailConsumer>();
+builder.Services.AddHostedService<TicketTransferEmailConsumer>();
 
 var host = builder.Build();
 await host.RunAsync();

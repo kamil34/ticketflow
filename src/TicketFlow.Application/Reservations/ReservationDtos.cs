@@ -18,9 +18,11 @@ public sealed record ReservationDto(
     IReadOnlyList<ReservationItemDto> Items,
     bool FromWaitlist = false);
 
-/// <param name="QrToken">Signed payload rendered as the ticket's QR code (see ITicketTokenService).</param>
+/// <param name="QrToken">Signed payload rendered as the ticket's QR code (see ITicketTokenService); empty once transferred.</param>
+/// <param name="TransferredAt">Set when the ticket was passed on to someone else - it no longer gets anyone in.</param>
 public sealed record TicketDto(
-    Guid Id, string Code, string SeatLabel, decimal Price, DateTimeOffset IssuedAt, DateTimeOffset? CheckedInAt, string QrToken);
+    Guid Id, string Code, string SeatLabel, decimal Price, DateTimeOffset IssuedAt, DateTimeOffset? CheckedInAt, string QrToken,
+    DateTimeOffset? TransferredAt = null);
 
 internal static class ReservationMapping
 {

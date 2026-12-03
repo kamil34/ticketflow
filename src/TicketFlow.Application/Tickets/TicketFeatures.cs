@@ -69,7 +69,7 @@ internal sealed class SendTicketsEmailCommandHandler(IAppDbContext db, IEmailSen
         }
 
         var tickets = await db.Tickets.AsNoTracking()
-            .Where(t => t.ReservationId == command.ReservationId)
+            .Where(t => t.ReservationId == command.ReservationId && t.TransferredFromTicketId == null) // the buyer's own tickets
             .OrderBy(t => t.SeatLabel)
             .ToListAsync(cancellationToken);
 

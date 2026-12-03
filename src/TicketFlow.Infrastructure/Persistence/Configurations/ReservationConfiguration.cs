@@ -56,8 +56,10 @@ internal sealed class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         builder.Property(t => t.Code).HasMaxLength(Ticket.CodeLength);
         builder.Property(t => t.SeatLabel).HasMaxLength(10);
         builder.HasIndex(t => t.Code).IsUnique();
-        // A seat can be sold only once - last line of defence against duplicate ticket issuing.
-        builder.HasIndex(t => t.SeatId).IsUnique();
+        // A seat has one valid ticket - last line of defence against duplicate issuing. Partial: a ticket that was
+        // passed on stays as history next to the recipient's new one.
+        builder.HasIndex(t => t.SeatId).IsUnique().HasFilter("\"TransferredAt\" IS NULL");
+        builder.HasIndex(t => t.UserId); // "my tickets"
         builder.HasIndex(t => t.ReservationId);
         builder.HasIndex(t => t.EventId); // gate counter: tickets / checked-in per event
 

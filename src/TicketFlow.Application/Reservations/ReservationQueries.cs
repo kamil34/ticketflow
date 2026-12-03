@@ -43,15 +43,19 @@ internal sealed class GetReservationTicketsQueryHandler(IAppDbContext db, ICurre
             return ReservationErrors.NotFound;
         }
 
+        // The buyer's tickets of this reservation, passed-on ones included (as history, without a QR code).
+        // A ticket received by someone else belongs to them and shows on their "my tickets" page instead.
         var tickets = await db.Tickets.AsNoTracking()
-            .Where(t => t.ReservationId == query.ReservationId)
+            .Where(t => t.ReservationId == query.ReservationId && t.UserId == currentUser.UserId)
             .OrderBy(t => t.SeatLabel)
             .ToListAsync(cancellationToken);
 
         // The QR token is derived (HMAC), not stored: nothing to migrate, and a leaked key is fixed by rotating it.
         return tickets
             .Select(t => new TicketDto(
-                t.Id, t.Code, t.SeatLabel, t.Price, t.IssuedAt, t.CheckedInAt, tokens.CreateToken(t.Id, t.EventId)))
+                t.Id, t.Code, t.SeatLabel, t.Price, t.IssuedAt, t.CheckedInAt,
+                t.IsTransferred ? "" : tokens.CreateToken(t.Id, t.EventId),
+                t.TransferredAt))
             .ToList();
     }
 }

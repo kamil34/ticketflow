@@ -230,6 +230,15 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<DateTimeOffset?>("TransferredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("TransferredFromTicketId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("TransferredToTicketId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
@@ -251,7 +260,10 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                     b.HasIndex("ReservationId");
 
                     b.HasIndex("SeatId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"TransferredAt\" IS NULL");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("tickets", (string)null);
                 });

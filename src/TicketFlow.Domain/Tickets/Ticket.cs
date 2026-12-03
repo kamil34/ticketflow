@@ -5,7 +5,7 @@ using TicketFlow.Domain.Reservations;
 
 namespace TicketFlow.Domain.Tickets;
 
-public sealed class Ticket : Entity
+public sealed class Ticket : AggregateRoot
 {
     private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I ambiguity
     public const int CodeLength = 12;
@@ -44,6 +44,15 @@ public sealed class Ticket : Entity
     /// <summary>Id of the staff member who scanned the ticket.</summary>
     public Guid? CheckedInBy { get; private set; }
 
+    /// <summary>Set when the holder passed the ticket on: this one is void, <see cref="TransferredToTicketId"/> replaces it.</summary>
+    public DateTimeOffset? TransferredAt { get; private set; }
+    public Guid? TransferredToTicketId { get; private set; }
+
+    /// <summary>The ticket this one was transferred from (null for a ticket issued from a reservation).</summary>
+    public Guid? TransferredFromTicketId { get; private set; }
+
+    public bool IsTransferred => TransferredAt is not null;
+
     /// <summary>
     /// Mapped to PostgreSQL's xmin: when two gates scan the same ticket at the same moment, both pass
     /// <see cref="CheckIn"/> in memory, but only the first UPDATE matches the row version.
@@ -75,6 +84,11 @@ public sealed class Ticket : Entity
             return TicketErrors.WrongEvent;
         }
 
+        if (IsTransferred)
+        {
+            return TicketErrors.Transferred; // the old QR code of a ticket that was passed on
+        }
+
         // Checked before the time window: "already used" is the most useful answer for the gate operator.
         if (CheckedInAt is { } checkedInAt)
         {
@@ -97,4 +111,54 @@ public sealed class Ticket : Entity
     }
 
     private static string GenerateCode() => RandomNumberGenerator.GetString(CodeAlphabet, CodeLength);
+
+    /// <summary>
+    /// Passes the ticket on to another account. The recipient gets a new ticket (new id, new code, so a new QR code)
+    /// for the same seat; this one stays as history and is refused at the gate. The person who gave it away can't
+    /// keep a working copy - a screenshot of the old QR code is worthless.
+    /// </summary>
+    public Result<Ticket> TransferTo(Guid recipientUserId, Event @event, DateTimeOffset now)
+    {
+        if (@event.Id != EventId)
+        {
+            return Result<Ticket>.Failure(TicketErrors.WrongEvent);
+        }
+
+        if (IsTransferred)
+        {
+            return Result<Ticket>.Failure(TicketErrors.Transferred);
+        }
+
+        if (CheckedInAt is { } checkedInAt)
+        {
+            return Result<Ticket>.Failure(TicketErrors.AlreadyCheckedIn(checkedInAt));
+        }
+
+        if (@event.IsCancelled)
+        {
+            return Result<Ticket>.Failure(EventErrors.Cancelled);
+        }
+
+        if (@event.HasStarted(now))
+        {
+            return Result<Ticket>.Failure(EventErrors.AlreadyStarted);
+        }
+
+        if (recipientUserId == UserId)
+        {
+            return Result<Ticket>.Failure(TicketErrors.TransferToSelf);
+        }
+
+        var transferred = new Ticket(Guid.CreateVersion7(), ReservationId, EventId, recipientUserId, SeatId, SeatLabel, Price, GenerateCode(), now)
+        {
+            TransferredFromTicketId = Id,
+        };
+        TransferredAt = now;
+        TransferredToTicketId = transferred.Id;
+        Raise(new TicketTransferredDomainEvent(Id, transferred.Id, EventId, UserId, recipientUserId, now));
+        return transferred;
+    }
 }
+
+public sealed record TicketTransferredDomainEvent(
+    Guid TicketId, Guid NewTicketId, Guid EventId, Guid FromUserId, Guid ToUserId, DateTimeOffset OccurredAt) : IDomainEvent;

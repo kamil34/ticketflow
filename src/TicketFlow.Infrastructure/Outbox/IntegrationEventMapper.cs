@@ -1,6 +1,7 @@
 using TicketFlow.Contracts;
 using TicketFlow.Domain.Abstractions;
 using TicketFlow.Domain.Events;
+using TicketFlow.Domain.Tickets;
 using TicketFlow.Domain.Users;
 using TicketFlow.Domain.Reservations;
 using TicketFlow.Domain.Waitlist;
@@ -31,6 +32,8 @@ internal static class IntegrationEventMapper
         { OccurredAt = e.OccurredAt },
         EventCancelledDomainEvent e => new EventCancelledV1(e.EventId, e.Reason) { OccurredAt = e.OccurredAt },
         PasswordResetRequestedDomainEvent e => new PasswordResetRequestedV1(e.UserId) { OccurredAt = e.OccurredAt },
+        TicketTransferredDomainEvent e => new TicketTransferredV1(e.TicketId, e.NewTicketId, e.EventId, e.FromUserId, e.ToUserId)
+        { OccurredAt = e.OccurredAt },
         _ => null, // purely internal event, not published
     };
 }

@@ -114,7 +114,7 @@ internal sealed class GetCheckInStatsQueryHandler(IAppDbContext db) : IQueryHand
             .Where(e => e.Id == query.EventId)
             .Select(e => new
             {
-                Total = db.Tickets.Count(t => t.EventId == e.Id),
+                Total = db.Tickets.Count(t => t.EventId == e.Id && t.TransferredAt == null), // a passed-on ticket is replaced, not added
                 CheckedIn = db.Tickets.Count(t => t.EventId == e.Id && t.CheckedInAt != null),
             })
             .SingleOrDefaultAsync(cancellationToken);

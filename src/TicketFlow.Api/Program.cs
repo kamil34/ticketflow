@@ -53,6 +53,7 @@ try
     app.MapPaymentEndpoints();
     app.MapAdminEndpoints();
     app.MapAccountEndpoints();
+    app.MapTicketEndpoints();
     app.MapHub<EventsHub>("/hubs/events");
 
     // Liveness: the process is up. Readiness: dependencies (Postgres, RabbitMQ) are reachable; Redis only degrades it.
