@@ -99,10 +99,12 @@ public class AuditLogTests(ApiFactory factory)
     {
         await CreateEventAsync(factory);
 
-        var error = await Assert.ThrowsAsync<PostgresException>(() =>
-            factory.WithDbAsync(db => db.Database.ExecuteSqlRawAsync(sql, Ct)));
+        // The app's account has no right to do it, and the trigger stops even the owner.
+        var asApp = await Assert.ThrowsAsync<PostgresException>(() => AppAccount.ExecuteAsync(factory.AppConnectionString, sql));
+        var asOwner = await Assert.ThrowsAsync<PostgresException>(() => AppAccount.ExecuteAsync(factory.OwnerConnectionString, sql));
 
-        Assert.Contains("append-only", error.MessageText, StringComparison.Ordinal);
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, asApp.SqlState);
+        Assert.Contains("append-only", asOwner.MessageText, StringComparison.Ordinal);
     }
 
     private Task<List<AuditEntry>> EntriesOfAsync(Guid eventId) =>

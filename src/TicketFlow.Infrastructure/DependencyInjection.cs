@@ -37,6 +37,7 @@ public static class DependencyInjection
             .AddInterceptors(sp.GetRequiredService<DomainEventsToOutboxInterceptor>(), sp.GetRequiredService<MetricsTransactionInterceptor>()));
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<TicketFlowDbContext>());
         services.AddScoped<DbSeeder>();
+        services.AddSingleton<DatabaseAppUser>();
         services.AddSingleton<PostgresAdvisoryLock>();
         services.AddScoped<Idempotency.IdempotencyStore>();
 
@@ -121,7 +122,7 @@ public static class DependencyInjection
         return services;
     }
 
-    /// <summary>Applies pending EF Core migrations. Fine for a demo; in production run migrations as a separate job.</summary>
+    /// <summary>Applies pending EF Core migrations and prepares the app's own database account. In production run it as a separate job.</summary>
     public static async Task MigrateDatabaseAsync(this IServiceProvider services, bool seed, CancellationToken cancellationToken = default)
     {
         await using var scope = services.CreateAsyncScope();
@@ -132,5 +133,7 @@ public static class DependencyInjection
         {
             await scope.ServiceProvider.GetRequiredService<DbSeeder>().SeedAsync(cancellationToken);
         }
+
+        await scope.ServiceProvider.GetRequiredService<DatabaseAppUser>().ProvisionAsync(cancellationToken);
     }
 }

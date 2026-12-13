@@ -26,10 +26,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
 
+    /// <summary>The schema owner, for checks the app's own account isn't allowed to make.</summary>
+    public string OwnerConnectionString => _postgres.GetConnectionString();
+
+    public string AppConnectionString => AppAccount.ConnectionString(OwnerConnectionString);
+
     public async ValueTask InitializeAsync()
     {
         await _postgres.StartAsync();
-        _ = Server; // force host start (runs migrations + seed)
+        await AppAccount.MigrateAsync(OwnerConnectionString, seed: true);
+        _ = Server; // force host start
     }
 
     public new async ValueTask DisposeAsync()
@@ -41,12 +47,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.UseSetting("ConnectionStrings:Postgres", _postgres.GetConnectionString());
+        builder.UseSetting("ConnectionStrings:Postgres", AppConnectionString); // limited rights, as deployed
         builder.UseSetting("RabbitMq:Enabled", "false");
         builder.UseSetting("Jwt:SigningKey", "integration-tests-signing-key-0123456789abcdef");
         builder.UseSetting("Tickets:SigningKey", "integration-tests-ticket-qr-key-0123456789abcdef");
-        builder.UseSetting("Database:MigrateOnStartup", "true");
-        builder.UseSetting("Database:Seed", "true");
+        builder.UseSetting("Database:MigrateOnStartup", "false");
         builder.UseSetting("RateLimiting:AuthPerMinute", "10000"); // tests register many users from one "IP"
         builder.UseSetting("RateLimiting:SessionPerMinute", "10000");
     }

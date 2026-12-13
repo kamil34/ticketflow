@@ -53,7 +53,7 @@ public sealed class MessagingFixture : IAsyncLifetime
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Postgres"] = _postgres.GetConnectionString(),
+                ["ConnectionStrings:Postgres"] = AppAccount.ConnectionString(_postgres.GetConnectionString()), // limited rights, as deployed
                 ["RabbitMq:Enabled"] = "true",
                 ["RabbitMq:HostName"] = _rabbit.Hostname,
                 ["RabbitMq:Port"] = _rabbit.GetMappedPublicPort(5672).ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -73,7 +73,7 @@ public sealed class MessagingFixture : IAsyncLifetime
             .AddInfrastructure(configuration);
 
         _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
-        await _services.MigrateDatabaseAsync(seed: false);
+        await AppAccount.MigrateAsync(_postgres.GetConnectionString(), seed: false);
     }
 
     public async ValueTask DisposeAsync()
