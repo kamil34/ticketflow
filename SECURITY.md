@@ -44,7 +44,8 @@ time to fix it before going public.
   other session; reset links are single-use, stored only as a hash and created by the worker, not the API.
 - **Database account:** the API and the worker connect as `ticketflow_app`, which can read and write rows but not change
   the schema, and can only read and add audit entries. Only the migration step has the owner's password.
-  See [details](docs/features/database-account.md).
+  See [details](docs/features/database-account.md). In Azure each app has its own managed identity that can read only its
+  own Key Vault secrets.
 - **Audit log:** creating, editing and cancelling events and every admin or staff sign-in are recorded with the account,
   IP address and time, in the same transaction as the change. A database trigger refuses updates and deletes.
 - **Idempotency keys** are scoped per user, so a key can never replay another user's response.

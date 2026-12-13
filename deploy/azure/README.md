@@ -28,7 +28,7 @@ flowchart LR
         end
         pg[(PostgreSQL Flexible Server<br/>B1ms, 32 GiB)]
         kv[Key Vault<br/>RBAC]
-        id[User-assigned<br/>managed identity]
+        id[One managed identity<br/>per app]
         law[Log Analytics<br/>30 days, daily cap]
         budget[/Budget + e-mail alert/]
     end
@@ -41,7 +41,7 @@ flowchart LR
     worker --> rabbit
     worker -->|SMTP| mail
     job --> pg
-    id -->|Key Vault Secrets User| kv
+    id -->|Key Vault Secrets User<br/>on that app's secrets only| kv
     cae -.->|secret refs via identity| kv
     cae -.->|console + system logs| law
 ```
@@ -73,10 +73,10 @@ What each piece is and why:
   tier, and it can be stopped when idle.
 - **Key Vault:** RBAC mode, soft delete 7 days, no purge protection. Holds the Postgres password and
   connection strings, the JWT key, the QR ticket key (API and migrate job only, never the worker), the
-  RabbitMQ password, and the Redis and registry secrets when used. Container apps read them through a
-  user-assigned managed identity that has Key Vault Secrets User on this vault only. The apps share that identity, so
-  code running inside an app could ask the vault for the owner's connection string too; a stricter setup
-  gives the job its own identity and vault.
+  RabbitMQ password, and the Redis and registry secrets when used. Every app has its own
+  user-assigned managed identity with Key Vault Secrets User on exactly the secrets it uses, so code running
+  inside the API or the worker can't ask the vault for the owner's connection string, and the worker can't read the
+  signing keys. Mailpit has no secrets and no identity.
 - **Log Analytics:** PerGB2018, 30 days, daily cap 0.5 GB. Gets console and system logs.
 - **Budget:** 5 USD per month on the resource group, alerts at 80 % actual and 100 % forecast. It only
   alerts, it never stops anything.
@@ -171,7 +171,7 @@ az ad app federated-credential create --id "$APP_ID" --parameters "{
 
 # Least privilege on the resource group only:
 #   Contributor - create resources, write Key Vault secrets (control plane), budgets
-#   Role Based Access Control Administrator - the "Key Vault Secrets User" assignment for the managed identity
+#   Role Based Access Control Administrator - the "Key Vault Secrets User" assignments for the managed identities
 SCOPE="/subscriptions/$SUB/resourceGroups/$RG"
 az role assignment create --assignee "$APP_ID" --role Contributor --scope "$SCOPE"
 az role assignment create --assignee "$APP_ID" --role "Role Based Access Control Administrator" --scope "$SCOPE"
@@ -302,7 +302,7 @@ PostgreSQL, so they're not affected.
 
 ## Known caveats
 
-- First deployment: RBAC propagation for the managed identity can lag a few minutes. If a container app
+- First deployment: RBAC propagation for the managed identities can lag a few minutes. If a container app
   can't resolve a Key Vault secret, run the workflow again.
 - Client IP behind several proxies: browser -> Container Apps ingress -> web (nginx) -> Container Apps ingress -> api
   means `X-Forwarded-For` has more than one hop. With the default `forwardLimit = 1` the API takes the right-most

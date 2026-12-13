@@ -4,7 +4,8 @@ param name string
 param location string
 param tags object
 param environmentId string
-param identityId string
+@description('Reads the Key Vault secrets. Empty for an app without secrets: it gets no identity at all.')
+param identityId string = ''
 param image string
 
 @description('vCPU / memory must be a valid Consumption pair, e.g. 0.25/0.5Gi, 0.5/1Gi, 1/2Gi.')
@@ -34,10 +35,12 @@ resource app 'Microsoft.App/containerApps@2025-01-01' = {
   name: name
   location: location
   tags: tags
-  identity: {
-    type: 'UserAssigned'
-    userAssignedIdentities: { '${identityId}': {} }
-  }
+  identity: empty(identityId)
+    ? { type: 'None' }
+    : {
+        type: 'UserAssigned'
+        userAssignedIdentities: { '${identityId}': {} }
+      }
   properties: {
     environmentId: environmentId
     workloadProfileName: 'Consumption'

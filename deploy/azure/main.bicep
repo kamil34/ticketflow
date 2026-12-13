@@ -178,7 +178,6 @@ var commonTags = union({ application: 'ticketflow', environment: environmentName
 var names = {
   logAnalytics: '${baseName}-log'
   environment: '${baseName}-cae'
-  identity: '${baseName}-id'
   keyVault: '${replace(baseName, '-', '')}kv${suffix}' // globally unique, <= 24 chars
   postgres: '${baseName}-pg-${suffix}' // globally unique
   api: '${baseName}-api'
@@ -231,7 +230,6 @@ module keyVault 'modules/keyVault.bicep' = {
     location: location
     tags: commonTags
     keyVaultName: names.keyVault
-    identityName: names.identity
     secrets: union(
       {
         'postgres-admin-password': postgresAdminPassword
@@ -257,7 +255,7 @@ module keyVault 'modules/keyVault.bicep' = {
 }
 
 // Container app secret -> Key Vault secret (versionless URI = latest version).
-var vaultUri = keyVault.outputs.vaultUri
+var vaultUri = 'https://${names.keyVault}${environment().suffixes.keyvaultDns}/' // known up front, so what-if stays precise
 var kvRef = {
   postgres: { name: 'postgres-connection-string', keyVaultUrl: '${vaultUri}secrets/postgres-connection-string' }
   postgresOwner: { name: 'postgres-owner-connection-string', keyVaultUrl: '${vaultUri}secrets/postgres-owner-connection-string' }
@@ -290,6 +288,20 @@ var registries = useRegistryCredentials
 // Supporting services as containers (no managed RabbitMQ in Azure; Redis/Mailpit as containers to stay cheap)
 // ---------------------------------------------------------------------------------------------------------------
 
+var rabbitmqSecrets = [kvRef.rabbitmq]
+
+module rabbitmqIdentity 'modules/appIdentity.bicep' = {
+  name: 'rabbitmqIdentity'
+  params: {
+    location: location
+    tags: commonTags
+    name: '${names.rabbitmq}-id'
+    vaultName: names.keyVault
+    secretNames: map(rabbitmqSecrets, secret => secret.name)
+  }
+  dependsOn: [keyVault] // the secrets must exist
+}
+
 module rabbitmq 'modules/containerApp.bicep' = {
   name: 'rabbitmq'
   params: {
@@ -297,11 +309,11 @@ module rabbitmq 'modules/containerApp.bicep' = {
     location: location
     tags: union(commonTags, { component: 'rabbitmq' })
     environmentId: platform.outputs.environmentId
-    identityId: keyVault.outputs.identityId
+    identityId: rabbitmqIdentity.outputs.identityId
     image: rabbitMqImage
     cpu: '0.5'
     memory: '1Gi'
-    keyVaultSecrets: [kvRef.rabbitmq]
+    keyVaultSecrets: rabbitmqSecrets
     env: [
       { name: 'RABBITMQ_DEFAULT_USER', value: rabbitMqUserName }
       { name: 'RABBITMQ_DEFAULT_PASS', secretRef: kvRef.rabbitmq.name }
@@ -317,6 +329,20 @@ module rabbitmq 'modules/containerApp.bicep' = {
   }
 }
 
+var redisSecrets = [kvRef.redisPassword]
+
+module redisIdentity 'modules/appIdentity.bicep' = if (deployRedis) {
+  name: 'redisIdentity'
+  params: {
+    location: location
+    tags: commonTags
+    name: '${names.redis}-id'
+    vaultName: names.keyVault
+    secretNames: map(redisSecrets, secret => secret.name)
+  }
+  dependsOn: [keyVault] // the secrets must exist
+}
+
 module redis 'modules/containerApp.bicep' = if (deployRedis) {
   name: 'redis'
   params: {
@@ -324,9 +350,9 @@ module redis 'modules/containerApp.bicep' = if (deployRedis) {
     location: location
     tags: union(commonTags, { component: 'redis' })
     environmentId: platform.outputs.environmentId
-    identityId: keyVault.outputs.identityId
+    identityId: redisIdentity!.outputs.identityId
     image: redisImage
-    keyVaultSecrets: [kvRef.redisPassword]
+    keyVaultSecrets: redisSecrets
     env: [{ name: 'REDIS_PASSWORD', secretRef: kvRef.redisPassword.name }]
     // Cache only (same flags as docker-compose): no persistence, bounded memory, LRU eviction.
     command: [
@@ -347,7 +373,6 @@ module mailpit 'modules/containerApp.bicep' = if (deployMailpit) {
     location: location
     tags: union(commonTags, { component: 'mailpit' })
     environmentId: platform.outputs.environmentId
-    identityId: keyVault.outputs.identityId
     image: mailpitImage
     ingress: { external: false, transport: 'tcp', targetPort: 1025, exposedPort: 1025 }
     minReplicas: 1
@@ -401,6 +426,18 @@ var apiSecrets = concat(
   useStripe ? [kvRef.stripeKey, kvRef.stripeWebhook] : []
 )
 
+module apiIdentity 'modules/appIdentity.bicep' = {
+  name: 'apiIdentity'
+  params: {
+    location: location
+    tags: commonTags
+    name: '${names.api}-id'
+    vaultName: names.keyVault
+    secretNames: map(apiSecrets, secret => secret.name)
+  }
+  dependsOn: [keyVault] // the secrets must exist
+}
+
 module api 'modules/containerApp.bicep' = {
   name: 'api'
   params: {
@@ -408,7 +445,7 @@ module api 'modules/containerApp.bicep' = {
     location: location
     tags: union(commonTags, { component: 'api' })
     environmentId: platform.outputs.environmentId
-    identityId: keyVault.outputs.identityId
+    identityId: apiIdentity.outputs.identityId
     image: apiImage
     cpu: '0.5'
     memory: '1Gi'
@@ -430,6 +467,20 @@ module api 'modules/containerApp.bicep' = {
   dependsOn: [rabbitmq, redis]
 }
 
+var workerSecrets = concat([kvRef.postgres, kvRef.rabbitmq], registrySecrets, useStripe ? [kvRef.stripeKey] : [])
+
+module workerIdentity 'modules/appIdentity.bicep' = {
+  name: 'workerIdentity'
+  params: {
+    location: location
+    tags: commonTags
+    name: '${names.worker}-id'
+    vaultName: names.keyVault
+    secretNames: map(workerSecrets, secret => secret.name)
+  }
+  dependsOn: [keyVault] // the secrets must exist
+}
+
 module worker 'modules/containerApp.bicep' = {
   name: 'worker'
   params: {
@@ -437,12 +488,12 @@ module worker 'modules/containerApp.bicep' = {
     location: location
     tags: union(commonTags, { component: 'worker' })
     environmentId: platform.outputs.environmentId
-    identityId: keyVault.outputs.identityId
+    identityId: workerIdentity.outputs.identityId
     image: workerImage
     cpu: '0.5'
     memory: '1Gi'
     registries: registries
-    keyVaultSecrets: concat([kvRef.postgres, kvRef.rabbitmq], registrySecrets, useStripe ? [kvRef.stripeKey] : [])
+    keyVaultSecrets: workerSecrets
     // The worker closes Stripe checkouts of released reservations, so it needs the API key (not the webhook secret).
     env: concat(dotnetEnv, [
       { name: 'DOTNET_ENVIRONMENT', value: 'Production' }
@@ -457,6 +508,18 @@ module worker 'modules/containerApp.bicep' = {
   dependsOn: [rabbitmq, mailpit]
 }
 
+module webIdentity 'modules/appIdentity.bicep' = {
+  name: 'webIdentity'
+  params: {
+    location: location
+    tags: commonTags
+    name: '${names.web}-id'
+    vaultName: names.keyVault
+    secretNames: map(registrySecrets, secret => secret.name)
+  }
+  dependsOn: [keyVault] // the secrets must exist
+}
+
 module web 'modules/containerApp.bicep' = {
   name: 'web'
   params: {
@@ -464,7 +527,7 @@ module web 'modules/containerApp.bicep' = {
     location: location
     tags: union(commonTags, { component: 'web' })
     environmentId: platform.outputs.environmentId
-    identityId: keyVault.outputs.identityId
+    identityId: webIdentity.outputs.identityId
     image: webImage
     registries: registries
     keyVaultSecrets: registrySecrets
@@ -480,6 +543,25 @@ module web 'modules/containerApp.bicep' = {
   }
 }
 
+// The only place with the owner's connection string.
+var migrationJobSecrets = concat(
+  [kvRef.postgresOwner, kvRef.postgresAppPassword, kvRef.rabbitmq, kvRef.jwt, kvRef.tickets],
+  registrySecrets,
+  seedSecrets
+)
+
+module migrationJobIdentity 'modules/appIdentity.bicep' = {
+  name: 'migrationJobIdentity'
+  params: {
+    location: location
+    tags: commonTags
+    name: '${names.migrationJob}-id'
+    vaultName: names.keyVault
+    secretNames: map(migrationJobSecrets, secret => secret.name)
+  }
+  dependsOn: [keyVault] // the secrets must exist
+}
+
 module migrationJob 'modules/migrationJob.bicep' = {
   name: 'migrationJob'
   params: {
@@ -487,15 +569,10 @@ module migrationJob 'modules/migrationJob.bicep' = {
     location: location
     tags: union(commonTags, { component: 'migrate' })
     environmentId: platform.outputs.environmentId
-    identityId: keyVault.outputs.identityId
+    identityId: migrationJobIdentity.outputs.identityId
     image: migrationImage
     registries: registries
-    // The only place with the owner's connection string.
-    keyVaultSecrets: concat(
-      [kvRef.postgresOwner, kvRef.postgresAppPassword, kvRef.rabbitmq, kvRef.jwt, kvRef.tickets],
-      registrySecrets,
-      seedSecrets
-    )
+    keyVaultSecrets: migrationJobSecrets
     env: concat(brokerEnv, otelEnv, [
       { name: 'ConnectionStrings__Postgres', secretRef: kvRef.postgresOwner.name }
       { name: 'Database__AppUser__Name', value: postgresAppLogin }
@@ -530,5 +607,5 @@ output apiAppName string = api.outputs.name
 output workerAppName string = worker.outputs.name
 output webAppName string = web.outputs.name
 output migrationJobName string = migrationJob.outputs.name
-output keyVaultName string = keyVault.outputs.vaultName
+output keyVaultName string = names.keyVault
 output postgresServerName string = postgres.outputs.serverName
