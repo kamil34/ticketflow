@@ -72,7 +72,7 @@ src/
   TicketFlow.Contracts       Versioned integration events shared over RabbitMQ (ReservationConfirmedV1, ...).
   TicketFlow.Infrastructure  EF Core + Npgsql, migrations, outbox/inbox, RabbitMQ publisher & consumer base, SMTP, health checks.
   TicketFlow.Api             Minimal API, JWT auth, SignalR, OpenAPI (Scalar), ProblemDetails, rate limiting.
-  TicketFlow.Worker          Worker Service: outbox relay (LISTEN/NOTIFY), expiry, retention and cancellation reconciliation jobs, message consumers.
+  TicketFlow.Worker          Worker Service: outbox relay (LISTEN/NOTIFY), expiry, retention, cancellation reconciliation and [event reminder](docs/features/event-reminders.md) jobs, message consumers.
 tests/
   TicketFlow.UnitTests         xUnit, domain rules and message contracts.
   TicketFlow.IntegrationTests  xUnit + WebApplicationFactory + Testcontainers (real PostgreSQL), incl. a concurrency test;
