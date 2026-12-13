@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using TicketFlow.Domain.Audit;
 using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Reservations;
 using TicketFlow.Domain.Tickets;
@@ -22,6 +23,7 @@ public interface IAppDbContext
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<PasswordResetToken> PasswordResetTokens { get; }
     DbSet<WaitlistEntry> WaitlistEntries { get; }
+    DbSet<AuditEntry> AuditEntries { get; }
 
     /// <summary>Lets a handler drop the state of a failed SaveChanges before retrying with fresh data (optimistic concurrency).</summary>
     ChangeTracker ChangeTracker { get; }

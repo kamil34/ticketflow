@@ -2,7 +2,9 @@ using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Audit;
 using TicketFlow.Domain.Abstractions;
+using TicketFlow.Domain.Audit;
 using TicketFlow.Domain.Users;
 
 namespace TicketFlow.Application.Auth;
@@ -88,6 +90,7 @@ internal sealed class LoginCommandHandler(
     ITokenService tokenService,
     IClientContext client,
     IOptions<RefreshTokenOptions> refreshOptions,
+    AuditTrail audit,
     TimeProvider clock) : ICommandHandler<LoginCommand, AuthSession>
 {
     public async Task<Result<AuthSession>> Handle(LoginCommand command, CancellationToken cancellationToken)
@@ -99,6 +102,11 @@ internal sealed class LoginCommandHandler(
         if (!passwordHasher.Verify(user, command.Password) || user is null)
         {
             return UserErrors.InvalidCredentials;
+        }
+
+        if (user.Role != UserRole.Customer)
+        {
+            audit.Record(user.Id, AuditActions.SignedIn, null, user.Role.ToString());
         }
 
         var refreshToken = AuthSessionFactory.StartFamily(db, user, client, refreshOptions.Value, clock.GetUtcNow());

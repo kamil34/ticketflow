@@ -2,6 +2,8 @@ using TicketFlow.Api.Auth;
 using TicketFlow.Api.Common;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Admin;
+using TicketFlow.Application.Audit;
+using TicketFlow.Application.Common;
 
 namespace TicketFlow.Api.Endpoints;
 
@@ -26,6 +28,15 @@ internal static class AdminEndpoints
             .Produces<EventSalesDto>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("Sales of one event: seats, money, reservation statuses, check-ins, sales per day (admin only)");
+
+        group.MapGet("/audit", async (
+                [AsParameters] GetAuditLogQuery query,
+                IQueryHandler<GetAuditLogQuery, PagedResult<AuditEntryDto>> handler,
+                CancellationToken ct) =>
+            (await handler.Handle(query, ct)).Match(page => TypedResults.Ok(page)))
+            .Validate<GetAuditLogQuery>()
+            .Produces<PagedResult<AuditEntryDto>>()
+            .WithSummary("Audit log, newest first: event changes and staff sign-ins (admin only)");
 
         return app;
     }

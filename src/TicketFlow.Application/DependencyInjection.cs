@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Audit;
 using TicketFlow.Application.Common;
 
 namespace TicketFlow.Application;
@@ -35,6 +36,7 @@ public static class DependencyInjection
             services.AddScoped(service, implementation);
         }
 
+        services.AddScoped<AuditTrail>();
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
         return services;
     }

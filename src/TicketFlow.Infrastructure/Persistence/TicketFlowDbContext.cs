@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Domain.Abstractions;
+using TicketFlow.Domain.Audit;
 using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Reservations;
 using TicketFlow.Domain.Tickets;
@@ -23,6 +24,7 @@ public sealed class TicketFlowDbContext(DbContextOptions<TicketFlowDbContext> op
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<WaitlistEntry> WaitlistEntries => Set<WaitlistEntry>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     internal DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     internal DbSet<ProcessedMessage> ProcessedMessages => Set<ProcessedMessage>();

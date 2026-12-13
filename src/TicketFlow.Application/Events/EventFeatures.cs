@@ -1,10 +1,13 @@
 using System.ComponentModel;
+using System.Globalization;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Audit;
 using TicketFlow.Application.Common;
 using TicketFlow.Domain.Abstractions;
+using TicketFlow.Domain.Audit;
 using TicketFlow.Domain.Events;
 
 namespace TicketFlow.Application.Events;
@@ -60,7 +63,7 @@ public sealed class CreateEventCommandValidator : AbstractValidator<CreateEventC
     internal static bool NoControlCharacters(string? value) => value is null || !value.Any(char.IsControl);
 }
 
-internal sealed class CreateEventCommandHandler(IAppDbContext db, HybridCache cache, TimeProvider clock)
+internal sealed class CreateEventCommandHandler(IAppDbContext db, HybridCache cache, AuditTrail audit, TimeProvider clock)
     : ICommandHandler<CreateEventCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateEventCommand command, CancellationToken cancellationToken)
@@ -74,6 +77,8 @@ internal sealed class CreateEventCommandHandler(IAppDbContext db, HybridCache ca
         var (@event, seats) = result.Value;
         db.Events.Add(@event);
         db.Seats.AddRange(seats);
+        audit.Record(AuditActions.EventCreated, @event.Id, string.Create(CultureInfo.InvariantCulture,
+            $"{@event.Title}, {@event.Venue}, {@event.StartsAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC, {seats.Count} seats"));
         await db.SaveChangesAsync(cancellationToken);
 
         // A new event should show up in the list immediately, not after the TTL.
@@ -103,7 +108,7 @@ public sealed class UpdateEventRequestValidator : AbstractValidator<UpdateEventR
 
 public sealed record UpdateEventCommand(Guid EventId, string Title, string Venue, DateTimeOffset StartsAt, uint? Version = null);
 
-internal sealed class UpdateEventCommandHandler(IAppDbContext db, HybridCache cache, TimeProvider clock)
+internal sealed class UpdateEventCommandHandler(IAppDbContext db, HybridCache cache, AuditTrail audit, TimeProvider clock)
     : ICommandHandler<UpdateEventCommand, bool>
 {
     public async Task<Result<bool>> Handle(UpdateEventCommand command, CancellationToken cancellationToken)
@@ -120,10 +125,16 @@ internal sealed class UpdateEventCommandHandler(IAppDbContext db, HybridCache ca
             db.Entry(@event).Property(e => e.Version).OriginalValue = expected;
         }
 
+        var before = (@event.Title, @event.Venue, @event.StartsAt);
         var updated = @event.Update(command.Title, command.Venue, command.StartsAt, clock.GetUtcNow());
         if (updated.IsFailure)
         {
             return updated.Error!;
+        }
+
+        if (DescribeChanges(before, @event) is { Length: > 0 } changes)
+        {
+            audit.Record(AuditActions.EventUpdated, @event.Id, changes);
         }
 
         try
@@ -138,6 +149,28 @@ internal sealed class UpdateEventCommandHandler(IAppDbContext db, HybridCache ca
         // The list shows title, venue and date. (The seat map reads them live, so its layout cache can stay.)
         await cache.RemoveByTagAsync(EventCache.ListTag, cancellationToken);
         return true;
+    }
+
+    private static string DescribeChanges((string Title, string Venue, DateTimeOffset StartsAt) before, Event after)
+    {
+        List<string> changes = [];
+        if (before.Title != after.Title)
+        {
+            changes.Add($"title: {before.Title} -> {after.Title}");
+        }
+
+        if (before.Venue != after.Venue)
+        {
+            changes.Add($"venue: {before.Venue} -> {after.Venue}");
+        }
+
+        if (before.StartsAt != after.StartsAt)
+        {
+            changes.Add(string.Create(CultureInfo.InvariantCulture,
+                $"start: {before.StartsAt.UtcDateTime:yyyy-MM-dd HH:mm} -> {after.StartsAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC"));
+        }
+
+        return string.Join("; ", changes);
     }
 }
 
@@ -154,7 +187,7 @@ public sealed class CancelEventRequestValidator : AbstractValidator<CancelEventR
 
 public sealed record CancelEventCommand(Guid EventId, string Reason);
 
-internal sealed class CancelEventCommandHandler(IAppDbContext db, HybridCache cache, TimeProvider clock)
+internal sealed class CancelEventCommandHandler(IAppDbContext db, HybridCache cache, AuditTrail audit, TimeProvider clock)
     : ICommandHandler<CancelEventCommand, bool>
 {
     public async Task<Result<bool>> Handle(CancelEventCommand command, CancellationToken cancellationToken)
@@ -170,6 +203,8 @@ internal sealed class CancelEventCommandHandler(IAppDbContext db, HybridCache ca
         {
             return cancelled.Error!;
         }
+
+        audit.Record(AuditActions.EventCancelled, @event.Id, $"{@event.Title}: {@event.CancellationReason}");
 
         try
         {
