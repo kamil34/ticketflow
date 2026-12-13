@@ -1,3 +1,6 @@
+# Hardening for api, worker, web and db-migrate (same in every pod spec below): non-root, no privilege escalation,
+# no capabilities, RuntimeDefault seccomp, read-only root filesystem with emptyDirs for the paths the apps write to.
+# No pod talks to the Kubernetes API, so no service account token is mounted.
 # One-off migration Job: schema changes run once per release, not in every API replica.
 apiVersion: batch/v1
 kind: Job
@@ -6,8 +9,16 @@ metadata:
 spec:
   backoffLimit: 5
   template:
+    metadata:
+      labels: { app: db-migrate } # used by the postgres NetworkPolicy
     spec:
       restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654 # $APP_UID of the .NET images
+        runAsGroup: 1654
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: migrate
           image: ghcr.io/kamil34/ticketflow/api:latest
@@ -15,9 +26,23 @@ spec:
           envFrom:
             - configMapRef: { name: ticketflow-config }
             - secretRef: { name: ticketflow-secrets }
+            - secretRef: { name: ticketflow-api-secrets } # the api host validates the signing keys on start
           env:
             - { name: Database__MigrateOnStartup, value: "true" }
             - { name: Database__Seed, value: "true" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: home, mountPath: /home/app }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 512Mi }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: home, emptyDir: {} }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -31,6 +56,12 @@ spec:
     metadata:
       labels: { app: api }
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654 # $APP_UID of the .NET images
+        runAsGroup: 1654
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: api
           image: ghcr.io/kamil34/ticketflow/api:latest
@@ -38,15 +69,28 @@ spec:
           envFrom:
             - configMapRef: { name: ticketflow-config }
             - secretRef: { name: ticketflow-secrets }
+            - secretRef: { name: ticketflow-api-secrets }
+          env:
+            - { name: ConnectionStrings__Redis, value: "redis:6379" } # api only, as in docker-compose
           livenessProbe:
             httpGet: { path: /health/live, port: 8080 }
             periodSeconds: 10
           readinessProbe:
             httpGet: { path: /health/ready, port: 8080 }
             periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: home, mountPath: /home/app } # ASP.NET Data Protection keys (~/.aspnet), per pod as before
           resources:
             requests: { cpu: 100m, memory: 128Mi }
             limits: { memory: 512Mi }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: home, emptyDir: {} }
 ---
 apiVersion: v1
 kind: Service
@@ -68,15 +112,28 @@ spec:
     metadata:
       labels: { app: worker }
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654 # $APP_UID of the .NET images
+        runAsGroup: 1654
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
           image: ghcr.io/kamil34/ticketflow/worker:latest
-          envFrom:
+          envFrom: # no ticketflow-api-secrets: the worker never signs JWTs or ticket QR codes
             - configMapRef: { name: ticketflow-config }
             - secretRef: { name: ticketflow-secrets }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
           resources:
             requests: { cpu: 50m, memory: 96Mi }
             limits: { memory: 384Mi }
+      volumes:
+        - { name: tmp, emptyDir: {} }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -90,12 +147,39 @@ spec:
     metadata:
       labels: { app: web }
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101 # nginx user of the nginx-unprivileged image
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: web
           image: ghcr.io/kamil34/ticketflow/web:latest
-          ports: [{ containerPort: 80 }]
+          ports: [{ containerPort: 8080 }]
+          livenessProbe:
+            httpGet: { path: /, port: 8080 }
+            periodSeconds: 10
           readinessProbe:
-            httpGet: { path: /, port: 80 }
+            httpGet: { path: /, port: 8080 }
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          # nginx writes its pid and temp files to /tmp and /var/cache/nginx; the entrypoint renders the
+          # templates into /etc/nginx/conf.d on start.
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: cache, mountPath: /var/cache/nginx }
+            - { name: conf, mountPath: /etc/nginx/conf.d }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: cache, emptyDir: {} }
+        - { name: conf, emptyDir: {} }
 ---
 apiVersion: v1
 kind: Service
@@ -103,7 +187,7 @@ metadata:
   name: web
 spec:
   selector: { app: web }
-  ports: [{ port: 80 }]
+  ports: [{ port: 8080 }]
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -119,4 +203,4 @@ spec:
         paths:
           - { path: /api, pathType: Prefix, backend: { service: { name: api, port: { number: 8080 } } } }
           - { path: /hubs, pathType: Prefix, backend: { service: { name: api, port: { number: 8080 } } } }
-          - { path: /, pathType: Prefix, backend: { service: { name: web, port: { number: 80 } } } }
+          - { path: /, pathType: Prefix, backend: { service: { name: web, port: { number: 8080 } } } }

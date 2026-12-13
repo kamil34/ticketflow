@@ -6,6 +6,7 @@ resources:
   - config.yaml
   - infrastructure.yaml
   - app.yaml
+  - network-policies.yaml
 # Images are built and pushed to GHCR by CI. Pin a specific version here, e.g.:
 # images:
 #   - name: ghcr.io/kamil34/ticketflow/api
