@@ -79,7 +79,7 @@ internal sealed class SendTicketsEmailCommandHandler(IAppDbContext db, IEmailSen
             .Append(CultureInfo.InvariantCulture, $"({WebUtility.HtmlEncode(data.Venue)}, {data.StartsAt:yyyy-MM-dd HH:mm} UTC):</p><ul>");
         foreach (var ticket in tickets)
         {
-            body.Append(CultureInfo.InvariantCulture, $"<li>Seat {ticket.SeatLabel} - code <code>{ticket.Code}</code></li>");
+            body.Append(CultureInfo.InvariantCulture, $"<li>Seat {WebUtility.HtmlEncode(ticket.SeatLabel)} - code <code>{ticket.Code}</code></li>");
         }
 
         body.Append("</ul><p>See you there!</p>");

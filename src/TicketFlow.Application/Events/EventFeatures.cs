@@ -38,6 +38,8 @@ public sealed record CreateEventCommand(string Title, string Venue, DateTimeOffs
 
 public sealed class CreateEventCommandValidator : AbstractValidator<CreateEventCommand>
 {
+    public const int MaxRows = 50;
+
     public CreateEventCommandValidator()
     {
         // No control characters: the title also ends up in e-mail subjects, where a line break is rejected.
@@ -45,7 +47,8 @@ public sealed class CreateEventCommandValidator : AbstractValidator<CreateEventC
             .WithMessage("Title must not contain line breaks or other control characters.");
         RuleFor(x => x.Venue).NotEmpty().MaximumLength(Event.VenueMaxLength).Must(NoControlCharacters)
             .WithMessage("Venue must not contain line breaks or other control characters.");
-        RuleFor(x => x.Rows).NotEmpty();
+        RuleFor(x => x.Rows).NotEmpty().Must(rows => rows is null || rows.Count <= MaxRows)
+            .WithMessage($"An event can have at most {MaxRows} rows.");
         RuleForEach(x => x.Rows).NotNull().ChildRules(row =>
         {
             row.RuleFor(r => r.Row).NotEmpty().MaximumLength(5);

@@ -14,7 +14,11 @@ Log.Logger = new LoggerConfiguration().WriteTo.Console(formatProvider: System.Gl
 try
 {
     var builder = WebApplication.CreateBuilder(args);
-    builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false); // don't advertise the server software
+    builder.WebHost.ConfigureKestrel(kestrel =>
+    {
+        kestrel.AddServerHeader = false; // don't advertise the server software
+        kestrel.Limits.MaxRequestBodySize = 1024 * 1024; // the largest real request (an event layout) is a few KB
+    });
 
     builder.Host.UseSerilog((context, services, logger) => logger
         .ReadFrom.Configuration(context.Configuration)

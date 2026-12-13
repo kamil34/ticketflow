@@ -48,6 +48,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Database:Seed", "true");
         builder.UseSetting("RateLimiting:AuthPerMinute", "10000"); // tests register many users from one "IP"
+        builder.UseSetting("RateLimiting:SessionPerMinute", "10000");
     }
 
     public async Task<HttpClient> CreateAuthenticatedClientAsync(string? email = null, string password = "Passw0rd!")

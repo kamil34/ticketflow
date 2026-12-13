@@ -28,7 +28,6 @@ internal sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider
             Subject = new ClaimsIdentity(
             [
                 new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-                new Claim(JwtRegisteredClaimNames.Email, user.Email),
                 new Claim(JwtRegisteredClaimNames.Name, user.DisplayName),
                 new Claim(AuthConstants.RoleClaim, user.Role.ToString()),
             ]),

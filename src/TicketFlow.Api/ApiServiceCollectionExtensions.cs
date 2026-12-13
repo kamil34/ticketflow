@@ -54,6 +54,11 @@ internal static class ApiServiceCollectionExtensions
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             options.KnownIPNetworks.Clear();
             options.KnownProxies.Clear();
+            // How many proxies stand in front of the API (one: nginx / the ingress). Behind more (Azure Container Apps
+            // ingress in front of nginx in front of the API's own ingress) every user would share one "IP" for the
+            // rate limits - set it to the real hop count there. Never higher: extra hops would trust values the
+            // client wrote itself into X-Forwarded-For.
+            options.ForwardLimit = configuration.GetValue("ForwardedHeaders:ForwardLimit", 1);
         });
 
         services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));

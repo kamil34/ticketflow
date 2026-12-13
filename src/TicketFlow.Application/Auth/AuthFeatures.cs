@@ -28,7 +28,9 @@ public sealed class RegisterCommandValidator : AbstractValidator<RegisterCommand
     public RegisterCommandValidator()
     {
         RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(User.EmailMaxLength);
-        RuleFor(x => x.DisplayName).NotEmpty().MaximumLength(User.DisplayNameMaxLength);
+        RuleFor(x => x.DisplayName).NotEmpty().MaximumLength(User.DisplayNameMaxLength)
+            .Must(name => name is null || !name.Any(char.IsControl))
+            .WithMessage("Display name must not contain line breaks or other control characters."); // it goes into e-mails
         RuleFor(x => x.Password).PasswordPolicy();
     }
 }
@@ -75,8 +77,8 @@ public sealed class LoginCommandValidator : AbstractValidator<LoginCommand>
 {
     public LoginCommandValidator()
     {
-        RuleFor(x => x.Email).NotEmpty();
-        RuleFor(x => x.Password).NotEmpty();
+        RuleFor(x => x.Email).NotEmpty().MaximumLength(User.EmailMaxLength);
+        RuleFor(x => x.Password).NotEmpty().MaximumLength(128); // no hashing of megabyte "passwords"
     }
 }
 

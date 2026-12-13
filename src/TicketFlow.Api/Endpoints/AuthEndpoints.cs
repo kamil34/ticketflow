@@ -69,6 +69,7 @@ internal static class AuthEndpoints
 
                 return result.Match(http.SignIn);
             })
+            .RequireRateLimiting(RateLimitPolicies.Session)
             .AddEndpointFilter<RequireCsrfHeaderFilter>()
             .Produces<AuthResponse>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -83,6 +84,7 @@ internal static class AuthEndpoints
                 http.DeleteRefreshToken();
                 return TypedResults.NoContent();
             })
+            .RequireRateLimiting(RateLimitPolicies.Session)
             .AddEndpointFilter<RequireCsrfHeaderFilter>()
             .Produces(StatusCodes.Status204NoContent)
             .WithSummary("Revoke the refresh token family of this session and clear the cookie");
@@ -112,6 +114,7 @@ internal static class AuthEndpoints
                 http.DeleteRefreshToken();
                 return TypedResults.NoContent();
             })
+            .RequireRateLimiting(RateLimitPolicies.Session)
             .AddEndpointFilter<RequireCsrfHeaderFilter>()
             .RequireAuthorization()
             .Produces(StatusCodes.Status204NoContent)

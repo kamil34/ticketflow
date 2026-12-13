@@ -29,7 +29,29 @@ public sealed class EventsHub : Hub<IEventsClient>
 {
     public static string GroupFor(Guid eventId) => $"event:{eventId}";
 
-    public Task JoinEvent(Guid eventId) => Groups.AddToGroupAsync(Context.ConnectionId, GroupFor(eventId));
+    /// <summary>A page watches one seat map; a handful covers tabs switching events. Anonymous clients may connect, so cap it.</summary>
+    public const int MaxEventsPerConnection = 10;
 
-    public Task LeaveEvent(Guid eventId) => Groups.RemoveFromGroupAsync(Context.ConnectionId, GroupFor(eventId));
+    public async Task JoinEvent(Guid eventId)
+    {
+        var joined = JoinedEvents();
+        if (!joined.Contains(eventId) && joined.Count >= MaxEventsPerConnection)
+        {
+            throw new HubException($"A connection can watch at most {MaxEventsPerConnection} events.");
+        }
+
+        joined.Add(eventId);
+        await Groups.AddToGroupAsync(Context.ConnectionId, GroupFor(eventId));
+    }
+
+    public async Task LeaveEvent(Guid eventId)
+    {
+        JoinedEvents().Remove(eventId);
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, GroupFor(eventId));
+    }
+
+    private HashSet<Guid> JoinedEvents() =>
+        Context.Items.TryGetValue(nameof(JoinedEvents), out var value) && value is HashSet<Guid> set
+            ? set
+            : (HashSet<Guid>)(Context.Items[nameof(JoinedEvents)] = new HashSet<Guid>());
 }
