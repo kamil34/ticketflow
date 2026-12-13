@@ -110,6 +110,7 @@ services:
       ConnectionStrings__Redis: redis:6379
       # Raise for load tests that register many users from one IP (tests/load/README.md).
       RateLimiting__AuthPerMinute: ${AUTH_RATE_LIMIT_PER_MINUTE:-20}
+      RateLimiting__SessionPerMinute: ${SESSION_RATE_LIMIT_PER_MINUTE:-300}
       # Simulated by default. Stripe test mode: see "Payments" in README.md.
       Payments__Provider: ${PAYMENTS_PROVIDER:-Simulated}
       Payments__Stripe__SecretKey: ${STRIPE_SECRET_KEY:-}
@@ -148,7 +149,7 @@ services:
 
   web:
     build: ./web
-    ports: ["8080:80"]
+    ports: ["8080:8080"] # nginx runs unprivileged, on 8080 inside the container too
     depends_on: [api]
     restart: unless-stopped
 

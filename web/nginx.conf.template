@@ -11,7 +11,7 @@ map $uri $ticketflow_cache_control {
 }
 
 server {
-    listen 80;
+    listen 8080; # unprivileged image: no ports below 1024
     root /usr/share/nginx/html;
     index index.html;
     server_tokens off;
@@ -51,6 +51,9 @@ server {
 
     # SignalR over WebSocket needs the Upgrade headers and a long read timeout.
     location /hubs/ {
+        # SignalR's WebSocket carries the access token in the query string (browsers can't set headers there),
+        # so these requests stay out of the access log.
+        access_log off;
         proxy_pass ${API_UPSTREAM};
         proxy_ssl_server_name on;
         proxy_http_version 1.1;
