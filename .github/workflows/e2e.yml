@@ -54,7 +54,7 @@ jobs:
             echo "Waiting for the stack ($i/60)..."; sleep 5
           done
           docker compose ps
-          docker compose logs --tail=200 api worker web
+          docker compose logs --tail=200 migrate api worker web
           exit 1
 
       - name: Type check
@@ -82,7 +82,7 @@ jobs:
       - name: Docker logs on failure
         if: ${{ failure() }}
         working-directory: .
-        run: docker compose logs --tail=500 api worker web
+        run: docker compose logs --tail=500 migrate api worker web
 
       - name: Tear down
         if: ${{ always() }}

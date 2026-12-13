@@ -25,7 +25,7 @@ spec:
             - { name: POSTGRES_DB, value: ticketflow }
             - { name: POSTGRES_USER, value: ticketflow }
             - name: POSTGRES_PASSWORD
-              valueFrom: { secretKeyRef: { name: ticketflow-secrets, key: POSTGRES_PASSWORD } }
+              valueFrom: { secretKeyRef: { name: ticketflow-db-owner, key: POSTGRES_PASSWORD } }
           ports: [{ containerPort: 5432 }]
           readinessProbe:
             exec: { command: ["pg_isready", "-U", "ticketflow"] }

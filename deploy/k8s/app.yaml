@@ -27,9 +27,11 @@ spec:
             - configMapRef: { name: ticketflow-config }
             - secretRef: { name: ticketflow-secrets }
             - secretRef: { name: ticketflow-api-secrets } # the api host validates the signing keys on start
+            - secretRef: { name: ticketflow-db-owner } # last one wins: the owner's connection string
           env:
             - { name: Database__MigrateOnStartup, value: "true" }
             - { name: Database__Seed, value: "true" }
+            - { name: Database__AppUser__Name, value: ticketflow_app }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

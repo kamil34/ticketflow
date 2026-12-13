@@ -22,6 +22,7 @@ param registryPassword = readEnvironmentVariable('GHCR_TOKEN', '')
 
 // Secrets - no defaults on purpose: deployment fails fast if they are missing.
 param postgresAdminPassword = readEnvironmentVariable('POSTGRES_ADMIN_PASSWORD')
+param postgresAppPassword = readEnvironmentVariable('POSTGRES_APP_PASSWORD')
 param jwtSigningKey = readEnvironmentVariable('JWT_SIGNING_KEY')
 param ticketsSigningKey = readEnvironmentVariable('TICKETS_SIGNING_KEY')
 param rabbitMqPassword = readEnvironmentVariable('RABBITMQ_PASSWORD')

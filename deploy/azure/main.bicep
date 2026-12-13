@@ -57,6 +57,11 @@ param postgresAdminLogin string = 'ticketflow'
 @minLength(12)
 param postgresAdminPassword string
 
+@description('Password of ticketflow_app, the account of the API and the worker (rows only, no schema changes). Printable ASCII without spaces, quotes or semicolons: it goes into a connection string.')
+@secure()
+@minLength(12)
+param postgresAppPassword string
+
 @description('HMAC key for JWTs, at least 32 characters.')
 @secure()
 @minLength(32)
@@ -215,7 +220,10 @@ module postgres 'modules/postgres.bicep' = {
   }
 }
 
-var postgresConnectionString = 'Host=${postgres.outputs.fqdn};Port=5432;Database=${postgres.outputs.databaseName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;Maximum Pool Size=${postgresMaxPoolSize}'
+var postgresAppLogin = 'ticketflow_app' // created by the migration job
+var postgresServer = 'Host=${postgres.outputs.fqdn};Port=5432;Database=${postgres.outputs.databaseName};Ssl Mode=Require;Maximum Pool Size=${postgresMaxPoolSize}'
+var postgresConnectionString = '${postgresServer};Username=${postgresAppLogin};Password=${postgresAppPassword}'
+var postgresOwnerConnectionString = '${postgresServer};Username=${postgresAdminLogin};Password=${postgresAdminPassword}'
 
 module keyVault 'modules/keyVault.bicep' = {
   name: 'keyVault'
@@ -227,7 +235,9 @@ module keyVault 'modules/keyVault.bicep' = {
     secrets: union(
       {
         'postgres-admin-password': postgresAdminPassword
+        'postgres-app-password': postgresAppPassword
         'postgres-connection-string': postgresConnectionString
+        'postgres-owner-connection-string': postgresOwnerConnectionString
         'jwt-signing-key': jwtSigningKey
         'tickets-signing-key': ticketsSigningKey
         'rabbitmq-password': rabbitMqPassword
@@ -250,6 +260,8 @@ module keyVault 'modules/keyVault.bicep' = {
 var vaultUri = keyVault.outputs.vaultUri
 var kvRef = {
   postgres: { name: 'postgres-connection-string', keyVaultUrl: '${vaultUri}secrets/postgres-connection-string' }
+  postgresOwner: { name: 'postgres-owner-connection-string', keyVaultUrl: '${vaultUri}secrets/postgres-owner-connection-string' }
+  postgresAppPassword: { name: 'postgres-app-password', keyVaultUrl: '${vaultUri}secrets/postgres-app-password' }
   jwt: { name: 'jwt-signing-key', keyVaultUrl: '${vaultUri}secrets/jwt-signing-key' }
   tickets: { name: 'tickets-signing-key', keyVaultUrl: '${vaultUri}secrets/tickets-signing-key' }
   rabbitmq: { name: 'rabbitmq-password', keyVaultUrl: '${vaultUri}secrets/rabbitmq-password' }
@@ -356,16 +368,14 @@ var stripeKeyEnv = useStripe ? [{ name: 'Payments__Stripe__SecretKey', secretRef
 
 var otelEnv = empty(otlpEndpoint) ? [] : [{ name: 'OTEL_EXPORTER_OTLP_ENDPOINT', value: otlpEndpoint }]
 
-var dotnetEnv = concat(
-  [
-    { name: 'ConnectionStrings__Postgres', secretRef: kvRef.postgres.name }
-    { name: 'RabbitMq__HostName', value: names.rabbitmq }
-    { name: 'RabbitMq__Port', value: '5672' }
-    { name: 'RabbitMq__UserName', value: rabbitMqUserName }
-    { name: 'RabbitMq__Password', secretRef: kvRef.rabbitmq.name }
-  ],
-  otelEnv
-)
+var brokerEnv = [
+  { name: 'RabbitMq__HostName', value: names.rabbitmq }
+  { name: 'RabbitMq__Port', value: '5672' }
+  { name: 'RabbitMq__UserName', value: rabbitMqUserName }
+  { name: 'RabbitMq__Password', secretRef: kvRef.rabbitmq.name }
+]
+
+var dotnetEnv = concat([{ name: 'ConnectionStrings__Postgres', secretRef: kvRef.postgres.name }], brokerEnv, otelEnv)
 
 var apiEnv = concat(
   dotnetEnv,
@@ -480,8 +490,16 @@ module migrationJob 'modules/migrationJob.bicep' = {
     identityId: keyVault.outputs.identityId
     image: migrationImage
     registries: registries
-    keyVaultSecrets: concat([kvRef.postgres, kvRef.rabbitmq, kvRef.jwt, kvRef.tickets], registrySecrets, seedSecrets)
-    env: concat(dotnetEnv, [
+    // The only place with the owner's connection string.
+    keyVaultSecrets: concat(
+      [kvRef.postgresOwner, kvRef.postgresAppPassword, kvRef.rabbitmq, kvRef.jwt, kvRef.tickets],
+      registrySecrets,
+      seedSecrets
+    )
+    env: concat(brokerEnv, otelEnv, [
+      { name: 'ConnectionStrings__Postgres', secretRef: kvRef.postgresOwner.name }
+      { name: 'Database__AppUser__Name', value: postgresAppLogin }
+      { name: 'Database__AppUser__Password', secretRef: kvRef.postgresAppPassword.name }
       { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
       // Same host as the API, whose options are validated on start-up.
       { name: 'Jwt__SigningKey', secretRef: kvRef.jwt.name }

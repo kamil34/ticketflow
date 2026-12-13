@@ -24,11 +24,21 @@ metadata:
 type: Opaque
 stringData:
   # 2 api + 2 worker replicas x 20 = 80 connections, below PostgreSQL's default max_connections (100).
-  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=ticketflow;Username=ticketflow;Password=ticketflow;Maximum Pool Size=20
+  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=ticketflow;Username=ticketflow_app;Password=k8s-example-app-account;Maximum Pool Size=20
   RabbitMq__Password: ticketflow
   # Payments__Stripe__SecretKey: sk_test_...        # api + worker, only with Payments__Provider: Stripe
-  POSTGRES_PASSWORD: ticketflow
   RABBITMQ_DEFAULT_PASS: ticketflow
+---
+# Owner of the schema: only for postgres itself and the db-migrate Job, which creates the account above.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ticketflow-db-owner
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: ticketflow
+  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=ticketflow;Username=ticketflow;Password=ticketflow
+  Database__AppUser__Password: k8s-example-app-account # the same as in ticketflow-secrets
 ---
 # Signing keys: mounted only by the api and db-migrate (it runs the api host), never by the worker.
 apiVersion: v1

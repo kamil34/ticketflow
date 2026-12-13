@@ -66,13 +66,17 @@ What each piece is and why:
 - **mailpit** (`deployMailpit`): internal TCP 1025. The worker sends ticket e-mails over plain SMTP, so a
   sink is the safe choice for a demo.
 - **migrate job:** a Container Apps Job, manual trigger, the api image with `--migrate-only`. Same idea as
-  the Kubernetes `db-migrate` Job: migrations run once per release, before the rollout.
+  the Kubernetes `db-migrate` Job: migrations run once per release, before the rollout. It's the only one with the
+  server admin's connection string: it creates `ticketflow_app`, the limited account of the API and the worker
+  ([details](../../docs/features/database-account.md)). On the first deployment the apps stay unready until it has run.
 - **PostgreSQL:** Flexible Server, Burstable B1ms, 32 GiB, PG 17, no HA, 7-day backups. Cheapest useful
   tier, and it can be stopped when idle.
 - **Key Vault:** RBAC mode, soft delete 7 days, no purge protection. Holds the Postgres password and
-  connection string, the JWT key, the QR ticket key (API and migrate job only, never the worker), the
+  connection strings, the JWT key, the QR ticket key (API and migrate job only, never the worker), the
   RabbitMQ password, and the Redis and registry secrets when used. Container apps read them through a
-  user-assigned managed identity that has Key Vault Secrets User on this vault only.
+  user-assigned managed identity that has Key Vault Secrets User on this vault only. The apps share that identity, so
+  code running inside an app could ask the vault for the owner's connection string too; a stricter setup
+  gives the job its own identity and vault.
 - **Log Analytics:** PerGB2018, 30 days, daily cap 0.5 GB. Gets console and system logs.
 - **Budget:** 5 USD per month on the resource group, alerts at 80 % actual and 100 % forecast. It only
   alerts, it never stops anything.
@@ -178,12 +182,13 @@ Then in the repo under Settings, Environments, `demo`:
 - Required reviewers: add yourself, so every deployment waits for approval.
 - Variables: `AZURE_CLIENT_ID` (= `$APP_ID`), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
   `AZURE_RESOURCE_GROUP` (= `$RG`), optionally `BUDGET_ALERT_EMAIL`.
-- Secrets: `POSTGRES_ADMIN_PASSWORD` and `RABBITMQ_PASSWORD` (12+ chars), `JWT_SIGNING_KEY` and
-  `TICKETS_SIGNING_KEY` (32+ chars, different values), optionally `REDIS_PASSWORD`, `GHCR_USERNAME`, `GHCR_TOKEN`,
+- Secrets: `POSTGRES_ADMIN_PASSWORD` and `RABBITMQ_PASSWORD` (12+ chars), `POSTGRES_APP_PASSWORD` (12+ chars,
+  no spaces, quotes or semicolons), `JWT_SIGNING_KEY` and `TICKETS_SIGNING_KEY` (32+ chars, different values), optionally `REDIS_PASSWORD`, `GHCR_USERNAME`, `GHCR_TOKEN`,
   and `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` with the variable `PAYMENTS_PROVIDER = Stripe`.
 
 ```bash
 gh secret set POSTGRES_ADMIN_PASSWORD --env demo --body "$(openssl rand -base64 24)"
+gh secret set POSTGRES_APP_PASSWORD   --env demo --body "$(openssl rand -hex 24)"
 gh secret set RABBITMQ_PASSWORD       --env demo --body "$(openssl rand -hex 16)"
 gh secret set JWT_SIGNING_KEY         --env demo --body "$(openssl rand -base64 48)"
 gh secret set TICKETS_SIGNING_KEY     --env demo --body "$(openssl rand -base64 48)"  # rotating it invalidates QR codes
@@ -210,7 +215,7 @@ To validate offline, no Azure account needed:
 brew install azure/bicep/bicep          # or another official Bicep CLI install method
 bicep build  deploy/azure/main.bicep --stdout > /dev/null
 bicep lint   deploy/azure/main.bicep
-POSTGRES_ADMIN_PASSWORD=x-offline-123 JWT_SIGNING_KEY=offline-offline-offline-offline-0123 \
+POSTGRES_ADMIN_PASSWORD=x-offline-123 POSTGRES_APP_PASSWORD=x-offline-456 JWT_SIGNING_KEY=offline-offline-offline-offline-0123 \
 TICKETS_SIGNING_KEY=offline-offline-offline-offline-4567 RABBITMQ_PASSWORD=x-offline-123 \
   bicep build-params deploy/azure/main.bicepparam --stdout > /dev/null
 ```

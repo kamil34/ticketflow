@@ -13,7 +13,7 @@ name: ticketflow
 x-dotnet-env: &dotnet-env
   # PostgreSQL allows 100 connections in total; each process gets an explicit pool so api + worker stay below it.
   # Under a burst, requests wait for a pooled connection instead of failing with "too many clients".
-  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=ticketflow;Username=ticketflow;Password=${POSTGRES_PASSWORD:-ticketflow};Maximum Pool Size=40
+  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=ticketflow;Username=ticketflow_app;Password=${POSTGRES_APP_PASSWORD:-local-compose-app-account};Maximum Pool Size=40
   RabbitMq__HostName: rabbitmq
   RabbitMq__UserName: ticketflow
   RabbitMq__Password: ${RABBITMQ_PASSWORD:-ticketflow}
@@ -95,6 +95,21 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     depends_on: [prometheus]
 
+  # Runs once and exits: migrations and demo data as the schema owner, then the limited account the apps use.
+  migrate:
+    build:
+      context: .
+      dockerfile: src/TicketFlow.Api/Dockerfile
+    command: ["--migrate-only"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development # seed data with the demo passwords
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=ticketflow;Username=ticketflow;Password=${POSTGRES_PASSWORD:-ticketflow}
+      Database__Seed: "true"
+      Database__AppUser__Name: ticketflow_app
+      Database__AppUser__Password: ${POSTGRES_APP_PASSWORD:-local-compose-app-account}
+    depends_on:
+      postgres: { condition: service_healthy }
+
   api:
     build:
       context: .
@@ -104,8 +119,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development # demo setup: enables Scalar docs + seed data. Never in production.
       Jwt__SigningKey: ${JWT_SIGNING_KEY:-local-compose-signing-key-change-me-0123456789}
       Tickets__SigningKey: ${TICKETS_SIGNING_KEY:-local-compose-ticket-qr-key-change-me-0123456789}
-      Database__MigrateOnStartup: "true"
-      Database__Seed: "true"
+      Database__MigrateOnStartup: "false" # the migrate service does it; this account has no rights to
       OTEL_SERVICE_NAME: ticketflow-api
       ConnectionStrings__Redis: redis:6379
       # Raise for load tests that register many users from one IP (tests/load/README.md).
@@ -116,7 +130,7 @@ services:
       Payments__Stripe__SecretKey: ${STRIPE_SECRET_KEY:-}
       Payments__Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET:-}
     ports: ["127.0.0.1:5080:8080"]
-    # The aspnet image has no curl - use bash's /dev/tcp. The port only opens after migrations finished.
+    # The aspnet image has no curl - use bash's /dev/tcp.
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health/ready HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q \" 200 \" <&3'"]
       interval: 5s
@@ -124,7 +138,7 @@ services:
       retries: 20
       start_period: 10s
     depends_on:
-      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
       redis: { condition: service_healthy }
     restart: unless-stopped
@@ -142,9 +156,8 @@ services:
       Payments__Provider: ${PAYMENTS_PROVIDER:-Simulated} # the worker closes Stripe checkouts of released reservations
       Payments__Stripe__SecretKey: ${STRIPE_SECRET_KEY:-}
     depends_on:
-      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
-      api: { condition: service_healthy } # API applies migrations on startup
     restart: unless-stopped
 
   web:

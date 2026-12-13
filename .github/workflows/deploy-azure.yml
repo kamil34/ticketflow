@@ -4,7 +4,7 @@
 #   - GitHub environment named like the `environment` input (e.g. "demo") with required reviewers.
 #   - Variables (environment or repo level): AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID,
 #     AZURE_RESOURCE_GROUP, optional BUDGET_ALERT_EMAIL, optional PAYMENTS_PROVIDER (Simulated | Stripe).
-#   - Environment secrets: POSTGRES_ADMIN_PASSWORD, JWT_SIGNING_KEY, TICKETS_SIGNING_KEY, RABBITMQ_PASSWORD,
+#   - Environment secrets: POSTGRES_ADMIN_PASSWORD, POSTGRES_APP_PASSWORD, JWT_SIGNING_KEY, TICKETS_SIGNING_KEY, RABBITMQ_PASSWORD,
 #     optional REDIS_PASSWORD, GHCR_USERNAME + GHCR_TOKEN (only for private packages),
 #     STRIPE_SECRET_KEY + STRIPE_WEBHOOK_SECRET (only with PAYMENTS_PROVIDER = Stripe).
 #   - Azure login uses OIDC (federated credential) - no Azure credentials are stored in GitHub.
@@ -52,6 +52,7 @@ jobs:
       PAYMENTS_PROVIDER: ${{ vars.PAYMENTS_PROVIDER || 'Simulated' }}
       # Read by main.bicepparam via readEnvironmentVariable().
       POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+      POSTGRES_APP_PASSWORD: ${{ secrets.POSTGRES_APP_PASSWORD }}
       JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
       TICKETS_SIGNING_KEY: ${{ secrets.TICKETS_SIGNING_KEY }}
       RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
