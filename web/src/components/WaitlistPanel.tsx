@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { WaitlistEntry } from '../api/types'
@@ -27,6 +27,16 @@ export default function WaitlistPanel({ eventId, soldOut, loggedIn, refreshKey =
   const [seats, setSeats] = useState(1)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const headingId = useId()
+  // Joining/leaving swaps the clicked button for another one - focus follows to the new button (or the heading).
+  const actionRef = useRef<HTMLButtonElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const restoreFocus = useRef(false)
+  useEffect(() => {
+    if (!restoreFocus.current || busy) return
+    restoreFocus.current = false
+    ;(actionRef.current ?? headingRef.current)?.focus()
+  })
 
   const load = useCallback(async () => {
     try {
@@ -55,6 +65,7 @@ export default function WaitlistPanel({ eventId, soldOut, loggedIn, refreshKey =
       setError((e as Error).message)
     } finally {
       await load()
+      restoreFocus.current = true
       setBusy(false)
     }
   }
@@ -62,8 +73,8 @@ export default function WaitlistPanel({ eventId, soldOut, loggedIn, refreshKey =
   if (!soldOut && !(loggedIn && entry)) return null
 
   return (
-    <section className="card waitlist-panel" aria-label="Lista oczekujących">
-      <h2>Lista oczekujących</h2>
+    <section className="card waitlist-panel" aria-labelledby={headingId}>
+      <h2 id={headingId} ref={headingRef} tabIndex={-1}>Lista oczekujących</h2>
 
       {!loggedIn && (
         <p>
@@ -89,32 +100,38 @@ export default function WaitlistPanel({ eventId, soldOut, loggedIn, refreshKey =
                 ))}
               </select>
             </label>
-            <button className="primary" disabled={busy} onClick={() => run(() => api.joinWaitlist(eventId, seats))}>
+            <button ref={actionRef} className="primary" disabled={busy} onClick={() => run(() => api.joinWaitlist(eventId, seats))}>
               {busy ? 'Dołączam…' : 'Dołącz do listy oczekujących'}
             </button>
           </div>
         </>
       )}
 
-      {loggedIn && entry?.status === 'Waiting' && (
+      {/* Always rendered while logged in, so a position change or an offer is announced politely (WCAG 4.1.3). */}
+      {loggedIn && (
         <div className="waitlist-actions">
-          <p>
-            Jesteś na liście: <strong>pozycja {entry.position}</strong> z {entry.waitingCount} · czekasz
-            na {seatsLabel(entry.requestedSeats)}
-          </p>
-          <button disabled={busy} onClick={() => run(() => api.leaveWaitlist(eventId))}>Opuść listę</button>
+          <div role="status">
+            {entry?.status === 'Waiting' && (
+              <p>
+                Jesteś na liście: <strong>pozycja {entry.position}</strong> z {entry.waitingCount} · czekasz
+                na {seatsLabel(entry.requestedSeats)}
+              </p>
+            )}
+            {entry?.status === 'Offered' && (
+              <p>
+                <strong>Mamy dla Ciebie {seatsLabel(entry.requestedSeats)}!</strong>
+                {entry.offerExpiresAt && <> Oferta ważna do {formatDate(entry.offerExpiresAt)}.</>}{' '}
+                <Link to="/reservations">Przejdź do rezerwacji</Link>
+              </p>
+            )}
+          </div>
+          {entry?.status === 'Waiting' && (
+            <button ref={actionRef} disabled={busy} onClick={() => run(() => api.leaveWaitlist(eventId))}>Opuść listę</button>
+          )}
         </div>
       )}
 
-      {loggedIn && entry?.status === 'Offered' && (
-        <p>
-          <strong>Mamy dla Ciebie {seatsLabel(entry.requestedSeats)}!</strong>
-          {entry.offerExpiresAt && <> Oferta ważna do {formatDate(entry.offerExpiresAt)}.</>}{' '}
-          <Link to="/reservations">Przejdź do rezerwacji</Link>
-        </p>
-      )}
-
-      {error && <p className="alert error">{error}</p>}
+      {error && <p className="alert error" role="alert">{error}</p>}
     </section>
   )
 }

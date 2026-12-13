@@ -18,5 +18,18 @@ export default function Countdown({ until, onElapsed }: { until: string; onElaps
 
   const mm = String(Math.floor(remaining / 60)).padStart(2, '0')
   const ss = String(remaining % 60).padStart(2, '0')
-  return <span className={remaining < 60 ? 'countdown urgent' : 'countdown'}>⏱ {mm}:{ss}</span>
+  const urgent = remaining < 60
+  // role="timer" is not live: screen readers do not read every second (WCAG 4.1.3 without the noise).
+  // Only the last minute is announced once, through the polite region next to it.
+  return (
+    <>
+      <span className={urgent ? 'countdown urgent' : 'countdown'} role="timer"
+        aria-label={`Czas na płatność: ${Math.floor(remaining / 60)} min ${remaining % 60} s`}>
+        ⏱ {mm}:{ss}
+      </span>
+      <span className="sr-only" role="status">
+        {urgent && remaining > 0 ? 'Została mniej niż minuta na płatność.' : ''}
+      </span>
+    </>
+  )
 }

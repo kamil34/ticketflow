@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { EventSummary, PagedResult } from '../api/types'
-import { formatDate, formatMoney } from '../format'
+import { formatDate, formatMoney, pluralize } from '../format'
+import { useDocumentTitle } from '../useDocumentTitle'
 
 export default function EventsPage() {
   const [search, setSearch] = useState('')
@@ -10,6 +11,7 @@ export default function EventsPage() {
   const [result, setResult] = useState<PagedResult<EventSummary> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const events = result?.items ?? null
+  useDocumentTitle('Wydarzenia')
 
   useEffect(() => {
     // Debounce typing so we do not fire a request per keystroke.
@@ -33,7 +35,12 @@ export default function EventsPage() {
         <input type="search" placeholder="Szukaj po nazwie lub miejscu…" value={search}
           onChange={e => changeSearch(e.target.value)} aria-label="Szukaj wydarzeń" />
       </div>
-      {error && <p className="alert error">{error}</p>}
+      {/* Results change while typing / paging without a page load - announce the count politely (WCAG 4.1.3). */}
+      <p className="sr-only" role="status">
+        {result && `Znaleziono ${result.totalCount} ${pluralize(result.totalCount, ['wydarzenie', 'wydarzenia', 'wydarzeń'])}`
+          + (result.totalPages > 1 ? `, strona ${result.page} z ${result.totalPages}` : '')}
+      </p>
+      {error && <p className="alert error" role="alert">{error}</p>}
       {!events && !error && <p className="muted">Ładowanie…</p>}
       {events?.length === 0 && <p className="muted">Brak wydarzeń.</p>}
       <div className="grid">

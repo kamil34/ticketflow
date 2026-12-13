@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import type { UserRole } from './api/types'
 import { useAuth } from './auth/useAuth'
@@ -39,12 +39,29 @@ const GATE_ROLES: UserRole[] = ['Staff', 'Admin']
 
 export default function App() {
   const { user, logout } = useAuth()
+  const mainRef = useRef<HTMLElement>(null)
+  const { pathname } = useLocation()
+
+  // After client-side navigation focus would stay on the clicked link (or fall to <body>): move it to the new
+  // page's content, so keyboard and screen reader users start reading there (WCAG 2.4.3). Not on the first load.
+  const lastPath = useRef(pathname)
+  useEffect(() => {
+    if (lastPath.current === pathname) return
+    lastPath.current = pathname
+    mainRef.current?.focus()
+  }, [pathname])
+
+  const skipToMain = (e: MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault() // keep the URL clean; the router does not handle in-page anchors
+    mainRef.current?.focus()
+  }
 
   return (
     <>
+      <a href="#main" className="skip-link" onClick={skipToMain}>Przejdź do treści</a>
       <header className="topbar">
-        <NavLink to="/" className="brand">🎟 TicketFlow</NavLink>
-        <nav>
+        <NavLink to="/" className="brand"><span aria-hidden="true">🎟 </span>TicketFlow</NavLink>
+        <nav aria-label="Główna nawigacja">
           <NavLink to="/" end>Wydarzenia</NavLink>
           {user && <NavLink to="/reservations">Moje rezerwacje</NavLink>}
           {user && <NavLink to="/tickets">Moje bilety</NavLink>}
@@ -57,7 +74,7 @@ export default function App() {
             : <NavLink to="/login">Zaloguj</NavLink>}
         </nav>
       </header>
-      <main className="container">
+      <main id="main" className="container" ref={mainRef} tabIndex={-1}>
         <Routes>
           <Route path="/" element={<EventsPage />} />
           <Route path="/events/:eventId" element={<EventPage />} />

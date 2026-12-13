@@ -108,4 +108,18 @@ describe('WaitlistPanel', () => {
 
     expect(await screen.findByText(/reserve them directly/)).toBeTruthy()
   })
+
+  it('keeps focus on the panel when joining swaps the button and announces the position', async () => {
+    api.myWaitlistEntry.mockResolvedValueOnce(null).mockResolvedValue(entry({ position: 2 }))
+    api.joinWaitlist.mockResolvedValue(entry())
+    const user = userEvent.setup()
+    renderPanel()
+
+    await user.click(await screen.findByRole('button', { name: 'Dołącz do listy oczekujących' }))
+
+    expect(await screen.findByRole('button', { name: 'Opuść listę' })).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent('Jesteś na liście: pozycja 2')
+    expect(screen.getByRole('region', { name: 'Lista oczekujących' })).toBeInTheDocument()
+  })
 })
+

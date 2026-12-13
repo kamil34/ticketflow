@@ -1,4 +1,4 @@
-import { cloneElement, useId, useMemo, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactElement } from 'react'
+import { cloneElement, useEffect, useId, useMemo, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   hasErrors, MAX_TOTAL_SEATS, nextRowLabel, normalizeRowLabel, parsePrice, parseSeatCount, summarizeLayout,
@@ -6,6 +6,7 @@ import {
 } from '../admin/eventDraft'
 import { api, ApiError } from '../api/client'
 import { formatMoney } from '../format'
+import { useDocumentTitle } from '../useDocumentTitle'
 
 type RowField = 'row' | 'seatCount' | 'price'
 
@@ -25,6 +26,14 @@ export default function CreateEventPage() {
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [serverError, setServerError] = useState<Error | null>(null)
+  useDocumentTitle('Nowe wydarzenie')
+
+  // A rejected submit moves focus to the first invalid field, so its error is read out (WCAG 3.3.1).
+  const formRef = useRef<HTMLFormElement>(null)
+  const [submitAttempt, setSubmitAttempt] = useState(0)
+  useEffect(() => {
+    if (submitAttempt) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }, [submitAttempt])
 
   const errors = useMemo(() => validateDraft(draft), [draft])
   const summary = summarizeLayout(draft.rows)
@@ -48,7 +57,10 @@ export default function CreateEventPage() {
     e.preventDefault()
     setSubmitted(true)
     setServerError(null)
-    if (hasErrors(errors)) return
+    if (hasErrors(errors)) {
+      setSubmitAttempt(n => n + 1)
+      return
+    }
 
     setBusy(true)
     try {
@@ -66,18 +78,18 @@ export default function CreateEventPage() {
   return (
     <section>
       <h1>Nowe wydarzenie</h1>
-      <p className="muted">Uzupełnij dane i zdefiniuj rzędy - podgląd sali aktualizuje się na bieżąco.</p>
+      <p className="muted">Uzupełnij dane i zdefiniuj rzędy - podgląd sali aktualizuje się na bieżąco. Wszystkie pola są wymagane.</p>
 
-      <form className="admin-form" onSubmit={submit} noValidate>
+      <form className="admin-form" onSubmit={submit} noValidate ref={formRef}>
         <div className="card form-grid">
           <Field label="Nazwa" error={shown.title}>
-            <input value={draft.title} onChange={e => setField('title', e.target.value)} maxLength={200} />
+            <input value={draft.title} onChange={e => setField('title', e.target.value)} maxLength={200} required />
           </Field>
           <Field label="Miejsce" error={shown.venue}>
-            <input value={draft.venue} onChange={e => setField('venue', e.target.value)} maxLength={200} />
+            <input value={draft.venue} onChange={e => setField('venue', e.target.value)} maxLength={200} required />
           </Field>
           <Field label="Data i godzina" error={shown.startsAt}>
-            <input type="datetime-local" value={draft.startsAt} onChange={e => setField('startsAt', e.target.value)} />
+            <input type="datetime-local" value={draft.startsAt} onChange={e => setField('startsAt', e.target.value)} required />
           </Field>
         </div>
 
@@ -94,14 +106,14 @@ export default function CreateEventPage() {
                 <fieldset key={r.key} className="row-editor">
                   <legend className="sr-only">Rząd {i + 1}</legend>
                   <Field label="Rząd" error={rowErrors.row}>
-                    <input aria-label={`Oznaczenie rzędu ${i + 1}`} value={r.row} onChange={e => setRow(r.key, 'row', e.target.value)} maxLength={5} />
+                    <input aria-label={`Oznaczenie rzędu ${i + 1}`} value={r.row} onChange={e => setRow(r.key, 'row', e.target.value)} maxLength={5} required />
                   </Field>
                   <Field label="Liczba miejsc" error={rowErrors.seatCount}>
                     <input aria-label={`Liczba miejsc w rzędzie ${i + 1}`} type="number" inputMode="numeric" min={1} max={100} value={r.seatCount}
-                      onChange={e => setRow(r.key, 'seatCount', e.target.value)} />
+                      onChange={e => setRow(r.key, 'seatCount', e.target.value)} required />
                   </Field>
                   <Field label="Cena (zł)" error={rowErrors.price}>
-                    <input aria-label={`Cena w rzędzie ${i + 1}`} inputMode="decimal" value={r.price} onChange={e => setRow(r.key, 'price', e.target.value)} />
+                    <input aria-label={`Cena w rzędzie ${i + 1}`} inputMode="decimal" value={r.price} onChange={e => setRow(r.key, 'price', e.target.value)} required />
                   </Field>
                   <button type="button" className="danger" onClick={() => removeRow(r.key)}
                     aria-label={`Usuń rząd ${i + 1}`}>Usuń</button>
@@ -113,8 +125,9 @@ export default function CreateEventPage() {
 
         <div className="card">
           <h2>Podgląd sali</h2>
-          <div className="stage">SCENA</div>
-          <div className="seat-map preview" aria-label="Podgląd układu miejsc">
+          <div className="stage" aria-hidden="true">SCENA</div>
+          {/* One image for assistive tech (an aria-label on a plain div is ignored); its numbers are in the summary below. */}
+          <div className="seat-map preview" role="img" aria-label="Podgląd układu miejsc">
             {draft.rows.map(r => {
               const seats = parseSeatCount(r.seatCount) ?? 0
               const price = parsePrice(r.price)

@@ -6,6 +6,7 @@ import { api } from '../api/client'
 import type { EventSales, ReservationCounts } from '../api/types'
 import Meter from '../components/Meter'
 import { formatDate, formatMoney, formatShare, pluralize } from '../format'
+import { useDocumentTitle } from '../useDocumentTitle'
 
 const RESERVATION_STATUSES: { key: keyof ReservationCounts; label: string }[] = [
   { key: 'pending', label: 'Oczekujące na płatność' },
@@ -36,13 +37,14 @@ export default function EventSalesPage() {
 
   // Never show the previous event's numbers while the next one loads.
   const current = loaded?.eventId === eventId ? loaded : null
+  useDocumentTitle(current?.sales ? `Sprzedaż: ${current.sales.title}` : 'Sprzedaż')
   const backLink = <Link to="/admin/sales" className="back-link">← Lista sprzedaży</Link>
 
   if (!current?.sales) {
     return (
       <section>
         {backLink}
-        {current?.error ? <p className="alert error">{current.error}</p> : <p className="muted">Ładowanie…</p>}
+        {current?.error ? <p className="alert error" role="alert">{current.error}</p> : <p className="muted">Ładowanie…</p>}
       </section>
     )
   }

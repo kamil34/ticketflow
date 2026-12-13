@@ -2,17 +2,19 @@
   --bg: #f6f7fb;
   --surface: #ffffff;
   --text: #1c1f2a;
-  --muted: #6b7185;
-  --border: #e3e6ef;
+  --muted: #5f6578;           /* 4.8:1 on --sold, 5.4:1 on --bg (was #6b7185: 4.0:1 on --sold) */
+  --border: #e3e6ef;          /* decorative dividers only */
+  --control-border: #868b9e;  /* input/select outline: 3.4:1 on --surface (WCAG 1.4.11) */
   --primary: #4f46e5;
   --primary-text: #ffffff;
   --available: #e8f5ee;
   --available-border: #2f9e66;
   --held: #fff3d6;
-  --held-border: #d39b12;
+  --held-border: #9a6f00;     /* 4.2:1 on --bg (was #d39b12: 2.3:1) */
   --sold: #e9eaee;
   --sold-border: #b4b8c5;
   --danger: #c0392b;
+  --on-status: #ffffff;       /* icon glyph on --ok / --fail */
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -26,8 +28,13 @@
     --muted: #9298ad;
     --border: #2c3040;
     --primary: #7c74ff;
+    --primary-text: #12141b;  /* 5.1:1 on --primary (white was 3.6:1) */
+    --control-border: #6b7189; /* 3.4:1 on --surface */
+    --danger: #ff7b6e;        /* 6.6:1 on --surface (#c0392b was 3.1:1) */
+    --on-status: #12141b;     /* white on the light --ok / --fail was 1.9:1 / 2.5:1 */
     --available: #163325;
     --held: #3a2f12;
+    --held-border: #d39b12;
     --sold: #262935;
     --sold-border: #4a4f62;
   }
@@ -38,7 +45,18 @@ body { margin: 0; background: var(--bg); }
 h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
 h2 { font-size: 1.1rem; margin: 0 0 .25rem; }
 a { color: inherit; text-decoration: none; }
-button, input { font: inherit; }
+button, input, textarea { font: inherit; }
+
+/* One clearly visible focus ring everywhere, for keyboard users only (WCAG 2.4.7 / 2.4.11). */
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Programmatic focus targets (main, headings, messages) are not controls - no ring around a whole region. */
+[tabindex='-1']:focus { outline: none; }
+
+.skip-link {
+  position: absolute; left: .5rem; top: -4rem; z-index: 10; padding: .5rem 1rem; border-radius: 8px;
+  background: var(--primary); color: var(--primary-text); font-weight: 600;
+}
+.skip-link:focus { top: .5rem; }
 
 .topbar {
   display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;
@@ -50,7 +68,7 @@ button, input { font: inherit; }
 .container { max-width: 1000px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
 
 .page-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
-input { padding: .55rem .75rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); width: 100%; }
+input { padding: .55rem .75rem; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--text); width: 100%; }
 .page-header input { max-width: 320px; }
 .pager { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-top: 1.5rem; }
 
@@ -58,6 +76,8 @@ button { padding: .55rem 1rem; border-radius: 8px; border: 1px solid var(--borde
 button:disabled { opacity: .5; cursor: not-allowed; }
 button.primary { background: var(--primary); color: var(--primary-text); border-color: var(--primary); font-weight: 600; }
 button.link { background: none; border: none; padding: 0; color: var(--primary); }
+/* Links inside text are not distinguished by colour alone (WCAG 1.4.1). */
+p a, .alert a, .offer-banner a { text-decoration: underline; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
@@ -75,14 +95,28 @@ button.link { background: none; border: none; padding: 0; color: var(--primary);
 .alert.info { color: var(--primary); }
 
 .stage { text-align: center; margin: 1.5rem auto .75rem; padding: .35rem; max-width: 420px; border-radius: 6px; background: var(--sold); color: var(--muted); letter-spacing: .3em; font-size: .8rem; }
-.seat-map { display: flex; flex-direction: column; gap: 6px; align-items: center; overflow-x: auto; padding-bottom: .5rem; }
+/* The padding keeps the seats' focus ring from being clipped by the scroll container. */
+.seat-map { display: flex; flex-direction: column; gap: 6px; align-items: center; overflow-x: auto; padding: 5px 5px .5rem; }
 .seat-row { display: flex; gap: 6px; align-items: center; }
 .row-label { width: 1.5rem; color: var(--muted); font-weight: 600; text-align: right; }
 .seat { width: 32px; height: 32px; padding: 0; font-size: .75rem; border-radius: 6px 6px 3px 3px; border: 1.5px solid; display: inline-block; }
 .seat.available { background: var(--available); border-color: var(--available-border); }
-.seat.held { background: var(--held); border-color: var(--held-border); }
-.seat.sold { background: var(--sold); border-color: var(--sold-border); }
-.seat.selected { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
+.seat-cell { display: flex; }
+.seat[aria-disabled='true'] { cursor: not-allowed; }
+/* Status is not shown by colour alone (WCAG 1.4.1): held seats get a dashed outline, sold ones are struck through,
+   the selected one is filled and bold. The legend uses the same classes. */
+.seat.held { background: var(--held); border-color: var(--held-border); border-style: dashed; }
+.seat.sold {
+  background: var(--sold) linear-gradient(to top right, transparent calc(50% - 1px), var(--sold-border) calc(50% - 1px), var(--sold-border) calc(50% + 1px), transparent calc(50% + 1px));
+  border-color: var(--sold-border); color: var(--muted);
+}
+.seat.selected { background: var(--primary); border-color: var(--primary); color: var(--primary-text); font-weight: 700; }
+/* Windows high contrast drops background colours: keep the selected seat recognisable. */
+@media (forced-colors: active) {
+  .seat.selected { border-width: 3px; text-decoration: underline; }
+}
+/* A cancelled event: nothing can be picked any more. */
+.seat.available[aria-disabled='true'] { opacity: .5; }
 .legend { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin: 1rem 0; font-size: .85rem; color: var(--muted); }
 .legend .seat { width: 14px; height: 14px; vertical-align: middle; margin-right: .25rem; }
 
@@ -100,6 +134,7 @@ button.link { background: none; border: none; padding: 0; color: var(--primary);
 
 .auth { max-width: 380px; margin: 2rem auto; display: flex; flex-direction: column; gap: 1rem; }
 .auth form { display: flex; flex-direction: column; gap: .75rem; }
+.auth > a { color: var(--primary); text-decoration: underline; align-self: flex-start; }
 .auth label { display: flex; flex-direction: column; gap: .3rem; font-size: .9rem; }
 
 .account { max-width: 560px; margin: 0 auto; }
@@ -131,7 +166,10 @@ button.danger { color: var(--danger); }
 .admin-cancel { margin: 1rem 0; }
 .admin-cancel label { display: flex; flex-direction: column; gap: .35rem; }
 .admin-cancel label + label { margin-top: .75rem; }
-.admin-cancel textarea { font: inherit; padding: .5rem; resize: vertical; }
+.admin-cancel textarea {
+  font: inherit; padding: .5rem; resize: vertical; border: 1px solid var(--control-border); border-radius: 8px;
+  background: var(--surface); color: var(--text);
+}
 .seat-map.preview { align-items: safe center; margin-bottom: .75rem; }
 .seat-map.preview .seat { width: 22px; height: 22px; font-size: .6rem; line-height: 19px; text-align: center; flex: none; }
 .row-price { white-space: nowrap; margin-left: .25rem; }
@@ -203,7 +241,7 @@ button.danger { color: var(--danger); }
 .gate { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
 .gate-event { display: flex; flex-direction: column; gap: .3rem; }
 select {
-  font: inherit; padding: .55rem .75rem; border: 1px solid var(--border); border-radius: 8px;
+  font: inherit; padding: .55rem .75rem; border: 1px solid var(--control-border); border-radius: 8px;
   background: var(--surface); color: var(--text); width: 100%;
 }
 .gate-counter { display: flex; flex-direction: column; align-items: center; gap: .25rem; text-align: center; }
@@ -219,7 +257,7 @@ select {
 .gate-result.fail { background: var(--fail-bg); border-color: var(--fail); }
 .gate-result-icon {
   flex: none; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%;
-  font-size: 2rem; font-weight: 700; color: #fff;
+  font-size: 2rem; font-weight: 700; color: var(--on-status);
 }
 .gate-result.ok .gate-result-icon { background: var(--ok); }
 .gate-result.fail .gate-result-icon { background: var(--fail); }
@@ -242,7 +280,7 @@ select {
 .waitlist-panel h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
 .waitlist-panel p { margin: .25rem 0; }
 .waitlist-actions { display: flex; gap: .75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.waitlist-panel select { margin-left: .25rem; padding: .45rem .5rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+.waitlist-panel select { margin-left: .25rem; padding: .45rem .5rem; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--text); }
 .offer-banner { display: flex; gap: .75rem; align-items: center; justify-content: space-between; margin: 1rem 0; padding: .75rem 1rem; border-radius: 12px; background: var(--held); border: 1px solid var(--held-border); }
 .badges { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
 .badge.waitlist { background: var(--held); border: 1px solid var(--held-border); }
@@ -350,4 +388,9 @@ select {
 @media (max-width: 520px) {
   .sales-stats { grid-template-columns: minmax(0, 1fr) auto; }
   .sales-stats > :first-child { grid-column: 1 / -1; }
+}
+
+/* Respect the OS "reduce motion" setting (WCAG 2.3.3): no transitions or animations. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

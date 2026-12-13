@@ -4,6 +4,7 @@ import type { CheckInEvent, CheckInStats } from '../api/types'
 import { isScannerSupported } from '../components/barcodeDetector'
 import QrScanner from '../components/QrScanner'
 import { formatDate } from '../format'
+import { useDocumentTitle } from '../useDocumentTitle'
 import CheckInResultPanel from '../gate/CheckInResultPanel'
 import { rejectionFrom, type CheckInOutcome } from '../gate/checkInOutcome'
 
@@ -27,6 +28,7 @@ export default function GatePage() {
   const [error, setError] = useState<string | null>(null)
   const checkingRef = useRef(false)
   const scannerSupported = isScannerSupported()
+  useDocumentTitle('Bramka wejściowa')
 
   useEffect(() => {
     api.checkInEvents()
@@ -85,7 +87,7 @@ export default function GatePage() {
     setManualToken('')
   }
 
-  if (!events) return <p className="muted">{error ?? 'Ładowanie…'}</p>
+  if (!events) return error ? <p className="alert error" role="alert">{error}</p> : <p className="muted">Ładowanie…</p>
 
   const selected = events.find(e => e.id === eventId)
   // Never show the previous event's counter while the new one loads.
@@ -110,7 +112,8 @@ export default function GatePage() {
 
       {selected && (
         <>
-          <div className="gate-counter card" aria-live="polite">
+          {/* Not a live region: the poll would repeat the counter every few seconds over the verdicts. */}
+          <div className="gate-counter card">
             <span className="small muted">Wpuszczono</span>
             <strong>{stats ? `${stats.checkedIn} / ${stats.total}` : '–'}</strong>
             {stats && stats.total > 0 && (

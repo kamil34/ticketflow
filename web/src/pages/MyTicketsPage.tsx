@@ -6,10 +6,14 @@ import TicketCard from '../components/TicketCard'
 import TicketTransfer from '../components/TicketTransfer'
 import { formatDate } from '../format'
 import { groupByEvent } from '../tickets/grouping'
+import { useDocumentTitle } from '../useDocumentTitle'
 
 export default function MyTicketsPage() {
   const [tickets, setTickets] = useState<MyTicket[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // The passed-on ticket (and the focused form) disappears - say what happened (WCAG 4.1.3).
+  const [announcement, setAnnouncement] = useState('')
+  useDocumentTitle('Moje bilety')
 
   const load = useCallback(() => {
     api.myTickets().then(setTickets).catch((e: Error) => setError(e.message))
@@ -17,13 +21,19 @@ export default function MyTicketsPage() {
 
   useEffect(load, [load])
 
+  const transferred = (seatLabel: string) => {
+    setAnnouncement(`Bilet ${seatLabel} został przekazany.`)
+    load()
+  }
+
   const groups = useMemo(() => groupByEvent(tickets ?? []), [tickets])
 
-  if (!tickets) return <p className="muted">{error ?? 'Ładowanie…'}</p>
+  if (!tickets) return error ? <p className="alert error" role="alert">{error}</p> : <p className="muted">Ładowanie…</p>
 
   return (
     <section>
       <h1>Moje bilety</h1>
+      <p className="sr-only" role="status">{announcement}</p>
       {tickets.length === 0 && (
         <p className="muted">Nie masz aktywnych biletów. <Link to="/">Przeglądaj wydarzenia</Link></p>
       )}
@@ -51,7 +61,7 @@ export default function MyTicketsPage() {
                 >
                   {/* A passed-on ticket disappears from this list after the reload. */}
                   {!g.cancelled && t.checkedInAt === null && (
-                    <TicketTransfer ticketId={t.ticketId} seatLabel={t.seatLabel} onTransferred={load} />
+                    <TicketTransfer ticketId={t.ticketId} seatLabel={t.seatLabel} onTransferred={() => transferred(t.seatLabel)} />
                   )}
                 </TicketCard>
               ))}

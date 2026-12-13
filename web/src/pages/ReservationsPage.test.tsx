@@ -40,6 +40,19 @@ describe('ReservationsPage payment', () => {
     expect(api.checkout).not.toHaveBeenCalled()
   })
 
+  it('moves focus to the reservation heading and announces the payment', async () => {
+    vi.mocked(api.paymentConfig).mockResolvedValue({ provider: 'Simulated' })
+    vi.mocked(api.confirm).mockResolvedValue({ ...pending, status: 'Confirmed' })
+    const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
+
+    await user.click(await screen.findByRole('button', { name: 'Zapłać (symulacja)' }))
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Koncert' })).toHaveFocus()
+    const live = screen.getAllByRole('status').find(el => el.classList.contains('sr-only') && el.textContent)
+    expect(live).toHaveTextContent('Rezerwacja opłacona.')
+    expect(document.title).toBe('Moje rezerwacje · TicketFlow')
+  })
+
   it('sends the user to the Stripe checkout page', async () => {
     vi.mocked(api.paymentConfig).mockResolvedValue({ provider: 'Stripe' })
     vi.mocked(api.checkout).mockResolvedValue({ checkoutUrl: 'https://checkout.stripe.test/cs_1' })

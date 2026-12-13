@@ -97,6 +97,17 @@ describe('AccountPage', () => {
     expect(api.changePassword).not.toHaveBeenCalled()
   })
 
+  it('links the password rules and the live mismatch message to their inputs', async () => {
+    const { user } = renderPage()
+    expect(screen.getByLabelText('Nowe hasło')).toHaveAccessibleDescription('Co najmniej 8 znaków, w tym wielka litera i cyfra.')
+
+    await user.type(screen.getByLabelText('Nowe hasło'), 'Nowe1234')
+    await user.type(screen.getByLabelText('Powtórz nowe hasło'), 'Nowe')
+
+    expect(screen.getByLabelText('Powtórz nowe hasło')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Powtórz nowe hasło')).toHaveAccessibleDescription('Hasła nie są takie same.')
+  })
+
   it('explains a wrong current password', async () => {
     vi.mocked(api.changePassword).mockRejectedValue(
       new ApiError(400, { status: 400, title: 'Wrong password', code: 'Account.WrongPassword' }))

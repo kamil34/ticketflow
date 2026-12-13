@@ -103,3 +103,43 @@ describe('my tickets page', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/login')
   })
 })
+
+describe('page structure and focus', () => {
+  beforeEach(() => {
+    vi.mocked(api.getEvents).mockResolvedValue({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 })
+    vi.mocked(api.myTickets).mockResolvedValue([])
+  })
+
+  it('starts with a skip link that moves focus to the main content', async () => {
+    const { user } = renderWithProviders(<App />, { route: '/', path: '*', authUser: customer })
+
+    await user.tab()
+    const skip = screen.getByRole('link', { name: 'Przejdź do treści' })
+    expect(skip).toHaveFocus()
+    await user.keyboard('{Enter}')
+
+    expect(screen.getByRole('main')).toHaveFocus()
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/) // no route change
+  })
+
+  it('has labelled landmarks and marks the current page in the nav', () => {
+    renderWithProviders(<App />, { route: '/tickets', path: '*', authUser: customer })
+
+    expect(screen.getByRole('banner')).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Główna nawigacja' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Moje bilety' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'TicketFlow' })).toHaveAttribute('href', '/') // emoji hidden from the name
+  })
+
+  it('moves focus to the main content and updates the title after navigating', async () => {
+    const { user } = renderWithProviders(<App />, { route: '/', path: '*', authUser: customer })
+    expect(screen.getByRole('main')).not.toHaveFocus() // not on the first load
+    expect(document.title).toBe('Wydarzenia · TicketFlow')
+
+    await user.click(screen.getByRole('link', { name: 'Moje bilety' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Moje bilety' })).toBeInTheDocument()
+    expect(screen.getByRole('main')).toHaveFocus()
+    expect(document.title).toBe('Moje bilety · TicketFlow')
+  })
+})

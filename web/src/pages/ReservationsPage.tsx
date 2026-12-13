@@ -8,6 +8,7 @@ import TicketCard from '../components/TicketCard'
 import TicketTransfer from '../components/TicketTransfer'
 import { formatDate, formatMoney } from '../format'
 import { useEventsHub, type WaitlistOffer } from '../realtime/useEventsHub'
+import { useDocumentTitle } from '../useDocumentTitle'
 
 const STATUS_LABEL: Record<Reservation['status'], string> = {
   Pending: 'Oczekuje na płatność',
@@ -27,6 +28,15 @@ export default function ReservationsPage() {
   // Stripe sends the user back here with ?paid=<reservation id>; the webhook confirms the reservation moments later.
   const [searchParams] = useSearchParams()
   const paidId = searchParams.get('paid')
+  // Paying / cancelling removes the focused button: focus moves to the reservation's heading and the outcome is
+  // announced in a polite live region (WCAG 2.4.3, 4.1.3).
+  const [announcement, setAnnouncement] = useState('')
+  const headings = useRef(new Map<string, HTMLHeadingElement>())
+  const done = (id: string, message: string) => {
+    setAnnouncement(message)
+    headings.current.get(id)?.focus()
+  }
+  useDocumentTitle('Moje rezerwacje')
 
   useEffect(() => {
     // On failure assume the simulated flow; the server corrects us with Payment.CheckoutRequired if that's wrong.
@@ -61,7 +71,8 @@ export default function ReservationsPage() {
   }, [reservations])
 
   // After a transfer the passed-on ticket comes back marked as transferred, without its QR code.
-  const reloadTickets = useCallback((reservationId: string) => {
+  const reloadTickets = useCallback((reservationId: string, seatLabel: string) => {
+    setAnnouncement(`Bilet ${seatLabel} został przekazany.`)
     api.tickets(reservationId)
       .then(t => setTickets(prev => ({ ...prev, [reservationId]: t })))
       .catch((e: Error) => setError(e.message))
@@ -70,11 +81,12 @@ export default function ReservationsPage() {
   // Id of the reservation whose pay/cancel request is in flight - a double click must not send a second request.
   const [busyId, setBusyId] = useState<string | null>(null)
 
-  const act = async (action: (id: string) => Promise<Reservation>, id: string) => {
+  const cancel = async (id: string) => {
     setError(null)
     setBusyId(id)
     try {
-      await action(id)
+      await api.cancel(id)
+      done(id, 'Rezerwacja anulowana.')
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -103,6 +115,7 @@ export default function ReservationsPage() {
     setBusyId(id)
     try {
       await api.confirm(id)
+      done(id, 'Rezerwacja opłacona. Bilety pojawią się za chwilę.')
     } catch (e) {
       if (e instanceof ApiError && e.problem.code === 'Payment.CheckoutRequired') {
         // The config call failed and we guessed wrong: the server takes payments through Stripe.
@@ -117,21 +130,24 @@ export default function ReservationsPage() {
 
   const awaitingPayment = paidId !== null && reservations?.some(r => r.id === paidId && r.status === 'Pending')
 
-  if (!reservations) return <p className="muted">{error ?? 'Ładowanie…'}</p>
+  if (!reservations) return error ? <p className="alert error" role="alert">{error}</p> : <p className="muted">Ładowanie…</p>
 
   return (
     <section>
       <h1>Moje rezerwacje</h1>
+      <p className="sr-only" role="status">{announcement}</p>
       {offer && <OfferBanner offer={offer} showLink={false} onClose={() => setOffer(null)} />}
       {awaitingPayment && <p className="alert info" role="status">Płatność przyjęta - potwierdzenie rezerwacji pojawi się za chwilę.</p>}
-      {error && <p className="alert error">{error}</p>}
+      {error && <p className="alert error" role="alert">{error}</p>}
       {reservations.length === 0 && <p className="muted">Nie masz jeszcze rezerwacji.</p>}
       <div className="stack">
         {reservations.map(r => (
           <article key={r.id} className={`card reservation${r.fromWaitlist ? ' from-waitlist' : ''}`}>
             <header>
               <div>
-                <h2>{r.eventTitle}</h2>
+                <h2 tabIndex={-1} ref={el => { if (el) headings.current.set(r.id, el); else headings.current.delete(r.id) }}>
+                  {r.eventTitle}
+                </h2>
                 <p className="muted">{formatDate(r.eventStartsAt)} · miejsca {r.items.map(i => i.seatLabel).join(', ')}</p>
               </div>
               <div className="badges">
@@ -149,7 +165,7 @@ export default function ReservationsPage() {
                     <button className="primary" disabled={busyId === r.id || provider === null} onClick={() => pay(r.id)}>
                       {provider === 'Stripe' ? 'Zapłać kartą' : provider === 'Simulated' ? 'Zapłać (symulacja)' : 'Zapłać'}
                     </button>
-                    <button disabled={busyId === r.id} onClick={() => act(api.cancel, r.id)}>Anuluj</button>
+                    <button disabled={busyId === r.id} onClick={() => cancel(r.id)}>Anuluj</button>
                   </div>
                 </>
               )}
@@ -162,7 +178,7 @@ export default function ReservationsPage() {
                 {tickets[r.id].map(t => (
                   <TicketCard key={t.id} ticket={t} eventTitle={r.eventTitle} eventStartsAt={r.eventStartsAt}>
                     {!t.transferredAt && t.checkedInAt === null && (
-                      <TicketTransfer ticketId={t.id} seatLabel={t.seatLabel} onTransferred={() => reloadTickets(r.id)} />
+                      <TicketTransfer ticketId={t.id} seatLabel={t.seatLabel} onTransferred={() => reloadTickets(r.id, t.seatLabel)} />
                     )}
                   </TicketCard>
                 ))}

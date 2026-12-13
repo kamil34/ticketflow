@@ -71,7 +71,7 @@ export default function QrScanner({ onScan, paused = false }: Props) {
     }
   }, [])
 
-  if (error) return <p className="alert error">{error}</p>
+  if (error) return <p className="alert error" role="alert">{error}</p>
 
   return (
     <div className="scanner">

@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import type { UserRole } from '../api/types'
 import { useAuth } from '../auth/useAuth'
+import { useDocumentTitle } from '../useDocumentTitle'
 
 const WRONG_PASSWORD = 'Account.WrongPassword'
 
@@ -63,6 +64,9 @@ function ChangePasswordForm() {
   const [busy, setBusy] = useState(false)
 
   const mismatch = repeat !== '' && password !== repeat
+  const id = useId()
+  const hintId = `${id}-hint`
+  const mismatchId = `${id}-mismatch`
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -97,14 +101,15 @@ function ChangePasswordForm() {
       </label>
       <label>Nowe hasło
         <input type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8}
-          autoComplete="new-password" />
+          autoComplete="new-password" aria-describedby={hintId} />
       </label>
-      <span className="muted small">Co najmniej 8 znaków, w tym wielka litera i cyfra.</span>
+      <span id={hintId} className="muted small">Co najmniej 8 znaków, w tym wielka litera i cyfra.</span>
       <label>Powtórz nowe hasło
         <input type="password" value={repeat} onChange={e => setRepeat(e.target.value)} required
-          autoComplete="new-password" aria-invalid={mismatch} />
+          autoComplete="new-password" aria-invalid={mismatch}
+          aria-describedby={mismatch && !error ? mismatchId : undefined} />
       </label>
-      {mismatch && !error && <span className="field-error">Hasła nie są takie same.</span>}
+      {mismatch && !error && <span id={mismatchId} className="field-error">Hasła nie są takie same.</span>}
       {message && <p className="alert info" role="status">{message}</p>}
       {error && <p className="alert error" role="alert">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? 'Zapisywanie…' : 'Zmień hasło'}</button>
@@ -155,6 +160,7 @@ function LogoutEverywhere() {
 
 export default function AccountPage() {
   const { user } = useAuth()
+  useDocumentTitle('Moje konto')
   if (!user) return null // guarded by RequireAuth
 
   return (

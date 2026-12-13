@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { useDocumentTitle } from '../useDocumentTitle'
 
 export default function LoginPage() {
   const { login, register } = useAuth()
@@ -12,6 +13,7 @@ export default function LoginPage() {
   const [displayName, setDisplayName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  useDocumentTitle(mode === 'login' ? 'Logowanie' : 'Rejestracja')
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -34,7 +36,8 @@ export default function LoginPage() {
       <form onSubmit={submit}>
         {mode === 'register' && (
           <label>Imię / nick
-            <input value={displayName} onChange={e => setDisplayName(e.target.value)} required maxLength={100} />
+            <input value={displayName} onChange={e => setDisplayName(e.target.value)} required maxLength={100}
+              autoComplete="nickname" />
           </label>
         )}
         <label>E-mail
@@ -44,7 +47,7 @@ export default function LoginPage() {
           <input type="password" value={password} onChange={e => setPassword(e.target.value)} required
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
         </label>
-        {error && <p className="alert error">{error}</p>}
+        {error && <p className="alert error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{mode === 'login' ? 'Zaloguj' : 'Załóż konto'}</button>
       </form>
       {mode === 'login' && <Link to="/forgot-password">Nie pamiętasz hasła?</Link>}

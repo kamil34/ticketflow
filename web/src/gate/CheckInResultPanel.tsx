@@ -9,7 +9,7 @@ export default function CheckInResultPanel({ outcome }: { outcome: CheckInOutcom
   if (outcome.kind === 'admitted') {
     const { result } = outcome
     return (
-      <div className="gate-result ok" role="status" aria-live="assertive">
+      <div className="gate-result ok" role="status">
         <span className="gate-result-icon" aria-hidden>✓</span>
         <div>
           <strong className="gate-result-title">Wejście OK</strong>

@@ -36,4 +36,18 @@ describe('Countdown', () => {
     expect(screen.getByText('⏱ 00:00')).toBeInTheDocument()
     expect(onElapsed).toHaveBeenCalledOnce()
   })
+
+  it('is a non-live timer and announces only the last minute, once', () => {
+    render(<Countdown until="2030-01-01T12:01:02Z" />)
+    expect(screen.getByRole('timer')).toHaveAccessibleName('Czas na płatność: 1 min 2 s')
+    expect(screen.getByRole('timer')).not.toHaveAttribute('aria-live')
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+
+    tick(2_000)
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    tick(1_000)
+    expect(screen.getByRole('status')).toHaveTextContent('Została mniej niż minuta na płatność.')
+    tick(10_000)
+    expect(screen.getByRole('status')).toHaveTextContent('Została mniej niż minuta na płatność.') // same text, not re-read
+  })
 })

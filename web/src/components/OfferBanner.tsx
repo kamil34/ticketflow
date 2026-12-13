@@ -10,10 +10,10 @@ export default function OfferBanner({ offer, onClose, showLink = true }: {
   return (
     <div className="offer-banner" role="status">
       <span>
-        🎉 Zwolniły się miejsca z listy oczekujących ({offer.seatCount}) - trzymamy je dla Ciebie.
+        <span aria-hidden="true">🎉 </span>Zwolniły się miejsca z listy oczekujących ({offer.seatCount}) - trzymamy je dla Ciebie.
         {showLink && <> <Link to="/reservations">Zapłać teraz</Link></>}
       </span>
-      <button className="link" aria-label="Zamknij" onClick={onClose}>✕</button>
+      <button className="link" aria-label="Zamknij powiadomienie" onClick={onClose}><span aria-hidden="true">✕</span></button>
     </div>
   )
 }

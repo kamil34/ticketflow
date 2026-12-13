@@ -29,6 +29,7 @@ describe('ForgotPasswordPage', () => {
 
     expect(await screen.findByText(NEUTRAL)).toHaveAttribute('role', 'status')
     expect(api.requestPasswordReset).toHaveBeenCalledExactlyOnceWith('jan@example.com')
+    expect(screen.getByText(NEUTRAL)).toHaveFocus() // the form is gone - focus does not fall to <body>
     expect(screen.queryByLabelText('E-mail')).not.toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })

@@ -1,5 +1,5 @@
 import { act, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError } from '../api/client'
 import type { EventSeatMap, Seat } from '../api/types'
 import { formatMoney } from '../format'
@@ -40,7 +40,11 @@ async function renderEventPage(authUser = customer) {
   return view
 }
 
-const seatButton = (number: number) => screen.getByRole('gridcell', { name: String(number) })
+/** Seat buttons are named "Rząd A, miejsce 1, 101,00 zł, wolne" - row, number, price, status. */
+const seatButton = (number: number) =>
+  screen.getByRole('button', { name: new RegExp(`^Rząd A, miejsce ${number},`) })
+/** Unavailable seats stay focusable for the arrow-key navigation, so they are aria-disabled instead of disabled. */
+const expectUnavailable = (el: HTMLElement) => expect(el).toHaveAttribute('aria-disabled', 'true')
 const summary = () => screen.getByText(/Maks\. 6 miejsc/).closest('.summary') as HTMLElement
 
 describe('EventPage seat selection', () => {
@@ -75,7 +79,7 @@ describe('EventPage seat selection', () => {
 
     expect(seatButton(7)).toHaveAttribute('aria-pressed', 'false')
     expect(summary()).toHaveTextContent('A1, A2, A3, A4, A5, A6')
-    expect(seatButton(9)).toBeDisabled()
+    expectUnavailable(seatButton(9))
   })
 
   it('marks seats held by someone else and drops them from the selection', async () => {
@@ -85,7 +89,7 @@ describe('EventPage seat selection', () => {
 
     act(() => hub().onSeatsChanged?.({ eventId: 'e1', seatIds: ['a1'], status: 'Held' }))
 
-    expect(seatButton(1)).toBeDisabled()
+    expectUnavailable(seatButton(1))
     expect(seatButton(1)).toHaveClass('held')
     expect(summary()).toHaveTextContent('A2')
     expect(summary()).not.toHaveTextContent('A1')
@@ -133,7 +137,7 @@ describe('EventPage cancelled event', () => {
   const expectCancelledState = (reason: string) => {
     expect(screen.getByRole('alert')).toHaveTextContent('Wydarzenie odwołane')
     expect(screen.getByRole('alert')).toHaveTextContent(`Powód: ${reason}`)
-    expect(seatButton(1)).toBeDisabled()
+    expectUnavailable(seatButton(1))
     expect(screen.queryByRole('button', { name: 'Zarezerwuj' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Lista oczekujących' })).not.toBeInTheDocument()
   }
@@ -282,5 +286,111 @@ describe('EventPage editing', () => {
       'Wydarzenie zmienił w międzyczasie ktoś inny - sprawdź aktualne dane i spróbuj ponownie.')).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Zmienione przez innego admina' })).toBeInTheDocument()
     expect(api.getSeatMap).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('EventPage accessibility', () => {
+  beforeEach(() => {
+    vi.mocked(api.getSeatMap).mockReset().mockResolvedValue(structuredClone(seatMap))
+    vi.mocked(api.myWaitlistEntry).mockResolvedValue(null)
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  // The test harness's location probe is an <output> (role status) too; the seat announcements are the hidden one.
+  const liveRegion = () => screen.getAllByRole('status').find(el => el.classList.contains('sr-only'))!
+
+  it('names every seat with row, number, price and status and keeps the title format', async () => {
+    const { user } = await renderEventPage()
+
+    expect(seatButton(1)).toHaveAccessibleName(`Rząd A, miejsce 1, ${formatMoney(101)}, wolne`)
+    expect(seatButton(9)).toHaveAccessibleName(`Rząd A, miejsce 9, ${formatMoney(109)}, zarezerwowane`)
+    expect(seatButton(1)).toHaveAttribute('title', `A1 · ${formatMoney(101)}`)
+    expect(seatButton(1)).toHaveClass('seat')
+    expect(screen.getByRole('grid', { name: 'Mapa miejsc' })).toHaveAccessibleDescription(/Strzałki przenoszą/)
+
+    await user.click(seatButton(1))
+    expect(seatButton(1)).toHaveAccessibleName(`Rząd A, miejsce 1, ${formatMoney(101)}, wybrane`)
+    expect(seatButton(1)).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('makes the seat map a single Tab stop navigated with the arrow keys', async () => {
+    const { user } = await renderEventPage()
+    const seats = screen.getAllByRole('button', { name: /^Rząd A/ })
+    expect(seats.filter(s => s.tabIndex === 0)).toEqual([seatButton(1)])
+
+    await user.tab()
+    expect(seatButton(1)).toHaveFocus()
+    await user.keyboard('{ArrowRight}{ArrowRight}')
+    expect(seatButton(3)).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(seatButton(9)).toHaveFocus() // a held seat is reachable and announced, just not selectable
+    await user.keyboard(' ')
+    expect(seatButton(9)).toHaveAttribute('aria-pressed', 'false')
+    await user.keyboard('{Home}{ArrowLeft}')
+    expect(seatButton(1)).toHaveFocus()
+
+    await user.keyboard('{ArrowRight} ')
+    expect(seatButton(2)).toHaveAttribute('aria-pressed', 'true')
+    expect(seats.filter(s => s.tabIndex === 0)).toEqual([seatButton(2)]) // Tab comes back to the last seat
+  })
+
+  it('announces seats taken by others politely, batched into one message', async () => {
+    const { user } = await renderEventPage()
+    await user.click(seatButton(1))
+    expect(liveRegion()).toBeEmptyDOMElement()
+
+    vi.useFakeTimers()
+    act(() => hub().onSeatsChanged?.({ eventId: 'e1', seatIds: ['a1', 'a3'], status: 'Held' }))
+    act(() => hub().onSeatsChanged?.({ eventId: 'e1', seatIds: ['a4'], status: 'Sold' }))
+    act(() => hub().onSeatsChanged?.({ eventId: 'e1', seatIds: ['a9'], status: 'Sold' })) // held -> sold: not news
+    expect(liveRegion()).toBeEmptyDOMElement()
+
+    act(() => { vi.advanceTimersByTime(1500) })
+    expect(liveRegion()).toHaveTextContent(
+      'Ktoś inny zajął wybrane przez Ciebie miejsca: A1 - usunięto je z wyboru. Zajęte przez innych: A3, A4.')
+
+    act(() => hub().onSeatsChanged?.({ eventId: 'e1', seatIds: ['a3'], status: 'Available' }))
+    act(() => { vi.advanceTimersByTime(1500) })
+    expect(liveRegion()).toHaveTextContent('Zwolnione: A3.')
+  })
+
+  it('announces the seat limit instead of silently ignoring the click', async () => {
+    const { user } = await renderEventPage()
+    for (const n of [1, 2, 3, 4, 5, 6, 7]) await user.click(seatButton(n))
+
+    expect(liveRegion()).toHaveTextContent('Możesz wybrać maksymalnie 6 miejsc.')
+  })
+
+  it('moves focus into the inline forms and back to the button that opened them', async () => {
+    const { user } = await renderEventPage(admin)
+
+    await user.click(screen.getByRole('button', { name: 'Edytuj wydarzenie' }))
+    expect(screen.getByRole('form', { name: 'Edycja wydarzenia' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Nazwa')).toHaveFocus()
+    expect(screen.getByLabelText('Nazwa')).toBeRequired()
+    await user.click(screen.getByRole('button', { name: 'Anuluj' }))
+    expect(screen.getByRole('button', { name: 'Edytuj wydarzenie' })).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Odwołaj wydarzenie' }))
+    expect(screen.getByLabelText(/Powód odwołania/)).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Anuluj' }))
+    expect(screen.getByRole('button', { name: 'Odwołaj wydarzenie' })).toHaveFocus()
+  })
+
+  it('moves focus to the cancellation notice after the admin cancels the event', async () => {
+    vi.mocked(api.cancelEvent).mockResolvedValue(undefined)
+    const { user } = await renderEventPage(admin)
+
+    await user.click(screen.getByRole('button', { name: 'Odwołaj wydarzenie' }))
+    await user.type(screen.getByLabelText(/Powód odwołania/), 'Awaria')
+    await user.click(screen.getByRole('button', { name: 'Potwierdź odwołanie' }))
+
+    expect(screen.getByRole('alert')).toHaveFocus()
+  })
+
+  it('sets the page title to the event name', async () => {
+    await renderEventPage()
+
+    expect(document.title).toBe('Koncert testowy · TicketFlow')
   })
 })
