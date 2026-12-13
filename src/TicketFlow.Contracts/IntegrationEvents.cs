@@ -44,5 +44,8 @@ public sealed record PasswordResetRequestedV1(Guid UserId) : IntegrationEvent;
 public sealed record EventRescheduledV1(
     Guid EventId, DateTimeOffset OldStartsAt, DateTimeOffset NewStartsAt, string OldVenue, string NewVenue) : IntegrationEvent;
 
+/// <summary>A ticket holder should be reminded of an event that starts soon, at <paramref name="StartsAt"/>.</summary>
+public sealed record TicketReminderDueV1(Guid EventId, Guid UserId, DateTimeOffset StartsAt) : IntegrationEvent;
+
 /// <summary>A ticket was passed on; <paramref name="NewTicketId"/> is the recipient's new ticket.</summary>
 public sealed record TicketTransferredV1(Guid TicketId, Guid NewTicketId, Guid EventId, Guid FromUserId, Guid ToUserId) : IntegrationEvent;

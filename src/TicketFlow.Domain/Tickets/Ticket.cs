@@ -16,6 +16,9 @@ public sealed class Ticket : AggregateRoot
     /// <summary>...and accept tickets until this long after the start (late arrivals, multi-hour events).</summary>
     public static readonly TimeSpan CheckInClosesAfterStart = TimeSpan.FromHours(6);
 
+    /// <summary>Holders are reminded this long before the start.</summary>
+    public static readonly TimeSpan ReminderBeforeStart = TimeSpan.FromHours(24);
+
     private Ticket(Guid id, Guid reservationId, Guid eventId, Guid userId, Guid seatId, string seatLabel, decimal price, string code, DateTimeOffset issuedAt)
         : base(id)
     {
@@ -50,6 +53,9 @@ public sealed class Ticket : AggregateRoot
 
     /// <summary>The ticket this one was transferred from (null for a ticket issued from a reservation).</summary>
     public Guid? TransferredFromTicketId { get; private set; }
+
+    /// <summary>The start time the holder was reminded of. An event moved to another time differs again, so it gets a new reminder.</summary>
+    public DateTimeOffset? RemindedFor { get; private set; }
 
     public bool IsTransferred => TransferredAt is not null;
 
@@ -110,6 +116,40 @@ public sealed class Ticket : AggregateRoot
         return Result.Success();
     }
 
+    /// <summary>
+    /// Between a day before the start and the opening of the gates. Not later: a late reminder is no use, and marking
+    /// a ticket while it's being scanned would cost the gate a conflict.
+    /// </summary>
+    public static bool IsReminderDue(DateTimeOffset eventStartsAt, DateTimeOffset now) =>
+        now >= eventStartsAt - ReminderBeforeStart && now < eventStartsAt - CheckInOpensBeforeStart;
+
+    /// <summary>Marks a holder's tickets for an event as reminded; one domain event (one e-mail) for all of them.</summary>
+    /// <returns>False when there's nothing to remind of.</returns>
+    public static bool Remind(IReadOnlyList<Ticket> ticketsOfHolder, Event @event, DateTimeOffset now)
+    {
+        if (@event.IsCancelled || !IsReminderDue(@event.StartsAt, now))
+        {
+            return false;
+        }
+
+        // Bought or received within the last day: that e-mail was the reminder.
+        List<Ticket> due = [.. ticketsOfHolder.Where(t =>
+            t.EventId == @event.Id && !t.IsTransferred && !t.IsCheckedIn && t.RemindedFor != @event.StartsAt
+            && t.IssuedAt <= @event.StartsAt - ReminderBeforeStart)];
+        if (due.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var ticket in due)
+        {
+            ticket.RemindedFor = @event.StartsAt;
+        }
+
+        due[0].Raise(new TicketReminderDueDomainEvent(@event.Id, due[0].UserId, @event.StartsAt, now));
+        return true;
+    }
+
     private static string GenerateCode() => RandomNumberGenerator.GetString(CodeAlphabet, CodeLength);
 
     /// <summary>
@@ -159,6 +199,8 @@ public sealed class Ticket : AggregateRoot
         return transferred;
     }
 }
+
+public sealed record TicketReminderDueDomainEvent(Guid EventId, Guid UserId, DateTimeOffset StartsAt, DateTimeOffset OccurredAt) : IDomainEvent;
 
 public sealed record TicketTransferredDomainEvent(
     Guid TicketId, Guid NewTicketId, Guid EventId, Guid FromUserId, Guid ToUserId, DateTimeOffset OccurredAt) : IDomainEvent;

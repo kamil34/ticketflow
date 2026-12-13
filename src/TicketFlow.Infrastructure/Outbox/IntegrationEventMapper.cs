@@ -34,6 +34,7 @@ internal static class IntegrationEventMapper
         PasswordResetRequestedDomainEvent e => new PasswordResetRequestedV1(e.UserId) { OccurredAt = e.OccurredAt },
         TicketTransferredDomainEvent e => new TicketTransferredV1(e.TicketId, e.NewTicketId, e.EventId, e.FromUserId, e.ToUserId)
         { OccurredAt = e.OccurredAt },
+        TicketReminderDueDomainEvent e => new TicketReminderDueV1(e.EventId, e.UserId, e.StartsAt) { OccurredAt = e.OccurredAt },
         _ => null, // purely internal event, not published
     };
 }
