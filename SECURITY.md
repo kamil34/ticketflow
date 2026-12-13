@@ -42,6 +42,8 @@ time to fix it before going public.
   advertises a server version. An E2E test walks through the app and fails on any CSP violation.
 - **Sessions and passwords:** refresh tokens rotate with reuse detection; a password change or reset ends every
   other session; reset links are single-use, stored only as a hash and created by the worker, not the API.
+- **Audit log:** creating, editing and cancelling events and every admin or staff sign-in are recorded with the account,
+  IP address and time, in the same transaction as the change. A database trigger refuses updates and deletes.
 - **Idempotency keys** are scoped per user, so a key can never replay another user's response.
 - **Secrets:** none committed. Config comes from environment variables or Kubernetes Secrets. The values in
   `.env.example`, `docker-compose.yml` and `deploy/k8s` are local placeholders and must be replaced in any
