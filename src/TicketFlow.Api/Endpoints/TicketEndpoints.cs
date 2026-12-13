@@ -17,6 +17,16 @@ internal static class TicketEndpoints
             .Produces<IReadOnlyList<MyTicketDto>>()
             .WithSummary("Tickets of the current user, bought or received, with their QR tokens");
 
+        group.MapGet("/{ticketId:guid}/calendar.ics", async (
+                Guid ticketId,
+                IQueryHandler<GetTicketCalendarQuery, CalendarFile> handler,
+                CancellationToken ct) =>
+            (await handler.Handle(new GetTicketCalendarQuery(ticketId), ct))
+                .Match(file => TypedResults.File(System.Text.Encoding.UTF8.GetBytes(file.Content), "text/calendar; charset=utf-8", file.FileName)))
+            .Produces(StatusCodes.Status200OK, contentType: "text/calendar")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithSummary("The ticket's event as an .ics file (Google, Apple, Outlook calendars)");
+
         group.MapPost("/{ticketId:guid}/transfer", async (
                 Guid ticketId,
                 TransferTicketRequest request,
