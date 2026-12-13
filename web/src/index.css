@@ -394,3 +394,15 @@ select {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* Audit log */
+.audit-filter { width: auto; max-width: 100%; }
+.audit-row-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .25rem 1rem; }
+.audit-row-head h2 { margin: 0; font-size: 1.05rem; }
+.audit-row-head p { margin: .2rem 0 0; }
+.audit-details { overflow-wrap: anywhere; } /* titles and reasons are typed by people */
+.audit-link { color: var(--primary); text-decoration: underline; }
+.audit-time { white-space: nowrap; }
+@media (max-width: 40rem) {
+  .audit-row-head { flex-direction: column-reverse; }
+}

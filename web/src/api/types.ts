@@ -184,6 +184,19 @@ export interface CheckInStats {
 }
 
 /** Admin sales overview: one row per upcoming event, then events that started in the last 30 days. */
+export interface AuditEntry {
+  id: string
+  occurredAt: string
+  action: string
+  actorId: string
+  /** Null when the account no longer exists. */
+  actorName: string | null
+  actorEmail: string | null
+  subjectId: string | null
+  details: string
+  ipAddress: string | null
+}
+
 export interface SalesOverviewItem {
   eventId: string
   title: string

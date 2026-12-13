@@ -48,6 +48,14 @@ test.describe('Admin', () => {
       await expect(seat(page, 'A7')).toHaveCount(0)
       await expect(seat(page, 'B1')).toHaveAttribute('title', /^B1 · 80,00\s*zł$/)
     })
+
+    await test.step('the audit log says who created it', async () => {
+      await page.getByRole('link', { name: 'Dziennik' }).click()
+      await page.getByLabel('Rodzaj wpisu').selectOption({ label: 'Utworzenie wydarzenia' })
+      const entry = page.getByRole('listitem').filter({ hasText: title })
+      await expect(entry).toContainText('16 seats')
+      await expect(entry).toContainText(ADMIN_USER.email)
+    })
   })
 
   test('customer has no admin link and cannot open the admin page', async ({ customerPage: page }) => {

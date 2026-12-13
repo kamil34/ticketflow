@@ -3,6 +3,7 @@ import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import type { UserRole } from './api/types'
 import { useAuth } from './auth/useAuth'
 import AccountPage from './pages/AccountPage'
+import AuditLogPage from './pages/AuditLogPage'
 import CreateEventPage from './pages/CreateEventPage'
 import EventPage from './pages/EventPage'
 import EventSalesPage from './pages/EventSalesPage'
@@ -67,6 +68,7 @@ export default function App() {
           {user && <NavLink to="/tickets">Moje bilety</NavLink>}
           {user?.role === 'Admin' && <NavLink to="/admin/events/new">Nowe wydarzenie</NavLink>}
           {user?.role === 'Admin' && <NavLink to="/admin/sales">Sprzedaż</NavLink>}
+          {user?.role === 'Admin' && <NavLink to="/admin/audit">Dziennik</NavLink>}
           {user && GATE_ROLES.includes(user.role) && <NavLink to="/gate">Bramka</NavLink>}
           {user && <NavLink to="/account">Moje konto</NavLink>}
           {user
@@ -87,6 +89,7 @@ export default function App() {
           <Route path="/admin/events/new" element={<RequireAdmin><CreateEventPage /></RequireAdmin>} />
           <Route path="/admin/sales" element={<RequireAdmin><SalesOverviewPage /></RequireAdmin>} />
           <Route path="/admin/sales/:eventId" element={<RequireAdmin><EventSalesPage /></RequireAdmin>} />
+          <Route path="/admin/audit" element={<RequireAdmin><AuditLogPage /></RequireAdmin>} />
           <Route
             path="/gate"
             element={<RequireAuth><RequireRole roles={GATE_ROLES}><GatePage /></RequireRole></RequireAuth>}

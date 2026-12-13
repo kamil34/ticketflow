@@ -1,5 +1,5 @@
 import type {
-  AuthResponse, ChangePasswordResult, CheckInEvent, CheckInResult, CheckInStats, CreatedResource, CreateEventRequest, EventSales, EventSeatMap,
+  AuditEntry, AuthResponse, ChangePasswordResult, CheckInEvent, CheckInResult, CheckInStats, CreatedResource, CreateEventRequest, EventSales, EventSeatMap,
   Checkout, EventSummary, MyTicket, PagedResult, PaymentConfig, ProblemDetails, Reservation, SalesOverviewItem, Ticket, UpdateEventRequest,
   User, WaitlistEntry,
 } from './types'
@@ -277,4 +277,7 @@ export const api = {
   /** Admin: sales report of one event; 404 when it does not exist. */
   adminEventSales: (eventId: string) =>
     request<EventSales>(`/api/admin/events/${encodeURIComponent(eventId)}/sales`),
+  /** Admin: who changed what, newest first. An empty action means all of them. */
+  adminAudit: (action = '', page = 1) =>
+    request<PagedResult<AuditEntry>>(`/api/admin/audit?${new URLSearchParams({ action, page: String(page) })}`),
 }
