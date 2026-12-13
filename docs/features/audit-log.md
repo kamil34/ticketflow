@@ -13,15 +13,17 @@ Who created, edited or cancelled an event, and when an admin or staff account si
 - **Same transaction.** The handler adds the entry to the `DbContext` before its `SaveChanges`, so a change is never
   stored without its entry, and a lost race (`409`) leaves no entry behind.
 - **Only real changes.** An edit lists the fields that changed, old and new value. Saving the form unchanged records nothing.
-- **Append-only.** A trigger on `audit_entries` refuses `UPDATE`, `DELETE` and `TRUNCATE`.
+- **Append-only.** The app's database account has no right to change entries, and a trigger on `audit_entries`
+  refuses `UPDATE`, `DELETE` and `TRUNCATE` from everyone.
 - **Who.** The account id from the access token and the client IP (from the trusted proxy's `X-Forwarded-For`). There is no foreign
   key to `users`, so the history outlives an account. Name and e-mail are read from the account when the log is shown.
 - **Not recorded:** customers' own actions, passwords and tokens.
 
 ## Limits
 
-The app connects as the owner of the table, so whoever has its database password can drop the trigger. Protecting
-against that needs a separate database role or shipping the entries elsewhere. Entries hold IP addresses
+The app's [database account](database-account.md) can only read and add entries, and the trigger stops the owner from changing
+them by accident. Whoever has the owner's password (only the migration step does) can still drop the trigger; protecting
+against that needs shipping the entries elsewhere. Entries hold IP addresses
 of admin and staff accounts and are kept forever; there's no retention job yet.
 
 ## Tests
