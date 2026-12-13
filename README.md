@@ -155,7 +155,7 @@ docker compose up --build
 - Mailpit (ticket e-mails): http://localhost:8025
 - Jaeger (traces): http://localhost:16686
 
-Demo accounts (seeded): `demo@ticketflow.local` / `Demo1234!`, admin: `admin@ticketflow.local` / `Admin123!`, gate staff: `staff@ticketflow.local` / `Staff123!`.
+Demo accounts (seeded in Development only): `demo@ticketflow.local` / `Demo1234!`, admin: `admin@ticketflow.local` / `Admin123!`, gate staff: `staff@ticketflow.local` / `Staff123!`. A deployment never gets these admin and staff passwords: it seeds those accounts only with passwords from its secrets.
 
 To see the real-time part, open the same event in two browser windows (one incognito, two different users)
 and reserve a seat in one. It turns yellow in the other right away.

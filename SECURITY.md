@@ -46,9 +46,18 @@ time to fix it before going public.
 - **Secrets:** none committed. Config comes from environment variables or Kubernetes Secrets. The values in
   `.env.example`, `docker-compose.yml` and `deploy/k8s` are local placeholders and must be replaced in any
   real deployment.
-- **Containers:** .NET images run as the non-root `app` user on minimal ASP.NET runtime images.
+- **Containers:** .NET images run as the non-root `app` user on minimal ASP.NET runtime images; the web image is
+  `nginx-unprivileged` (uid 101, port 8080). In Kubernetes the pods run non-root with a read-only root filesystem,
+  no capabilities and the RuntimeDefault seccomp profile; NetworkPolicies deny ingress by default and open only the
+  paths the app uses; the JWT and QR signing keys sit in a Secret only the API mounts.
+- **Demo accounts:** the admin and staff passwords in the README work in Development only. A deployment seeds those
+  accounts only with passwords from its secrets, or not at all.
+- **Logs:** SignalR's WebSocket carries the access token in the query string, so nginx keeps `/hubs/` out of its
+  access log; the API's request log has paths without query strings; tokens carry no e-mail.
+- **Limits:** request bodies up to 1 MB, length limits on every text input, rate limits on auth, session (refresh,
+  logout; generous, since every page load refreshes and users may share an IP) and reservation endpoints, at most 10 watched events per SignalR connection.
 - **Supply chain:** CodeQL on every PR and weekly, Dependabot for NuGet, npm, GitHub Actions and Docker base
-  images, and least-privilege `GITHUB_TOKEN` permissions in workflows.
+  images, GitHub Actions pinned to commit SHAs, and least-privilege `GITHUB_TOKEN` permissions in workflows.
 
 ## Out of scope
 
