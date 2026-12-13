@@ -176,7 +176,7 @@ export default function ReservationsPage() {
             {tickets[r.id] && r.status !== 'Refunded' && (
               <ul className="tickets">
                 {tickets[r.id].map(t => (
-                  <TicketCard key={t.id} ticket={t} eventTitle={r.eventTitle} eventStartsAt={r.eventStartsAt}>
+                  <TicketCard key={t.id} ticketId={t.id} ticket={t} eventTitle={r.eventTitle} eventStartsAt={r.eventStartsAt}>
                     {!t.transferredAt && t.checkedInAt === null && (
                       <TicketTransfer ticketId={t.id} seatLabel={t.seatLabel} onTransferred={() => reloadTickets(r.id, t.seatLabel)} />
                     )}

@@ -45,4 +45,15 @@ describe('TicketCard', () => {
     expect(screen.getByText('Od: Anna')).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /Kod QR/ })).not.toBeInTheDocument()
   })
+
+  it('offers "add to calendar" on a valid, unused ticket only', () => {
+    const { rerender } = render(<TicketCard ticketId="t1" ticket={ticket} eventTitle="Koncert" eventStartsAt="2026-11-20T19:00:00Z" />)
+    expect(screen.getByRole('button', { name: 'Dodaj do kalendarza: bilet A3' })).toBeInTheDocument()
+
+    rerender(<TicketCard ticketId="t1" ticket={{ ...ticket, checkedInAt: '2026-11-20T18:00:00Z' }} eventTitle="Koncert" eventStartsAt="2026-11-20T19:00:00Z" />)
+    expect(screen.queryByRole('button', { name: /Dodaj do kalendarza/ })).not.toBeInTheDocument()
+
+    rerender(<TicketCard ticketId="t1" ticket={{ ...ticket, transferredAt: '2026-11-19T10:00:00Z', qrToken: '' }} eventTitle="Koncert" eventStartsAt="2026-11-20T19:00:00Z" />)
+    expect(screen.queryByRole('button', { name: /Dodaj do kalendarza/ })).not.toBeInTheDocument()
+  })
 })

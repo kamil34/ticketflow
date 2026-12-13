@@ -52,6 +52,7 @@ export default function MyTicketsPage() {
               {g.tickets.map(t => (
                 <TicketCard
                   key={t.ticketId}
+                  ticketId={t.ticketId}
                   ticket={t}
                   eventTitle={t.eventTitle}
                   eventStartsAt={t.startsAt}

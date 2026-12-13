@@ -180,6 +180,28 @@ const sessionPost = <T>(path: string, body?: unknown) =>
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 
+/**
+ * Saves a file from an endpoint that needs the bearer token. A plain link can't send it (the access token only
+ * lives in memory), so the file is fetched and handed to the browser as a blob download.
+ */
+async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const token = await getFreshAccessToken()
+  const response = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  if (!response.ok) {
+    const problem: ProblemDetails = await response.json().catch(() => ({ status: response.status }))
+    throw new ApiError(response.status, problem)
+  }
+
+  const disposition = response.headers.get('Content-Disposition') ?? ''
+  const name = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? fallbackName
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 export const api = {
   login: (email: string, password: string) => authPost<AuthResponse>('/api/auth/login', { email, password }),
   register: (email: string, password: string, displayName: string) =>
@@ -219,6 +241,8 @@ export const api = {
   confirm: (id: string) => idempotentPost<Reservation>(`/api/reservations/${id}/confirm`),
   cancel: (id: string) => post<Reservation>(`/api/reservations/${id}/cancel`),
   paymentConfig: () => request<PaymentConfig>('/api/payments/config'),
+  /** "Add to calendar": the ticket's event as an .ics file. */
+  downloadTicketCalendar: (ticketId: string) => downloadFile(`/api/tickets/${ticketId}/calendar.ics`, 'ticketflow.ics'),
   /** Stripe only: URL of the hosted checkout page to send the user to. */
   checkout: (id: string) => idempotentPost<Checkout>(`/api/reservations/${id}/checkout`),
   tickets: (id: string) => request<Ticket[]>(`/api/reservations/${id}/tickets`),

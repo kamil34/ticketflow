@@ -363,4 +363,27 @@ describe('api client', () => {
     const keys = fetchMock.mock.calls.map(([, init]) => headerOf(init, 'Idempotency-Key'))
     expect(keys[0]).not.toBe(keys[1])
   })
+
+  it('downloads the ticket calendar with the bearer token and the file name from the server', async () => {
+    tokenStore.set(jwt(600))
+    fetchMock.mockResolvedValue(new Response('BEGIN:VCALENDAR', {
+      status: 200,
+      headers: { 'Content-Type': 'text/calendar', 'Content-Disposition': 'attachment; filename="ticketflow-A1-20301231.ics"' },
+    }))
+    const createUrl = vi.fn(() => 'blob:ics')
+    const revokeUrl = vi.fn()
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl }))
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe('ticketflow-A1-20301231.ics')
+      expect(this.href).toBe('blob:ics')
+    })
+
+    await api.downloadTicketCalendar('t1')
+
+    expect(lastRequest().url).toBe('/api/tickets/t1/calendar.ics')
+    expect(lastRequest().headers.get('Authorization')).toMatch(/^Bearer /)
+    expect(click).toHaveBeenCalledOnce()
+    expect(revokeUrl).toHaveBeenCalledWith('blob:ics')
+    click.mockRestore()
+  })
 })

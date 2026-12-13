@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, openEvent, reservationCard, seat, test } from '../fixtures/test'
 
 test.describe('Purchase', () => {
@@ -40,6 +41,14 @@ test.describe('Purchase', () => {
         // A ticket card has more than one <code> (ticket code and QR token) - any of them must be non-empty.
         await expect(ticket.locator('code').first()).toHaveText(/\S{6,}/)
       }
+    })
+
+    await test.step('a ticket can be added to the calendar (.ics download)', async () => {
+      const downloading = page.waitForEvent('download')
+      await card.getByRole('button', { name: 'Dodaj do kalendarza: bilet A1' }).click()
+      const download = await downloading
+      expect(download.suggestedFilename()).toMatch(/\.ics$/)
+      expect(await readFile(await download.path(), 'utf8')).toContain('BEGIN:VCALENDAR')
     })
 
     await test.step('seats are sold on the seat map', async () => {
