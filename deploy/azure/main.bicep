@@ -111,8 +111,16 @@ param webMinReplicas int = 0
 @minValue(1)
 param workerReplicas int = 1
 
-@description('Seed demo users/events when the migration job runs (portfolio demo).')
-param seedDemoData bool = true
+@description('Seed demo events and the demo customer when the migration job runs. Admin and staff accounts are created only with seedAdminPassword / seedStaffPassword - the demo passwords in the README never reach a deployment.')
+param seedDemoData bool = false
+
+@description('Password of the seeded admin account (12+ chars). Empty = no admin account is seeded.')
+@secure()
+param seedAdminPassword string = ''
+
+@description('Password of the seeded gate staff account (12+ chars). Empty = no staff account is seeded.')
+@secure()
+param seedStaffPassword string = ''
 
 @description('Deploy a Redis container app (internal TCP 6379) as the shared HybridCache L2 and pass ConnectionStrings__Redis to the API. Without it each API replica caches in memory only.')
 param deployRedis bool = false
@@ -126,6 +134,11 @@ param smtpPort int = 25
 
 @description('Optional OTLP endpoint (e.g. an OpenTelemetry Collector forwarding to Application Insights). Empty = tracing export off.')
 param otlpEndpoint string = ''
+
+@description('Proxies in front of the API whose X-Forwarded-For entries are trusted (ForwardedHeaders:ForwardLimit). Check the client IP the API logs after the first deployment and set the real hop count - never more.')
+@minValue(1)
+@maxValue(5)
+param forwardLimit int = 1
 
 @description('Log Analytics daily ingestion cap in GB.')
 param logDailyCapGb string = '0.5'
@@ -226,7 +239,9 @@ module keyVault 'modules/keyVault.bicep' = {
           }
         : {},
       useRegistryCredentials ? { 'registry-password': registryPassword } : {},
-      useStripe ? { 'stripe-secret-key': stripeSecretKey, 'stripe-webhook-secret': stripeWebhookSecret } : {}
+      useStripe ? { 'stripe-secret-key': stripeSecretKey, 'stripe-webhook-secret': stripeWebhookSecret } : {},
+      empty(seedAdminPassword) ? {} : { 'seed-admin-password': seedAdminPassword },
+      empty(seedStaffPassword) ? {} : { 'seed-staff-password': seedStaffPassword }
     )
   }
 }
@@ -243,7 +258,16 @@ var kvRef = {
   registry: { name: 'registry-password', keyVaultUrl: '${vaultUri}secrets/registry-password' }
   stripeKey: { name: 'stripe-secret-key', keyVaultUrl: '${vaultUri}secrets/stripe-secret-key' }
   stripeWebhook: { name: 'stripe-webhook-secret', keyVaultUrl: '${vaultUri}secrets/stripe-webhook-secret' }
+  seedAdmin: { name: 'seed-admin-password', keyVaultUrl: '${vaultUri}secrets/seed-admin-password' }
+  seedStaff: { name: 'seed-staff-password', keyVaultUrl: '${vaultUri}secrets/seed-staff-password' }
 }
+
+// Only the migration job seeds, so only it gets these.
+var seedSecrets = concat(empty(seedAdminPassword) ? [] : [kvRef.seedAdmin], empty(seedStaffPassword) ? [] : [kvRef.seedStaff])
+var seedEnv = concat(
+  empty(seedAdminPassword) ? [] : [{ name: 'Seed__AdminPassword', secretRef: kvRef.seedAdmin.name }],
+  empty(seedStaffPassword) ? [] : [{ name: 'Seed__StaffPassword', secretRef: kvRef.seedStaff.name }]
+)
 
 var registrySecrets = useRegistryCredentials ? [kvRef.registry] : []
 var registries = useRegistryCredentials
@@ -350,6 +374,7 @@ var apiEnv = concat(
     { name: 'Jwt__SigningKey', secretRef: kvRef.jwt.name }
     { name: 'Tickets__SigningKey', secretRef: kvRef.tickets.name } // API only - the worker never gets it
     { name: 'Database__MigrateOnStartup', value: 'false' } // the migration job owns schema changes
+    { name: 'ForwardedHeaders__ForwardLimit', value: string(forwardLimit) }
     { name: 'OTEL_SERVICE_NAME', value: 'ticketflow-api' }
   ],
   deployRedis ? [{ name: 'ConnectionStrings__Redis', secretRef: kvRef.redisConnection.name }] : [],
@@ -435,9 +460,9 @@ module web 'modules/containerApp.bicep' = {
     keyVaultSecrets: registrySecrets
     // nginx proxies /api and /hubs to the API app (rendered from web/nginx.conf.template).
     env: [{ name: 'API_UPSTREAM', value: 'https://${api.outputs.fqdn}' }]
-    ingress: { external: true, transport: 'auto', targetPort: 80, allowInsecure: false }
+    ingress: { external: true, transport: 'auto', targetPort: 8080, allowInsecure: false }
     probes: [
-      { type: 'Readiness', httpGet: { path: '/', port: 80 }, periodSeconds: 10 }
+      { type: 'Readiness', httpGet: { path: '/', port: 8080 }, periodSeconds: 10 }
     ]
     minReplicas: webMinReplicas
     maxReplicas: 2
@@ -455,7 +480,7 @@ module migrationJob 'modules/migrationJob.bicep' = {
     identityId: keyVault.outputs.identityId
     image: migrationImage
     registries: registries
-    keyVaultSecrets: concat([kvRef.postgres, kvRef.rabbitmq, kvRef.jwt, kvRef.tickets], registrySecrets)
+    keyVaultSecrets: concat([kvRef.postgres, kvRef.rabbitmq, kvRef.jwt, kvRef.tickets], registrySecrets, seedSecrets)
     env: concat(dotnetEnv, [
       { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
       // Same host as the API, whose options are validated on start-up.
@@ -463,7 +488,7 @@ module migrationJob 'modules/migrationJob.bicep' = {
       { name: 'Tickets__SigningKey', secretRef: kvRef.tickets.name }
       { name: 'Database__MigrateOnStartup', value: 'true' }
       { name: 'Database__Seed', value: string(seedDemoData) }
-    ])
+    ], seedEnv)
   }
 }
 

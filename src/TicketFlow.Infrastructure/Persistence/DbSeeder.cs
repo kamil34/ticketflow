@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Domain.Events;
@@ -6,9 +8,22 @@ using TicketFlow.Domain.Users;
 
 namespace TicketFlow.Infrastructure.Persistence;
 
-/// <summary>Demo data for local development (admin, customer and gate staff accounts and a few events).</summary>
-public sealed class DbSeeder(TicketFlowDbContext db, IPasswordHasher passwordHasher, TimeProvider clock, ILogger<DbSeeder> logger)
+/// <summary>
+/// Demo data: a customer, an admin, a gate staff account and a few events. The admin and staff passwords below are
+/// public (README), so they're only used in Development and Testing. Anywhere else those two accounts are created
+/// only with passwords from configuration (Seed:AdminPassword / Seed:StaffPassword, e.g. from Key Vault) - a deployed
+/// demo must not have an admin whose password is in the repository.
+/// </summary>
+public sealed class DbSeeder(
+    TicketFlowDbContext db,
+    IPasswordHasher passwordHasher,
+    TimeProvider clock,
+    IHostEnvironment environment,
+    IConfiguration configuration,
+    ILogger<DbSeeder> logger)
 {
+    private const int MinConfiguredPasswordLength = 12;
+
     public const string AdminEmail = "admin@ticketflow.local";
     public const string AdminPassword = "Admin123!";
     public const string DemoEmail = "demo@ticketflow.local";
@@ -23,7 +38,11 @@ public sealed class DbSeeder(TicketFlowDbContext db, IPasswordHasher passwordHas
 
         if (!await db.Users.AnyAsync(cancellationToken))
         {
-            AddUser(AdminEmail, "Admin", UserRole.Admin, AdminPassword, now);
+            if (PasswordFor("Seed:AdminPassword", AdminPassword) is { } adminPassword)
+            {
+                AddUser(AdminEmail, "Admin", UserRole.Admin, adminPassword, now);
+            }
+
             AddUser(DemoEmail, "Demo User", UserRole.Customer, DemoPassword, now);
 
             AddEvent("Symfonia Nowego Swiata", "Filharmonia Narodowa, Warszawa", now.AddDays(14),
@@ -36,13 +55,39 @@ public sealed class DbSeeder(TicketFlowDbContext db, IPasswordHasher passwordHas
         }
 
         // The staff account came with the check-in feature - checked on its own so existing dev databases get it too.
-        if (!await db.Users.AnyAsync(u => u.Email == StaffEmail, cancellationToken))
+        if (!await db.Users.AnyAsync(u => u.Email == StaffEmail, cancellationToken)
+            && PasswordFor("Seed:StaffPassword", StaffPassword) is { } staffPassword)
         {
-            AddUser(StaffEmail, "Gate Staff", UserRole.Staff, StaffPassword, now);
+            AddUser(StaffEmail, "Gate Staff", UserRole.Staff, staffPassword, now);
             logger.LogInformation("Seeding gate staff account: {Staff}", StaffEmail);
         }
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>The configured password, or the public demo one in Development/Testing, or null = don't create the account.</summary>
+    private string? PasswordFor(string key, string demoPassword)
+    {
+        var password = ResolvePassword(
+            key, configuration[key], demoPassword, environment.IsDevelopment() || environment.IsEnvironment("Testing"));
+        if (password is null)
+        {
+            logger.LogWarning("{Key} is not set - the privileged demo account is not created outside Development", key);
+        }
+
+        return password;
+    }
+
+    internal static string? ResolvePassword(string key, string? configured, string demoPassword, bool isDevelopment)
+    {
+        if (!string.IsNullOrEmpty(configured))
+        {
+            return configured.Length >= MinConfiguredPasswordLength
+                ? configured
+                : throw new InvalidOperationException($"{key} must be at least {MinConfiguredPasswordLength} characters.");
+        }
+
+        return isDevelopment ? demoPassword : null;
     }
 
     private void AddUser(string email, string name, UserRole role, string password, DateTimeOffset now)

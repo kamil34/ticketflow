@@ -299,9 +299,14 @@ PostgreSQL, so they're not affected.
 
 - First deployment: RBAC propagation for the managed identity can lag a few minutes. If a container app
   can't resolve a Key Vault secret, run the workflow again.
-- Client IP behind two proxies: web (nginx) -> Container Apps ingress -> api means `X-Forwarded-For` has more
-  than one hop. The API trusts forwarded headers with the default forward limit, so per-IP rate limiting
-  may see a proxy IP. Check this after the first deployment.
+- Client IP behind several proxies: browser -> Container Apps ingress -> web (nginx) -> Container Apps ingress -> api
+  means `X-Forwarded-For` has more than one hop. With the default `forwardLimit = 1` the API takes the right-most
+  entry, which may be a proxy, so every user would share one rate-limit bucket. After the first deployment check
+  the client IP the API logs and set `forwardLimit` to the real number of hops - not more, or a client could put a
+  fake IP into the header and dodge the per-IP limits.
+- Demo accounts: `seedDemoData` is off by default. When on, it seeds the events and the demo customer; the admin and
+  gate staff accounts only with `SEED_ADMIN_PASSWORD` / `SEED_STAFF_PASSWORD` (12+ chars, environment secrets). The
+  passwords in the main README are for local Development only and never reach a deployment.
 - Docker Hub limits: `rabbitmq`, `redis` and `mailpit` come from Docker Hub, which rate-limits anonymous
   pulls. Mirror them to GHCR or ACR if it becomes a problem.
 - Budget start date: a new budget starts on the first day of the current month. On later runs the workflow

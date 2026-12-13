@@ -37,7 +37,10 @@ param apiMinReplicas = 1
 param apiMaxReplicas = 2
 param webMinReplicas = 0
 param workerReplicas = 1
-param seedDemoData = true
+param seedDemoData = bool(readEnvironmentVariable('SEED_DEMO_DATA', 'false'))
+// Admin / staff of a seeded demo: only with these (12+ chars, from GitHub environment secrets).
+param seedAdminPassword = readEnvironmentVariable('SEED_ADMIN_PASSWORD', '')
+param seedStaffPassword = readEnvironmentVariable('SEED_STAFF_PASSWORD', '')
 
 // Optional components.
 param deployRedis = bool(readEnvironmentVariable('DEPLOY_REDIS', 'false'))
