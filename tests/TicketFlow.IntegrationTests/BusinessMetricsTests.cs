@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
 using TicketFlow.Application.Reservations;
 using TicketFlow.Infrastructure.Telemetry;
 using static TicketFlow.IntegrationTests.TestHelpers;
@@ -59,4 +60,46 @@ public sealed class BusinessMetricsTests : IDisposable
         Assert.Contains(_measurements, m => m is { Name: "ticketflow.reservations", Status: "confirmed" });
         Assert.Contains(_measurements, m => m.Name == "ticketflow.revenue" && m.Value == (double)seat.Price);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExplicitTransaction_CountsOnCommitOnly(bool commit)
+    {
+        var map = await CreateEventAsync(_factory, seats: 1, price: commit ? 71.31m : 71.32m); // the listener sees the whole process, so a price no other test uses
+        using var client = await _factory.CreateAuthenticatedClientAsync();
+        var seat = map.Seats[0];
+        var dto = await (await client.PostAsJsonAsync("/api/reservations", new CreateReservationCommand(map.Id, [seat.Id]), Ct)).ReadAsync<ReservationDto>();
+
+        await _factory.WithDbAsync(async db =>
+        {
+            await using (var transaction = await db.BeginTransactionAsync(Ct))
+            {
+                var reservation = await db.Reservations.Include(r => r.Items).SingleAsync(r => r.Id == dto.Id, Ct);
+                var seats = await db.Seats.Where(s => s.Id == seat.Id).ToListAsync(Ct);
+                Assert.True(reservation.Confirm(seats, DateTimeOffset.UtcNow).IsSuccess);
+                await db.SaveChangesAsync(Ct);
+                Assert.Equal(0, RevenueOf(seat.Price)); // saved, but a later step may still fail
+
+                if (commit)
+                {
+                    await transaction.CommitAsync(Ct);
+                }
+                else
+                {
+                    await transaction.RollbackAsync(Ct);
+                }
+            }
+
+            // The next transaction on the same context must not count the first one's leftovers (again).
+            await using var next = await db.BeginTransactionAsync(Ct);
+            await next.CommitAsync(Ct);
+            return true;
+        });
+
+        Assert.Equal(commit ? 1 : 0, RevenueOf(seat.Price));
+    }
+
+    private int RevenueOf(decimal price) =>
+        _measurements.Count(m => m.Name == "ticketflow.revenue" && m.Value == (double)price);
 }

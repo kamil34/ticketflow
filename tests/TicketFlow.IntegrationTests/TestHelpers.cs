@@ -10,11 +10,11 @@ internal static class TestHelpers
     public static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>Creates a fresh event so tests never compete for the same seats.</summary>
-    public static async Task<EventSeatMapDto> CreateEventAsync(ApiFactory factory, int seats = 10)
+    public static async Task<EventSeatMapDto> CreateEventAsync(ApiFactory factory, int seats = 10, decimal price = 50m)
     {
         using var admin = await factory.CreateAdminClientAsync();
         var command = new CreateEventCommand(
-            $"Test event {Guid.NewGuid():N}", "Test venue", DateTimeOffset.UtcNow.AddDays(7), [new SeatRowDefinition("A", seats, 50m)]);
+            $"Test event {Guid.NewGuid():N}", "Test venue", DateTimeOffset.UtcNow.AddDays(7), [new SeatRowDefinition("A", seats, price)]);
 
         var created = await admin.PostAsJsonAsync("/api/events", command, ApiFactory.Json, Ct);
         created.EnsureSuccessStatusCode();

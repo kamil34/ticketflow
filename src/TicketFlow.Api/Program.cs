@@ -38,6 +38,7 @@ try
     app.UseExceptionHandler();
     app.UseStatusCodePages();
     app.UseSerilogRequestLogging();
+    app.UseClientAborts();
 
     if (app.Environment.IsDevelopment())
     {
