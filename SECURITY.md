@@ -35,6 +35,14 @@ time to fix it before going public.
   reservation endpoints (bots, double clicks). Extra requests get `429`.
 - **Input validation:** FluentValidation, with errors returned as RFC 9457 `problem+json` and no stack traces.
 - **CORS:** only the origins in `Cors:AllowedOrigins`.
+- **Security headers:** the web app (nginx) sends a strict Content Security Policy - everything from its own origin,
+  no `unsafe-inline`, no `data:`, `frame-ancestors 'none'` - plus `nosniff`, `Referrer-Policy`, a
+  `Permissions-Policy` that allows the camera (gate scanner) only on its own origin, and HSTS once served over TLS.
+  The API answers with `default-src 'none'`, `X-Frame-Options: DENY`, `nosniff` and `no-referrer`, and neither
+  advertises a server version. An E2E test walks through the app and fails on any CSP violation.
+- **Sessions and passwords:** refresh tokens rotate with reuse detection; a password change or reset ends every
+  other session; reset links are single-use, stored only as a hash and created by the worker, not the API.
+- **Idempotency keys** are scoped per user, so a key can never replay another user's response.
 - **Secrets:** none committed. Config comes from environment variables or Kubernetes Secrets. The values in
   `.env.example`, `docker-compose.yml` and `deploy/k8s` are local placeholders and must be replaced in any
   real deployment.

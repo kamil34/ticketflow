@@ -2,10 +2,36 @@
 # Only API_UPSTREAM is substituted (NGINX_ENVSUBST_FILTER in the Dockerfile); nginx's own variables are kept.
 #   docker compose / Kubernetes: API_UPSTREAM=http://api:8080 (Dockerfile default)
 #   Azure Container Apps:        API_UPSTREAM=https://<api app FQDN>
+# Cache-Control by path: hashed build assets forever, the HTML shell always revalidated, API/hub responses untouched
+# (an empty value means nginx adds no header, so the API's own caching headers stay as they are).
+map $uri $ticketflow_cache_control {
+    ~^/assets/      "public, max-age=31536000, immutable";
+    ~^/(api|hubs)/  "";
+    default         "no-cache";
+}
+
 server {
     listen 80;
     root /usr/share/nginx/html;
     index index.html;
+    server_tokens off;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+    gzip_min_length 1024;
+
+    # Security headers, in one place (server level: no location below uses add_header, so all of them inherit these).
+    # CSP: everything from this origin only. React sets styles through the DOM (not style attributes) and the QR code
+    # is inline SVG, so neither 'unsafe-inline' nor data: is needed. connect-src 'self' covers the API and the
+    # SignalR WebSocket on the same host. Stripe Checkout is a full-page redirect, which CSP doesn't restrict.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    # The gate scanner needs the camera; nothing else does.
+    add_header Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()" always;
+    # Ignored by browsers over plain http (local compose); applies once TLS terminates in front (Azure, k8s ingress).
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Cache-Control $ticketflow_cache_control;
 
     # SPA routing: unknown paths fall back to index.html
     location / {
