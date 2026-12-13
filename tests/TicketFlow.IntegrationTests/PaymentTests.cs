@@ -98,7 +98,8 @@ public sealed class PaymentTests(ApiFactory factory) : IAsyncDisposable
         Assert.Equal(2, request.Lines.Count);
         Assert.Equal(reservation.TotalPrice, request.Lines.Sum(l => l.Price));
         Assert.Equal("pln", request.Currency);
-        Assert.Equal(reservation.ExpiresAt + StartCheckoutCommand.CheckoutOpenAfterHold, request.ExpiresAt);
+        // PostgreSQL keeps microseconds, the clock on Linux has 100 ns ticks.
+        Assert.Equal(reservation.ExpiresAt + StartCheckoutCommand.CheckoutOpenAfterHold, request.ExpiresAt, TimeSpan.FromMilliseconds(1));
         Assert.Equal($"https://tickets.test/reservations?paid={reservation.Id}", request.SuccessUrl);
         Assert.Equal(FakePaymentGateway.SessionIdFor(reservation.Id), await SessionIdAsync(reservation.Id));
     }
