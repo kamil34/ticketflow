@@ -41,6 +41,8 @@ public sealed class TicketReminderTests(ApiFactory factory) : IAsyncDisposable
         var mail = Assert.Single(_mail.Sent, m => m.To == email);
         Assert.All(seats, seat => Assert.Contains(seat, mail.Body, StringComparison.Ordinal));
         Assert.Contains("/tickets", mail.Body, StringComparison.Ordinal);
+        var start = TimeZoneInfo.ConvertTime(await StartOfAsync(holder), TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw"));
+        Assert.Contains(start.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture), mail.Body, StringComparison.Ordinal);
     }
 
     [Fact]

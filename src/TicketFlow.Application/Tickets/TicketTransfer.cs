@@ -3,6 +3,7 @@ using System.Net;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Common;
 using TicketFlow.Domain.Abstractions;
 using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Tickets;
@@ -117,7 +118,7 @@ internal sealed class GetMyTicketsQueryHandler(IAppDbContext db, ICurrentUser cu
 
 public sealed record SendTicketTransferredEmailCommand(Guid NewTicketId);
 
-internal sealed class SendTicketTransferredEmailCommandHandler(IAppDbContext db, IEmailSender emailSender)
+internal sealed class SendTicketTransferredEmailCommandHandler(IAppDbContext db, IEmailSender emailSender, EmailTime time)
     : ICommandHandler<SendTicketTransferredEmailCommand, bool>
 {
     public async Task<Result<bool>> Handle(SendTicketTransferredEmailCommand command, CancellationToken cancellationToken)
@@ -145,7 +146,7 @@ internal sealed class SendTicketTransferredEmailCommandHandler(IAppDbContext db,
         var body = string.Create(CultureInfo.InvariantCulture, $"""
             <p>Hi {WebUtility.HtmlEncode(data.DisplayName)},</p>
             <p>{WebUtility.HtmlEncode(from)} passed a ticket on to you: <b>{WebUtility.HtmlEncode(data.Title)}</b>
-            ({WebUtility.HtmlEncode(data.Venue)}, {data.StartsAt:yyyy-MM-dd HH:mm} UTC), seat <b>{WebUtility.HtmlEncode(data.Ticket.SeatLabel)}</b>,
+            ({WebUtility.HtmlEncode(data.Venue)}, {time.Format(data.StartsAt)}), seat <b>{WebUtility.HtmlEncode(data.Ticket.SeatLabel)}</b>,
             code <code>{data.Ticket.Code}</code>.</p>
             <p>Your QR code is under "My tickets" in TicketFlow.</p>
             """);

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Common;
 using TicketFlow.Domain.Abstractions;
 using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Reservations;
@@ -11,7 +12,7 @@ namespace TicketFlow.Application.Events;
 /// <summary>EventRescheduled: tell everyone with a paid reservation where and when the event is now.</summary>
 public sealed record SendRescheduleEmailsCommand(Guid EventId, DateTimeOffset OldStartsAt, string OldVenue);
 
-internal sealed class SendRescheduleEmailsCommandHandler(IAppDbContext db, IEmailSender emailSender)
+internal sealed class SendRescheduleEmailsCommandHandler(IAppDbContext db, IEmailSender emailSender, EmailTime time)
     : ICommandHandler<SendRescheduleEmailsCommand, int>
 {
     public async Task<Result<int>> Handle(SendRescheduleEmailsCommand command, CancellationToken cancellationToken)
@@ -46,8 +47,8 @@ internal sealed class SendRescheduleEmailsCommandHandler(IAppDbContext db, IEmai
             var body = string.Create(CultureInfo.InvariantCulture, $"""
                 <p>Hi {WebUtility.HtmlEncode(recipient.DisplayName)},</p>
                 <p><b>{WebUtility.HtmlEncode(@event.Title)}</b> has been moved. Your tickets stay valid.</p>
-                <p>Now: <b>{@event.StartsAt:yyyy-MM-dd HH:mm} UTC, {WebUtility.HtmlEncode(@event.Venue)}</b><br>
-                Before: {command.OldStartsAt:yyyy-MM-dd HH:mm} UTC, {WebUtility.HtmlEncode(command.OldVenue)}</p>
+                <p>Now: <b>{time.Format(@event.StartsAt)}, {WebUtility.HtmlEncode(@event.Venue)}</b><br>
+                Before: {time.Format(command.OldStartsAt)}, {WebUtility.HtmlEncode(command.OldVenue)}</p>
                 """);
             await emailSender.SendAsync(recipient.Email, $"New date or venue: {@event.Title}", body, cancellationToken);
         }

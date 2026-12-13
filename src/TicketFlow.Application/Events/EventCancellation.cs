@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Common;
 using TicketFlow.Domain.Abstractions;
 using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Reservations;
@@ -259,7 +260,7 @@ internal sealed class RefundPaymentCommandHandler(IAppDbContext db, IPaymentGate
     }
 }
 
-internal sealed class SendRefundEmailCommandHandler(IAppDbContext db, IEmailSender emailSender)
+internal sealed class SendRefundEmailCommandHandler(IAppDbContext db, IEmailSender emailSender, EmailTime time)
     : ICommandHandler<SendRefundEmailCommand, bool>
 {
     public async Task<Result<bool>> Handle(SendRefundEmailCommand command, CancellationToken cancellationToken)
@@ -282,7 +283,7 @@ internal sealed class SendRefundEmailCommandHandler(IAppDbContext db, IEmailSend
         var seats = string.Join(", ", data.Reservation.Items.Select(i => i.SeatLabel));
         var body = string.Create(CultureInfo.InvariantCulture, $"""
             <p>Hi {WebUtility.HtmlEncode(data.DisplayName)},</p>
-            <p>We're sorry - <b>{WebUtility.HtmlEncode(data.Title)}</b> ({data.StartsAt:yyyy-MM-dd HH:mm} UTC) has been cancelled
+            <p>We're sorry - <b>{WebUtility.HtmlEncode(data.Title)}</b> ({time.Format(data.StartsAt)}) has been cancelled
             by the organiser: {WebUtility.HtmlEncode(data.CancellationReason ?? "")}</p>
             <p>Your tickets for seats {WebUtility.HtmlEncode(seats)} are no longer valid, and the full amount of
             <b>{data.Reservation.TotalPrice:0.00} PLN</b> is being refunded to your original payment method.</p>
@@ -300,7 +301,7 @@ internal sealed class SendRefundEmailCommandHandler(IAppDbContext db, IEmailSend
         {
             var notice = string.Create(CultureInfo.InvariantCulture, $"""
                 <p>Hi {WebUtility.HtmlEncode(holder.DisplayName)},</p>
-                <p><b>{WebUtility.HtmlEncode(data.Title)}</b> ({data.StartsAt:yyyy-MM-dd HH:mm} UTC) has been cancelled by the
+                <p><b>{WebUtility.HtmlEncode(data.Title)}</b> ({time.Format(data.StartsAt)}) has been cancelled by the
                 organiser, so the ticket passed on to you is no longer valid. The person who bought it gets the refund.</p>
                 """);
             await emailSender.SendAsync(holder.Email, $"Cancelled: {data.Title}", notice, cancellationToken);

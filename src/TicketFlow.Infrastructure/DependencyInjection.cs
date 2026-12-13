@@ -44,7 +44,9 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddOptions<ReservationOptions>().Bind(configuration.GetSection(ReservationOptions.SectionName));
         services.AddOptions<WaitlistOptions>().Bind(configuration.GetSection(WaitlistOptions.SectionName));
-        services.AddOptions<AppOptions>().Bind(configuration.GetSection(AppOptions.SectionName));
+        services.AddOptions<AppOptions>().Bind(configuration.GetSection(AppOptions.SectionName))
+            .Validate(o => TimeZoneInfo.TryFindSystemTimeZoneById(o.TimeZone, out _), "App:TimeZone is not a known time zone (e.g. Europe/Warsaw).")
+            .ValidateOnStart();
         services.AddOptions<SmtpOptions>().Bind(configuration.GetSection(SmtpOptions.SectionName));
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
         services.AddPayments(configuration);

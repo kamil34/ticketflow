@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Common;
 using TicketFlow.Domain.Abstractions;
 using TicketFlow.Domain.Reservations;
 using TicketFlow.Domain.Tickets;
@@ -48,7 +49,7 @@ internal sealed class IssueTicketsCommandHandler(IAppDbContext db, TimeProvider 
 /// <summary>Triggered by TicketsIssued. Sends the confirmation e-mail with ticket codes.</summary>
 public sealed record SendTicketsEmailCommand(Guid ReservationId);
 
-internal sealed class SendTicketsEmailCommandHandler(IAppDbContext db, IEmailSender emailSender)
+internal sealed class SendTicketsEmailCommandHandler(IAppDbContext db, IEmailSender emailSender, EmailTime time)
     : ICommandHandler<SendTicketsEmailCommand, bool>
 {
     public async Task<Result<bool>> Handle(SendTicketsEmailCommand command, CancellationToken cancellationToken)
@@ -76,7 +77,7 @@ internal sealed class SendTicketsEmailCommandHandler(IAppDbContext db, IEmailSen
         var body = new StringBuilder()
             .Append(CultureInfo.InvariantCulture, $"<p>Hi {WebUtility.HtmlEncode(data.DisplayName)},</p>")
             .Append(CultureInfo.InvariantCulture, $"<p>Your tickets for <b>{WebUtility.HtmlEncode(data.Title)}</b> ")
-            .Append(CultureInfo.InvariantCulture, $"({WebUtility.HtmlEncode(data.Venue)}, {data.StartsAt:yyyy-MM-dd HH:mm} UTC):</p><ul>");
+            .Append(CultureInfo.InvariantCulture, $"({WebUtility.HtmlEncode(data.Venue)}, {time.Format(data.StartsAt)}):</p><ul>");
         foreach (var ticket in tickets)
         {
             body.Append(CultureInfo.InvariantCulture, $"<li>Seat {WebUtility.HtmlEncode(ticket.SeatLabel)} - code <code>{ticket.Code}</code></li>");

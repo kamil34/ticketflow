@@ -140,7 +140,7 @@ internal sealed class ResolveWaitlistOfferCommandHandler(IAppDbContext db, TimeP
     }
 }
 
-internal sealed class SendWaitlistOfferEmailCommandHandler(IAppDbContext db, IEmailSender emailSender)
+internal sealed class SendWaitlistOfferEmailCommandHandler(IAppDbContext db, IEmailSender emailSender, EmailTime time)
     : ICommandHandler<SendWaitlistOfferEmailCommand, bool>
 {
     public async Task<Result<bool>> Handle(SendWaitlistOfferEmailCommand command, CancellationToken cancellationToken)
@@ -164,9 +164,9 @@ internal sealed class SendWaitlistOfferEmailCommandHandler(IAppDbContext db, IEm
         var body = string.Create(CultureInfo.InvariantCulture, $"""
             <p>Hi {WebUtility.HtmlEncode(data.DisplayName)},</p>
             <p>Good news - seats freed up for <b>{WebUtility.HtmlEncode(data.Title)}</b>
-            ({WebUtility.HtmlEncode(data.Venue)}, {data.StartsAt:yyyy-MM-dd HH:mm} UTC) and we are holding them for you:
+            ({WebUtility.HtmlEncode(data.Venue)}, {time.Format(data.StartsAt)}) and we are holding them for you:
             <b>{WebUtility.HtmlEncode(seats)}</b>.</p>
-            <p>The offer is valid until <b>{data.Reservation.ExpiresAt:yyyy-MM-dd HH:mm} UTC</b>. Open "My reservations" to pay
+            <p>The offer is valid until <b>{time.Format(data.Reservation.ExpiresAt)}</b>. Open "My reservations" to pay
             or decline - after that the seats go to the next person in line.</p>
             """);
 

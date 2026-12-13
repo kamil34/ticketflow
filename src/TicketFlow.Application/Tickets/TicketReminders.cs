@@ -79,7 +79,7 @@ internal sealed class RemindTicketHolderCommandHandler(IAppDbContext db, TimePro
 }
 
 internal sealed class SendTicketReminderEmailCommandHandler(
-    IAppDbContext db, IEmailSender emailSender, IOptions<AppOptions> options, TimeProvider clock)
+    IAppDbContext db, IEmailSender emailSender, EmailTime time, IOptions<AppOptions> options, TimeProvider clock)
     : ICommandHandler<SendTicketReminderEmailCommand, bool>
 {
     public async Task<Result<bool>> Handle(SendTicketReminderEmailCommand command, CancellationToken cancellationToken)
@@ -110,7 +110,7 @@ internal sealed class SendTicketReminderEmailCommandHandler(
         // No ticket codes here: the link leads to the tickets, and only the holder can open them.
         var body = string.Create(CultureInfo.InvariantCulture, $"""
             <p>Hi {WebUtility.HtmlEncode(user.DisplayName)},</p>
-            <p><b>{WebUtility.HtmlEncode(@event.Title)}</b> is coming up: <b>{@event.StartsAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC, {WebUtility.HtmlEncode(@event.Venue)}</b>.</p>
+            <p><b>{WebUtility.HtmlEncode(@event.Title)}</b> is coming up: <b>{time.Format(@event.StartsAt)}, {WebUtility.HtmlEncode(@event.Venue)}</b>.</p>
             <p>Your seats: <b>{WebUtility.HtmlEncode(string.Join(", ", seats))}</b>. The gates open {Ticket.CheckInOpensBeforeStart.TotalHours:0} hours before the start.</p>
             <p>Your QR codes are under <a href="{WebUtility.HtmlEncode(options.Value.PublicWebUrl.TrimEnd('/'))}/tickets">My tickets</a>.</p>
             """);

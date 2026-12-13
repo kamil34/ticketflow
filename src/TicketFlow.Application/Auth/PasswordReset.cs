@@ -66,6 +66,7 @@ public sealed record SendPasswordResetEmailCommand(Guid UserId);
 internal sealed class SendPasswordResetEmailCommandHandler(
     IAppDbContext db,
     IEmailSender emailSender,
+    EmailTime time,
     IOptions<AppOptions> options,
     TimeProvider clock) : ICommandHandler<SendPasswordResetEmailCommand, bool>
 {
@@ -90,7 +91,7 @@ internal sealed class SendPasswordResetEmailCommandHandler(
             <p>Hi {WebUtility.HtmlEncode(user.DisplayName)},</p>
             <p>Someone (hopefully you) asked to reset the password of your TicketFlow account.
             <a href="{WebUtility.HtmlEncode(link)}">Choose a new password</a> - the link works once and expires at
-            {now + PasswordResetToken.Lifetime:yyyy-MM-dd HH:mm} UTC.</p>
+            {time.Format(now + PasswordResetToken.Lifetime)}.</p>
             <p>If it wasn't you, ignore this e-mail: your password stays as it is.</p>
             """);
 

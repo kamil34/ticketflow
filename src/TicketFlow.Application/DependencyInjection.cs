@@ -37,6 +37,7 @@ public static class DependencyInjection
         }
 
         services.AddScoped<AuditTrail>();
+        services.AddSingleton<EmailTime>();
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
         return services;
     }
