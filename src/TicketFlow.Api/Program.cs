@@ -82,8 +82,10 @@ try
 }
 catch (Exception ex) when (ex is not HostAbortedException)
 {
+    // Not rethrown: an unhandled exception aborts the process, and as PID 1 of a container .NET then spins forever
+    // instead of exiting, so nothing would restart it (and a failed migration would never be reported).
     Log.Fatal(ex, "API terminated unexpectedly");
-    throw;
+    Environment.ExitCode = 1;
 }
 finally
 {
