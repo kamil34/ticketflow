@@ -72,6 +72,9 @@ def check_azure():
                 check("vaults/secrets" in inner.get("scope", "") or "/secrets/" in inner.get("scope", ""),
                       f"azure: {name} assigns a role on more than one secret")
 
+    worker = next(r for r in resources_of(template) if r["name"] == "worker")
+    check("App__PublicWebUrl" in json.dumps(worker), "azure: links in e-mails would lead to localhost")
+
     for secret, allowed in {
         "postgresOwner": {"migrationJob"},
         "postgresAppPassword": {"migrationJob"},
@@ -98,6 +101,7 @@ def check_kubernetes():
     expected = {("Job", "db-migrate"), ("StatefulSet", "postgres")}
     check(users == expected, f"k8s: {OWNER_SECRET} is used by {sorted(users)}, expected {sorted(expected)}")
     check(f"Username={APP_ACCOUNT};" in documents["Secret", "ticketflow-secrets"], "k8s: the apps don't use the limited account")
+    check("App__PublicWebUrl" in documents["ConfigMap", "ticketflow-config"], "k8s: links in e-mails would lead to localhost")
     check("ticketflow-api-secrets" not in documents["Deployment", "worker"], "k8s: the worker gets the signing keys")
 
 

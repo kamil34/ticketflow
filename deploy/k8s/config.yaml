@@ -14,6 +14,7 @@ data:
   # Simulated payments need no keys. For Stripe set Stripe and add the two keys to the Secrets below.
   Payments__Provider: Simulated
   Payments__PublicWebUrl: http://ticketflow.localtest.me
+  App__PublicWebUrl: http://ticketflow.localtest.me # links in e-mails
 ---
 # Example only - in a real cluster use sealed-secrets / External Secrets / a cloud secret store.
 # Shared by api, worker, db-migrate and the infrastructure pods.

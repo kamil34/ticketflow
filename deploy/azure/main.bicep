@@ -499,6 +499,7 @@ module worker 'modules/containerApp.bicep' = {
       { name: 'DOTNET_ENVIRONMENT', value: 'Production' }
       { name: 'Smtp__Host', value: deployMailpit ? names.mailpit : smtpHost }
       { name: 'Smtp__Port', value: string(deployMailpit ? 1025 : smtpPort) }
+      { name: 'App__PublicWebUrl', value: webUrl } // links in e-mails
       { name: 'OTEL_SERVICE_NAME', value: 'ticketflow-worker' }
     ], paymentsEnv, stripeKeyEnv)
     ingress: null // background service, no HTTP endpoint
