@@ -34,4 +34,7 @@ The integration tests migrate as the owner and then run the API and the consumer
 missing right fails them. `DatabaseAppUserTests` checks what the account can't do, that provisioning again takes
 extra rights back, and which accounts and passwords are refused.
 
+`python3 deploy/check.py` fails when anything but the migration step (and PostgreSQL itself) gets the owner's password.
+Run it after changing the deployment files; it isn't part of CI.
+
 Not tried yet: a real Azure server and a real cluster.

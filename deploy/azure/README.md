@@ -209,7 +209,8 @@ Actions, Deploy to Azure, Run workflow. Pick the environment, an image tag (a co
 4. Roll out: `az containerapp update --image` for api, worker and web, each making a new revision.
 5. Smoke test: `GET <api>/health/ready` and `GET <web>/`. The URL goes in the run summary.
 
-To validate offline, no Azure account needed:
+To validate offline, no Azure account needed (`python3 deploy/check.py` does it together with the Kubernetes and compose
+files, and fails when an app could read a secret it shouldn't):
 
 ```bash
 brew install azure/bicep/bicep          # or another official Bicep CLI install method
