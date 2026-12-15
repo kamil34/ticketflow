@@ -12,6 +12,9 @@ public sealed class AuditEntry : Entity
     public const int DetailsMaxLength = 1000;
     public const int IpAddressMaxLength = 45; // IPv6 text form
 
+    /// <summary>After this the IP address is cleared. The database refuses it earlier (migration AuditIpRetention).</summary>
+    public static readonly TimeSpan IpRetention = TimeSpan.FromDays(90);
+
     private AuditEntry(Guid id, Guid actorId, string action, Guid? subjectId, string details, string? ipAddress, DateTimeOffset occurredAt)
         : base(id)
     {

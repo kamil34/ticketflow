@@ -6,6 +6,7 @@ using TicketFlow.Application.Audit;
 using TicketFlow.Application.Common;
 using TicketFlow.Application.Events;
 using TicketFlow.Domain.Audit;
+using TicketFlow.Infrastructure.Outbox;
 using TicketFlow.Infrastructure.Persistence;
 using static TicketFlow.IntegrationTests.TestHelpers;
 
@@ -106,6 +107,46 @@ public class AuditLogTests(ApiFactory factory)
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, asApp.SqlState);
         Assert.Contains("append-only", asOwner.MessageText, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("UPDATE audit_entries SET \"IpAddress\" = NULL WHERE \"Id\" = '{0}'")] // too young
+    [InlineData("UPDATE audit_entries SET \"IpAddress\" = '10.6.6.6' WHERE \"Id\" = '{1}'")] // replaced, not cleared
+    [InlineData("UPDATE audit_entries SET \"IpAddress\" = NULL, \"Details\" = 'x' WHERE \"Id\" = '{1}'")] // together with something else
+    public async Task OnlyTheIpOfAnOldEntry_CanBeCleared_AndNothingElse(string sql)
+    {
+        var (recent, old) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        await AddEntryAsync(recent, DateTimeOffset.UtcNow.AddDays(-89));
+        await AddEntryAsync(old, DateTimeOffset.UtcNow.AddDays(-91));
+
+        var asOwner = await Assert.ThrowsAsync<PostgresException>(() =>
+            AppAccount.ExecuteAsync(factory.OwnerConnectionString, string.Format(System.Globalization.CultureInfo.InvariantCulture, sql, recent, old)));
+        await AppAccount.ExecuteAsync(factory.AppConnectionString, $"UPDATE audit_entries SET \"IpAddress\" = NULL WHERE \"Id\" = '{old}'");
+
+        Assert.Contains("append-only", asOwner.MessageText, StringComparison.Ordinal);
+        Assert.Null(await IpOfAsync(old));
+        Assert.Equal("10.0.0.1", await IpOfAsync(recent));
+    }
+
+    [Fact]
+    public async Task Retention_ClearsTheIpOfOldEntries_AndKeepsTheEntries()
+    {
+        var (recent, old) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        await AddEntryAsync(recent, DateTimeOffset.UtcNow.AddDays(-80));
+        await AddEntryAsync(old, DateTimeOffset.UtcNow.AddDays(-100));
+
+        await factory.WithDbAsync(db => new MessageRetention(db, TimeProvider.System).PurgeAsync(new RetentionOptions { BatchSize = 1 }, Ct));
+
+        Assert.Null(await IpOfAsync(old));
+        Assert.Equal("10.0.0.1", await IpOfAsync(recent));
+        Assert.Equal(2, await factory.WithDbAsync(db => db.AuditEntries.CountAsync(e => e.Id == old || e.Id == recent, Ct)));
+    }
+
+    private Task<int> AddEntryAsync(Guid id, DateTimeOffset occurredAt) => AppAccount.ExecuteAsync(factory.AppConnectionString, string.Create(
+        System.Globalization.CultureInfo.InvariantCulture,
+        $"INSERT INTO audit_entries (\"Id\", \"ActorId\", \"Action\", \"Details\", \"IpAddress\", \"OccurredAt\") VALUES ('{id}', '{Guid.NewGuid()}', 'test', 'retention', '10.0.0.1', '{occurredAt:O}')"));
+
+    private Task<string?> IpOfAsync(Guid id) =>
+        factory.WithDbAsync(db => db.AuditEntries.Where(e => e.Id == id).Select(e => e.IpAddress).SingleAsync(Ct));
 
     private Task<List<AuditEntry>> EntriesOfAsync(Guid eventId) =>
         factory.WithDbAsync(db => db.AuditEntries.AsNoTracking().Where(e => e.SubjectId == eventId).OrderBy(e => e.OccurredAt).ToListAsync(Ct));

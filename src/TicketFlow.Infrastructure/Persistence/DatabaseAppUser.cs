@@ -9,7 +9,7 @@ namespace TicketFlow.Infrastructure.Persistence;
 /// <summary>
 /// The account the API and the worker connect with (Database:AppUser:Name / Password). Migrations run as the owner
 /// of the schema, which then gives this account only what the app needs: rows, no DDL, and in the audit log only
-/// reading and adding. Runs after every migration, so new tables are covered; running it again changes nothing
+/// reading, adding and clearing old IP addresses. Runs after every migration, so new tables are covered; running it again changes nothing
 /// but the password. Without a configured name it does nothing.
 /// </summary>
 public sealed class DatabaseAppUser(IConfiguration configuration, ILogger<DatabaseAppUser> logger)
@@ -62,6 +62,7 @@ public sealed class DatabaseAppUser(IConfiguration configuration, ILogger<Databa
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {role};
             REVOKE ALL ON "__EFMigrationsHistory" FROM {role};
             REVOKE UPDATE, DELETE ON audit_entries FROM {role};
+            GRANT UPDATE ("IpAddress") ON audit_entries TO {role};
             """, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);

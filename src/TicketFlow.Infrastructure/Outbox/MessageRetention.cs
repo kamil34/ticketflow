@@ -29,7 +29,8 @@ public sealed class RetentionOptions
 }
 
 /// <summary>
-/// Keeps outbox_messages, inbox_processed_messages, idempotency_keys and refresh_tokens from growing forever. Outbox rows that were never relayed
+/// Keeps outbox_messages, inbox_processed_messages, idempotency_keys and refresh_tokens from growing forever,
+/// and clears IP addresses of audit entries older than <see cref="Domain.Audit.AuditEntry.IpRetention"/>. Outbox rows that were never relayed
 /// (including the ones that gave up after MaxAttempts and need manual action) are never deleted.
 /// Safe with several worker replicas: concurrent deletes of the same rows just find less to delete.
 /// </summary>
@@ -70,6 +71,15 @@ public sealed class MessageRetention(TicketFlowDbContext db, TimeProvider clock)
             () => db.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE FROM login_attempts WHERE "EmailHash" IN (
                     SELECT "EmailHash" FROM login_attempts WHERE "WindowStartedAt" < {attemptsCutoff} LIMIT {batch})
+                """, cancellationToken),
+            batch);
+
+        // Old IP addresses in the audit log; the database itself refuses it for younger entries.
+        var auditCutoff = now - Domain.Audit.AuditEntry.IpRetention;
+        await DeleteInBatchesAsync(
+            () => db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE audit_entries SET "IpAddress" = NULL WHERE "Id" IN (
+                    SELECT "Id" FROM audit_entries WHERE "OccurredAt" < {auditCutoff} AND "IpAddress" IS NOT NULL LIMIT {batch})
                 """, cancellationToken),
             batch);
 

@@ -8,7 +8,7 @@ SQL injection or a stolen connection string can't drop tables, change the schema
 | Used by | migration step only | API, worker |
 | Schema changes | yes | no |
 | Rows | all | `SELECT`, `INSERT`, `UPDATE`, `DELETE` |
-| `audit_entries` | all, but the trigger refuses changes | `SELECT`, `INSERT` |
+| `audit_entries` | all, but the triggers refuse changes | `SELECT`, `INSERT`, `UPDATE` of `IpAddress` (only to clear it after 90 days, checked by a trigger) |
 | `__EFMigrationsHistory` | all | nothing |
 
 ## How it works
