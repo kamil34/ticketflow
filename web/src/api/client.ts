@@ -223,6 +223,11 @@ export const api = {
    */
   changePassword: (currentPassword: string, newPassword: string) =>
     sessionPost<ChangePasswordResult>('/api/auth/change-password', { currentPassword, newPassword }),
+  /**
+   * Deletes the account and its personal data (204). 400 Account.WrongPassword, 403 Account.NotDeletable, 409
+   * Account.HasPendingReservations / HasUpcomingTickets / HasOpenPayments.
+   */
+  deleteAccount: (currentPassword: string) => sessionPost<void>('/api/auth/delete-account', { currentPassword }),
   /** Ends every session of the account, this one included (204). */
   logoutEverywhere: () => sessionPost<void>('/api/auth/logout-everywhere'),
   /** Always 202, also when the address is confirmed already or an e-mail was sent less than 2 minutes ago. */

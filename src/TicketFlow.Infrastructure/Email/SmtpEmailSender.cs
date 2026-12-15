@@ -1,6 +1,7 @@
 using System.Net.Mail;
 using Microsoft.Extensions.Options;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Domain.Users;
 
 namespace TicketFlow.Infrastructure.Email;
 
@@ -17,6 +18,11 @@ internal sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSen
 {
     public async Task SendAsync(string to, string subject, string htmlBody, CancellationToken cancellationToken)
     {
+        if (User.IsDeletedAddress(to))
+        {
+            return; // the account was deleted before this message was handled
+        }
+
         var settings = options.Value;
         using var client = new SmtpClient(settings.Host, settings.Port);
         using var message = new MailMessage(settings.From, to, SingleLine(subject), htmlBody) { IsBodyHtml = true };

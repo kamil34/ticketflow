@@ -30,6 +30,7 @@ export function renderWithProviders(ui: ReactNode, { route = '/', path, authUser
     register: vi.fn(),
     logout: vi.fn(),
     logoutEverywhere: vi.fn(),
+    deleteAccount: vi.fn(),
     updateUser: vi.fn(),
   }
   return {

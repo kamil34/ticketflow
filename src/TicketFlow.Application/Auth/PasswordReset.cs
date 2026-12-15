@@ -74,7 +74,7 @@ internal sealed class SendPasswordResetEmailCommandHandler(
 {
     public async Task<Result<bool>> Handle(SendPasswordResetEmailCommand command, CancellationToken cancellationToken)
     {
-        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == command.UserId, cancellationToken);
+        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == command.UserId && u.DeletedAt == null, cancellationToken);
         if (user is null)
         {
             return false;

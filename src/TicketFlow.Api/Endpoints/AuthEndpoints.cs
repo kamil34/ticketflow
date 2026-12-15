@@ -120,6 +120,25 @@ internal static class AuthEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .WithSummary("End every session of the account, this one included");
 
+        group.MapPost("/delete-account", async (
+                DeleteAccountCommand command,
+                ICommandHandler<DeleteAccountCommand, bool> handler,
+                HttpContext http,
+                CancellationToken ct) =>
+            (await handler.Handle(command, ct)).Match(_ =>
+            {
+                http.DeleteRefreshToken();
+                return TypedResults.NoContent();
+            }))
+            .Validate<DeleteAccountCommand>()
+            .AddEndpointFilter<RequireCsrfHeaderFilter>()
+            .RequireAuthorization()
+            .RequireRateLimiting(RateLimitPolicies.Auth)
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithSummary("Delete the account and its personal data (current password required)");
+
         group.MapGet("/sessions", async (
                 IQueryHandler<GetSessionsQuery, IReadOnlyList<SessionDto>> handler,
                 HttpContext http,

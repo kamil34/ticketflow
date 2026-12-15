@@ -79,6 +79,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await api.logoutEverywhere() // on failure the session stays, so the caller can show the error
       signOut()
     },
+    deleteAccount: async password => {
+      await api.deleteAccount(password)
+      signOut()
+    },
     updateUser: setUser,
   }), [user, signIn, signOut])
 

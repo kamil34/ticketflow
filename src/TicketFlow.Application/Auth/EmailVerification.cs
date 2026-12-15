@@ -20,7 +20,12 @@ internal sealed class RequestEmailVerificationCommandHandler(IAppDbContext db, I
 {
     public async Task<Result<bool>> Handle(RequestEmailVerificationCommand command, CancellationToken cancellationToken)
     {
-        var user = await db.Users.SingleAsync(u => u.Id == currentUser.UserId, cancellationToken);
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == currentUser.UserId && u.DeletedAt == null, cancellationToken);
+        if (user is null)
+        {
+            return AccountErrors.Deleted;
+        }
+
         if (!user.RequestEmailVerification(clock.GetUtcNow()))
         {
             return false;
@@ -52,7 +57,7 @@ internal sealed class SendEmailVerificationCommandHandler(
     public async Task<Result<bool>> Handle(SendEmailVerificationCommand command, CancellationToken cancellationToken)
     {
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == command.UserId, cancellationToken);
-        if (user is null || user.EmailVerifiedAt is not null)
+        if (user is null || user.EmailVerifiedAt is not null || user.DeletedAt is not null)
         {
             return false;
         }

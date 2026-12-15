@@ -112,7 +112,7 @@ internal sealed class RefreshSessionCommandHandler(
             return RefreshTokenErrors.Invalid;
         }
 
-        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == current.UserId, cancellationToken);
+        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == current.UserId && u.DeletedAt == null, cancellationToken);
         if (user is null)
         {
             return RefreshTokenErrors.Invalid;

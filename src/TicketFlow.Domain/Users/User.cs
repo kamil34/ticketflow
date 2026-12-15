@@ -10,6 +10,8 @@ public sealed class User : AggregateRoot
     /// <summary>One reset e-mail per user per this long - stops a stranger from flooding someone's inbox.</summary>
     public static readonly TimeSpan PasswordResetCooldown = TimeSpan.FromMinutes(2);
 
+    private const string DeletedEmailDomain = "@deleted.invalid";
+
     public static readonly TimeSpan EmailVerificationCooldown = TimeSpan.FromMinutes(2);
 
     private User(Guid id, string email, string displayName, UserRole role, DateTimeOffset createdAt) : base(id)
@@ -28,6 +30,9 @@ public sealed class User : AggregateRoot
     public UserRole Role { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? PasswordResetRequestedAt { get; private set; }
+
+    /// <summary>Set once the account was deleted: what is left is an anonymous owner of past reservations.</summary>
+    public DateTimeOffset? DeletedAt { get; private set; }
 
     /// <summary>When the owner proved to read this mailbox. Null: anyone could have typed the address.</summary>
     public DateTimeOffset? EmailVerifiedAt { get; private set; }
@@ -79,6 +84,24 @@ public sealed class User : AggregateRoot
         Raise(new EmailVerificationRequestedDomainEvent(Id, now));
         return true;
     }
+
+    /// <summary>
+    /// Removes everything personal. The row stays, because reservations and tickets (the venue's books) point to it.
+    /// An empty hash matches no password.
+    /// </summary>
+    public void Delete(DateTimeOffset now)
+    {
+        Email = $"deleted-{Id:N}{DeletedEmailDomain}";
+        DisplayName = "Deleted account";
+        PasswordHash = string.Empty;
+        EmailVerifiedAt = null;
+        EmailVerificationRequestedAt = null;
+        PasswordResetRequestedAt = null;
+        DeletedAt = now;
+    }
+
+    /// <summary>".invalid" never resolves (RFC 2606): such an address can't receive mail, and nobody may register it.</summary>
+    public static bool IsDeletedAddress(string email) => NormalizeEmail(email).EndsWith(DeletedEmailDomain, StringComparison.Ordinal);
 
     public void VerifyEmail(DateTimeOffset now) => EmailVerifiedAt ??= now;
 

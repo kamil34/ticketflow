@@ -8,6 +8,8 @@ export interface AuthState {
   logout: () => void
   /** Ends every session of the account on the server (this one too), then clears the local session. */
   logoutEverywhere: () => Promise<void>
+  /** Deletes the account on the server, then clears the local session. */
+  deleteAccount: (currentPassword: string) => Promise<void>
   /** Replaces the shown user, e.g. after the profile was edited. */
   updateUser: (user: User) => void
 }

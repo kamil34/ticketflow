@@ -274,6 +274,70 @@ function LogoutEverywhere() {
   )
 }
 
+const DELETE_ERRORS: Record<string, string> = {
+  [WRONG_PASSWORD]: 'Obecne hasło jest nieprawidłowe.',
+  'Account.HasPendingReservations': 'Masz rezerwację czekającą na płatność. Opłać ją albo anuluj.',
+  'Account.HasUpcomingTickets': 'Masz bilety na nadchodzące wydarzenia. Przekaż je komuś albo usuń konto po wydarzeniu.',
+  'Account.HasOpenPayments': 'Twoje bilety albo zwrot pieniędzy są jeszcze w drodze. Spróbuj później.',
+  'User.ConcurrentUpdate': 'Coś się właśnie zmieniło na koncie. Spróbuj ponownie.',
+}
+
+function DeleteAccount() {
+  const { user, deleteAccount } = useAuth()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (user?.role !== 'Customer') return null // the API refuses it as well
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await deleteAccount(password)
+      navigate('/', { replace: true })
+    } catch (err) {
+      const code = err instanceof ApiError ? err.problem.code : undefined
+      setError((code && DELETE_ERRORS[code]) || tooManyAttemptsMessage(err) || (err as Error).message)
+      setBusy(false)
+    }
+  }
+
+  const close = () => {
+    setOpen(false)
+    setPassword('')
+    setError(null)
+  }
+
+  return (
+    <section className="card account-section" aria-labelledby="delete-heading">
+      <h2 id="delete-heading">Usunięcie konta</h2>
+      <p className="muted small">
+        Usuwa Twój e-mail, nazwę i zapisane urządzenia. Historia zakupów zostaje bez danych osobowych. Tego nie da się cofnąć.
+      </p>
+      {open ? (
+        <form className="account-section" onSubmit={submit}>
+          <label>Hasło, żeby potwierdzić
+            <input type="password" value={password} onChange={e => setPassword(e.target.value)} required autoFocus
+              autoComplete="current-password" />
+          </label>
+          {error && <p className="alert error" role="alert">{error}</p>}
+          <div className="actions">
+            <button className="danger" disabled={busy}>{busy ? 'Usuwanie…' : 'Usuń konto na zawsze'}</button>
+            <button type="button" onClick={close} disabled={busy}>Anuluj</button>
+          </div>
+        </form>
+      ) : (
+        <div className="actions">
+          <button className="danger" onClick={() => setOpen(true)}>Usuń konto</button>
+        </div>
+      )}
+    </section>
+  )
+}
+
 export default function AccountPage() {
   const { user } = useAuth()
   const [sessionsVersion, setSessionsVersion] = useState(0)
@@ -298,6 +362,7 @@ export default function AccountPage() {
       <ChangePasswordForm onChanged={() => setSessionsVersion(v => v + 1)} />
       <SessionList version={sessionsVersion} />
       <LogoutEverywhere />
+      <DeleteAccount />
     </div>
   )
 }

@@ -12,6 +12,16 @@ public static class AccountErrors
 {
     /// <summary>400, not 401: the user is signed in, only the typed password is wrong (a 401 would log the web app out).</summary>
     public static readonly Error WrongPassword = Error.Validation("Account.WrongPassword", "The current password is not correct.");
+
+    /// <summary>An access token of a deleted account is still valid for a few minutes; 401 makes the web app sign out.</summary>
+    public static readonly Error Deleted = Error.Unauthorized("Account.Deleted", "This account has been deleted.");
+    public static readonly Error NotDeletable = Error.Forbidden("Account.NotDeletable", "Staff and admin accounts can't be deleted here.");
+    public static readonly Error HasPendingReservations = Error.Conflict(
+        "Account.HasPendingReservations", "Pay for or cancel your pending reservations first.");
+    public static readonly Error HasUpcomingTickets = Error.Conflict(
+        "Account.HasUpcomingTickets", "You have tickets for upcoming events. Pass them on first, or wait until after the event.");
+    public static readonly Error HasOpenPayments = Error.Conflict(
+        "Account.HasOpenPayments", "Tickets or a refund of yours are still being processed. Try again later.");
 }
 
 // ---------- Profile ----------
@@ -31,7 +41,12 @@ internal sealed class UpdateProfileCommandHandler(IAppDbContext db, ICurrentUser
 {
     public async Task<Result<UserDto>> Handle(UpdateProfileCommand command, CancellationToken cancellationToken)
     {
-        var user = await db.Users.SingleAsync(u => u.Id == currentUser.UserId, cancellationToken);
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == currentUser.UserId && u.DeletedAt == null, cancellationToken);
+        if (user is null)
+        {
+            return AccountErrors.Deleted;
+        }
+
         user.Rename(command.DisplayName);
         try
         {
@@ -78,7 +93,12 @@ internal sealed class ChangePasswordCommandHandler(
 {
     public async Task<Result<PasswordChangedDto>> Handle(ChangePasswordCommand command, CancellationToken cancellationToken)
     {
-        var user = await db.Users.SingleAsync(u => u.Id == currentUser.UserId, cancellationToken);
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == currentUser.UserId && u.DeletedAt == null, cancellationToken);
+        if (user is null)
+        {
+            return AccountErrors.Deleted;
+        }
+
         if (await throttle.BeginAttemptAsync(user.Email, cancellationToken) is { } blockedFor)
         {
             return UserErrors.TooManyAttempts(blockedFor); // a stolen access token must not be a way to guess the password

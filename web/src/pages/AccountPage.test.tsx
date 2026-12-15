@@ -263,3 +263,53 @@ describe('AccountPage devices', () => {
     expect(api.sessions).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('AccountPage account deletion', () => {
+  beforeEach(() => { vi.mocked(api.sessions).mockReset().mockResolvedValue([]) })
+
+  const submit = async ({ user }: Session) => {
+    await user.click(screen.getByRole('button', { name: 'Usuń konto' }))
+    await user.type(screen.getByLabelText('Hasło, żeby potwierdzić'), 'Haslo123')
+    await user.click(screen.getByRole('button', { name: 'Usuń konto na zawsze' }))
+  }
+
+  it('deletes only after the password was given, then leaves the page', async () => {
+    const session = renderPage()
+    vi.mocked(session.auth.deleteAccount).mockResolvedValue(undefined)
+    expect(screen.queryByLabelText('Hasło, żeby potwierdzić')).not.toBeInTheDocument()
+
+    await submit(session)
+
+    expect(session.auth.deleteAccount).toHaveBeenCalledExactlyOnceWith('Haslo123')
+    expect(await screen.findByTestId('location')).toHaveTextContent(/^\/$/)
+  })
+
+  it.each([
+    ['Account.WrongPassword', 'Obecne hasło jest nieprawidłowe.'],
+    ['Account.HasUpcomingTickets', 'Masz bilety na nadchodzące wydarzenia.'],
+    ['Account.HasPendingReservations', 'Masz rezerwację czekającą na płatność.'],
+  ])('explains %s and stays', async (code, message) => {
+    const session = renderPage()
+    vi.mocked(session.auth.deleteAccount).mockRejectedValue(new ApiError(409, { code, detail: 'x' }))
+
+    await submit(session)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByTestId('location')).toHaveTextContent('/account')
+    expect(screen.getByRole('button', { name: 'Usuń konto na zawsze' })).toBeEnabled()
+  })
+
+  it('can be called off', async () => {
+    const { user, auth } = renderPage()
+    await user.click(screen.getByRole('button', { name: 'Usuń konto' }))
+    await user.click(screen.getByRole('button', { name: 'Anuluj' }))
+
+    expect(screen.queryByLabelText('Hasło, żeby potwierdzić')).not.toBeInTheDocument()
+    expect(auth.deleteAccount).not.toHaveBeenCalled()
+  })
+
+  it('is not offered to staff and admins', () => {
+    renderPage(admin)
+    expect(screen.queryByRole('button', { name: 'Usuń konto' })).not.toBeInTheDocument()
+  })
+})

@@ -32,7 +32,8 @@ public sealed class RegisterCommandValidator : AbstractValidator<RegisterCommand
 {
     public RegisterCommandValidator()
     {
-        RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(User.EmailMaxLength);
+        RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(User.EmailMaxLength)
+            .Must(email => email is null || !User.IsDeletedAddress(email)).WithMessage("This e-mail address can't be used.");
         RuleFor(x => x.DisplayName).NotEmpty().MaximumLength(User.DisplayNameMaxLength)
             .Must(name => name is null || !name.Any(char.IsControl))
             .WithMessage("Display name must not contain line breaks or other control characters."); // it goes into e-mails

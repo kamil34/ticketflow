@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Auth;
 using TicketFlow.Domain.Abstractions;
 using TicketFlow.Domain.Events;
 using TicketFlow.Domain.Waitlist;
@@ -38,6 +39,11 @@ internal sealed class JoinWaitlistCommandHandler(IAppDbContext db, ICurrentUser 
 {
     public async Task<Result<WaitlistEntryDto>> Handle(JoinWaitlistCommand command, CancellationToken cancellationToken)
     {
+        if (await db.Users.AnyAsync(u => u.Id == currentUser.UserId && u.DeletedAt != null, cancellationToken))
+        {
+            return AccountErrors.Deleted;
+        }
+
         var @event = await db.Events.AsNoTracking().SingleOrDefaultAsync(e => e.Id == command.EventId, cancellationToken);
         if (@event is null)
         {

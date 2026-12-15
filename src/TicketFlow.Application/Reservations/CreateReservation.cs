@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Auth;
 using TicketFlow.Application.Common;
 using TicketFlow.Domain.Abstractions;
 using TicketFlow.Domain.Events;
@@ -32,6 +33,11 @@ internal sealed class CreateReservationCommandHandler(
 
     public async Task<Result<ReservationDto>> Handle(CreateReservationCommand command, CancellationToken cancellationToken)
     {
+        if (await db.Users.AnyAsync(u => u.Id == currentUser.UserId && u.DeletedAt != null, cancellationToken))
+        {
+            return AccountErrors.Deleted;
+        }
+
         var @event = await db.Events.SingleOrDefaultAsync(e => e.Id == command.EventId, cancellationToken);
         if (@event is null)
         {
