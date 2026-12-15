@@ -153,6 +153,15 @@ ingress, so `Request.IsHttps` isn't a reliable signal there. Over plain http it'
 
 - A session ended from another device is only noticed on the next refresh (15 minutes at most).
 
+## Sign-in from a new device
+
+A sign-in from a browser (User-Agent) that none of the account's sessions used, kept 30 days after they end, e-mails the
+owner: the device in fixed words ("Chrome, macOS", from `DeviceNames`, never the header itself, which any client can fill),
+the IP address, the time, and links to set a new password and to the account page. Also when the account has no session left: registering starts one, so that
+is an account nobody used for a month, the sign-in most worth knowing about. Never for a failed sign-in. The message in the outbox and the broker carries ids only; the worker reads the rest from the session.
+A browser update changes the header, so after one an e-mail can come for a device the owner knows. Tests:
+`NewDeviceSignInTests`, `DeviceNamesTests`.
+
 ## Account: where you're signed in
 
 - `GET /api/auth/sessions` lists the active families of the user: signed in, last refreshed, IP, user agent, and which

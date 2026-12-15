@@ -43,6 +43,9 @@ public sealed record PasswordResetRequestedV1(Guid UserId) : IntegrationEvent;
 /// <summary>The worker creates a one-time token and e-mails the confirmation link.</summary>
 public sealed record EmailVerificationRequestedV1(Guid UserId) : IntegrationEvent;
 
+/// <summary>A sign-in from a browser the account hadn't used; the worker tells the owner. Only ids: no address or device in the broker.</summary>
+public sealed record NewDeviceSignInV1(Guid UserId, Guid SessionTokenId) : IntegrationEvent;
+
 /// <summary>The password was changed or reset; the owner is told by e-mail.</summary>
 public sealed record PasswordChangedV1(Guid UserId) : IntegrationEvent;
 

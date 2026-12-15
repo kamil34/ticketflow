@@ -103,6 +103,10 @@ public sealed class User : AggregateRoot
     /// <summary>".invalid" never resolves (RFC 2606): such an address can't receive mail, and nobody may register it.</summary>
     public static bool IsDeletedAddress(string email) => NormalizeEmail(email).EndsWith(DeletedEmailDomain, StringComparison.Ordinal);
 
+    /// <summary>Signed in with a browser the account hasn't used before: the owner is told by e-mail.</summary>
+    public void SignedInOnNewDevice(Guid sessionTokenId, DateTimeOffset now) =>
+        Raise(new NewDeviceSignInDomainEvent(Id, sessionTokenId, now));
+
     public void VerifyEmail(DateTimeOffset now) => EmailVerifiedAt ??= now;
 
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
@@ -126,3 +130,5 @@ public sealed record PasswordResetRequestedDomainEvent(Guid UserId, DateTimeOffs
 public sealed record PasswordChangedDomainEvent(Guid UserId, DateTimeOffset OccurredAt) : IDomainEvent;
 
 public sealed record EmailVerificationRequestedDomainEvent(Guid UserId, DateTimeOffset OccurredAt) : IDomainEvent;
+
+public sealed record NewDeviceSignInDomainEvent(Guid UserId, Guid SessionTokenId, DateTimeOffset OccurredAt) : IDomainEvent;

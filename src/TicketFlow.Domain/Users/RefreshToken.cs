@@ -84,6 +84,8 @@ public sealed class RefreshToken : Entity
     private static string? Truncate(string? ip) => ip is { Length: > IpAddressMaxLength } ? ip[..IpAddressMaxLength] : ip;
 
     /// <summary>The header is whatever the client sends: no control characters, only valid Unicode (PostgreSQL refuses the rest), cut to fit.</summary>
+    public static string? CleanUserAgent(string? userAgent) => Clean(userAgent);
+
     private static string? Clean(string? userAgent)
     {
         if (string.IsNullOrWhiteSpace(userAgent))

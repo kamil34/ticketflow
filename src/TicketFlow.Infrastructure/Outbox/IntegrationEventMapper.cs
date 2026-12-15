@@ -33,6 +33,7 @@ internal static class IntegrationEventMapper
         EventCancelledDomainEvent e => new EventCancelledV1(e.EventId, e.Reason) { OccurredAt = e.OccurredAt },
         PasswordResetRequestedDomainEvent e => new PasswordResetRequestedV1(e.UserId) { OccurredAt = e.OccurredAt },
         EmailVerificationRequestedDomainEvent e => new EmailVerificationRequestedV1(e.UserId) { OccurredAt = e.OccurredAt },
+        NewDeviceSignInDomainEvent e => new NewDeviceSignInV1(e.UserId, e.SessionTokenId) { OccurredAt = e.OccurredAt },
         PasswordChangedDomainEvent e => new PasswordChangedV1(e.UserId) { OccurredAt = e.OccurredAt },
         TicketTransferredDomainEvent e => new TicketTransferredV1(e.TicketId, e.NewTicketId, e.EventId, e.FromUserId, e.ToUserId)
         { OccurredAt = e.OccurredAt },

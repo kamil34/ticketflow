@@ -127,7 +127,18 @@ internal sealed class LoginCommandHandler(
             audit.Record(user.Id, AuditActions.SignedIn, null, user.Role.ToString());
         }
 
-        var refreshToken = AuthSessionFactory.StartFamily(db, user, client, refreshOptions.Value, clock.GetUtcNow());
+        // A browser none of the account's sessions used (they are kept 30 days after they end). Also when there is no session
+        // at all: registering starts one, so that is an account nobody used for a month - the sign-in most worth knowing about.
+        var userAgent = RefreshToken.CleanUserAgent(client.UserAgent);
+        var newDevice = !await db.RefreshTokens.AnyAsync(t => t.UserId == user.Id && t.UserAgent == userAgent, cancellationToken);
+
+        var now = clock.GetUtcNow();
+        var (refreshToken, tokenId) = AuthSessionFactory.StartFamilyWithId(db, user, client, refreshOptions.Value, now);
+        if (newDevice)
+        {
+            user.SignedInOnNewDevice(tokenId, now);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         await throttle.ClearAsync(email, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -139,12 +150,16 @@ internal sealed class LoginCommandHandler(
 internal static class AuthSessionFactory
 {
     /// <summary>Adds the first token of a new family to the context (the caller saves) and returns its plaintext.</summary>
-    public static IssuedRefreshToken StartFamily(IAppDbContext db, User user, IClientContext client, RefreshTokenOptions options, DateTimeOffset now)
+    public static IssuedRefreshToken StartFamily(IAppDbContext db, User user, IClientContext client, RefreshTokenOptions options, DateTimeOffset now) =>
+        StartFamilyWithId(db, user, client, options, now).Token;
+
+    public static (IssuedRefreshToken Token, Guid TokenId) StartFamilyWithId(
+        IAppDbContext db, User user, IClientContext client, RefreshTokenOptions options, DateTimeOffset now)
     {
         var secret = RefreshTokenSecret.Generate();
         var token = RefreshToken.Issue(user.Id, RefreshTokenSecret.Hash(secret), now, options.Lifetime, client.IpAddress, client.UserAgent);
         db.RefreshTokens.Add(token);
-        return new IssuedRefreshToken(secret, token.ExpiresAt);
+        return (new IssuedRefreshToken(secret, token.ExpiresAt), token.Id);
     }
 
     public static AuthSession Create(User user, ITokenService tokenService, IssuedRefreshToken? refreshToken)

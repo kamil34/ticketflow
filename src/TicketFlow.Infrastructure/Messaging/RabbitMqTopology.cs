@@ -20,6 +20,7 @@ public static class RabbitMqTopology
     public const string RefundEmailQueue = "worker.refund-email";
     public const string PasswordResetQueue = "worker.password-reset";
     public const string EmailVerificationQueue = "worker.email-verification";
+    public const string NewDeviceEmailQueue = "worker.new-device-email";
     public const string PasswordChangedQueue = "worker.password-changed";
     public const string RescheduleEmailQueue = "worker.reschedule-email";
     public const string TransferEmailQueue = "worker.transfer-email";
@@ -50,6 +51,7 @@ public static class RabbitMqTopology
         [RefundEmailQueue] = [MessageTopology.RoutingKeyFor<ReservationRefundedV1>()],
         [PasswordResetQueue] = [MessageTopology.RoutingKeyFor<PasswordResetRequestedV1>()],
         [EmailVerificationQueue] = [MessageTopology.RoutingKeyFor<EmailVerificationRequestedV1>()],
+        [NewDeviceEmailQueue] = [MessageTopology.RoutingKeyFor<NewDeviceSignInV1>()],
         [PasswordChangedQueue] = [MessageTopology.RoutingKeyFor<PasswordChangedV1>()],
         [RescheduleEmailQueue] = [MessageTopology.RoutingKeyFor<EventRescheduledV1>()],
         [TransferEmailQueue] = [MessageTopology.RoutingKeyFor<TicketTransferredV1>()],
