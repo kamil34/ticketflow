@@ -165,7 +165,9 @@ services:
       context: ./web
       args:
         VITE_DEMO_ACCOUNTS: "true" # this stack seeds them
-    ports: ["8080:8080"] # nginx runs unprivileged, on 8080 inside the container too
+    # nginx runs unprivileged, on 8080 inside the container too. Localhost only like everything else here: this stack has
+    # the demo passwords on its login page. To try it from a phone on the same Wi-Fi, use "8080:8080" for a moment.
+    ports: ["127.0.0.1:8080:8080"]
     depends_on: [api]
     restart: unless-stopped
 
