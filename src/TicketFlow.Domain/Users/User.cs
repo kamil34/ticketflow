@@ -10,6 +10,8 @@ public sealed class User : AggregateRoot
     /// <summary>One reset e-mail per user per this long - stops a stranger from flooding someone's inbox.</summary>
     public static readonly TimeSpan PasswordResetCooldown = TimeSpan.FromMinutes(2);
 
+    public static readonly TimeSpan EmailVerificationCooldown = TimeSpan.FromMinutes(2);
+
     private User(Guid id, string email, string displayName, UserRole role, DateTimeOffset createdAt) : base(id)
     {
         Email = email;
@@ -26,6 +28,10 @@ public sealed class User : AggregateRoot
     public UserRole Role { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? PasswordResetRequestedAt { get; private set; }
+
+    /// <summary>When the owner proved to read this mailbox. Null: anyone could have typed the address.</summary>
+    public DateTimeOffset? EmailVerifiedAt { get; private set; }
+    public DateTimeOffset? EmailVerificationRequestedAt { get; private set; }
 
     /// <summary>xmin: two reset requests at the same moment can't both pass the cooldown.</summary>
     public uint Version { get; private set; }
@@ -61,6 +67,21 @@ public sealed class User : AggregateRoot
         return true;
     }
 
+    /// <summary>Asks for a confirmation e-mail. Returns false when there is nothing to do, or within the cooldown.</summary>
+    public bool RequestEmailVerification(DateTimeOffset now)
+    {
+        if (EmailVerifiedAt is not null || (EmailVerificationRequestedAt is { } last && now < last + EmailVerificationCooldown))
+        {
+            return false;
+        }
+
+        EmailVerificationRequestedAt = now;
+        Raise(new EmailVerificationRequestedDomainEvent(Id, now));
+        return true;
+    }
+
+    public void VerifyEmail(DateTimeOffset now) => EmailVerifiedAt ??= now;
+
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 }
 
@@ -80,3 +101,5 @@ public static class UserErrors
 public sealed record PasswordResetRequestedDomainEvent(Guid UserId, DateTimeOffset OccurredAt) : IDomainEvent;
 
 public sealed record PasswordChangedDomainEvent(Guid UserId, DateTimeOffset OccurredAt) : IDomainEvent;
+
+public sealed record EmailVerificationRequestedDomainEvent(Guid UserId, DateTimeOffset OccurredAt) : IDomainEvent;

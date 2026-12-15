@@ -36,6 +36,7 @@ public sealed class TicketTransferTests(ApiFactory factory) : IAsyncDisposable
         var (eventId, buyer, ticket) = await BuyTicketAsync();
         var friendEmail = $"friend-{Guid.NewGuid():N}@test.local";
         using var friend = await factory.CreateAuthenticatedClientAsync(friendEmail);
+        await factory.ConfirmEmailAsync(friendEmail);
 
         var transfer = await buyer.PostAsJsonAsync($"/api/tickets/{ticket.Id}/transfer", new TransferTicketRequest(friendEmail.ToUpperInvariant()), Ct);
         var friendTickets = await friend.GetFromJsonAsync<List<MyTicketDto>>("/api/tickets/mine", ApiFactory.Json, Ct);
@@ -63,6 +64,7 @@ public sealed class TicketTransferTests(ApiFactory factory) : IAsyncDisposable
         var (_, buyer, ticket) = await BuyTicketAsync();
         var friendEmail = $"friend-{Guid.NewGuid():N}@test.local";
         using var _ = await factory.CreateAuthenticatedClientAsync(friendEmail);
+        await factory.ConfirmEmailAsync(friendEmail);
         (await buyer.PostAsJsonAsync($"/api/tickets/{ticket.Id}/transfer", new TransferTicketRequest(friendEmail), Ct)).EnsureSuccessStatusCode();
 
         var reservationId = await factory.WithDbAsync(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(
@@ -92,9 +94,9 @@ public sealed class TicketTransferTests(ApiFactory factory) : IAsyncDisposable
             (await gate.PostAsJsonAsync("/api/check-in", new CheckInTicketCommand(ticket.QrToken, eventId), Ct)).EnsureSuccessStatusCode();
         }
 
-        using var friend = await factory.CreateAuthenticatedClientAsync();
-        var friendEmail = await factory.WithDbAsync(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstAsync(
-            db.Users.OrderByDescending(u => u.CreatedAt).Select(u => u.Email), Ct));
+        var friendEmail = $"friend-{Guid.NewGuid():N}@test.local";
+        using var friend = await factory.CreateAuthenticatedClientAsync(friendEmail);
+        await factory.ConfirmEmailAsync(friendEmail);
         var afterScan = await buyer.PostAsJsonAsync($"/api/tickets/{ticket.Id}/transfer", new TransferTicketRequest(friendEmail), Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, toSelf.StatusCode);
@@ -105,11 +107,28 @@ public sealed class TicketTransferTests(ApiFactory factory) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Transfer_ToAnUnconfirmedAddress_IsRefused_LikeAnUnknownOne()
+    {
+        var (_, buyer, ticket) = await BuyTicketAsync();
+        var friendEmail = $"friend-{Guid.NewGuid():N}@test.local";
+        using var impostor = await factory.CreateAuthenticatedClientAsync(friendEmail);
+
+        var unconfirmed = await buyer.PostAsJsonAsync($"/api/tickets/{ticket.Id}/transfer", new TransferTicketRequest(friendEmail), Ct);
+        var unknown = await buyer.PostAsJsonAsync($"/api/tickets/{ticket.Id}/transfer", new TransferTicketRequest($"nobody-{Guid.NewGuid():N}@test.local"), Ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, unconfirmed.StatusCode);
+        var (first, second) = (await unconfirmed.ReadProblemAsync(), await unknown.ReadProblemAsync());
+        Assert.Equal((second.Code, second.Detail), (first.Code, first.Detail));
+        Assert.Empty((await impostor.GetFromJsonAsync<List<MyTicketDto>>("/api/tickets/mine", ApiFactory.Json, Ct))!);
+    }
+
+    [Fact]
     public async Task TheRecipient_GetsAnEmail()
     {
         var (_, buyer, ticket) = await BuyTicketAsync();
         var friendEmail = $"friend-{Guid.NewGuid():N}@test.local";
         using var _ = await factory.CreateAuthenticatedClientAsync(friendEmail);
+        await factory.ConfirmEmailAsync(friendEmail);
         (await buyer.PostAsJsonAsync($"/api/tickets/{ticket.Id}/transfer", new TransferTicketRequest(friendEmail), Ct)).EnsureSuccessStatusCode();
         var newTicketId = await factory.WithDbAsync(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(
             db.Tickets.Where(t => t.TransferredFromTicketId == ticket.Id).Select(t => t.Id), Ct));
@@ -129,6 +148,7 @@ public sealed class TicketTransferTests(ApiFactory factory) : IAsyncDisposable
         var (eventId, buyer, ticket) = await BuyTicketAsync();
         var friendEmail = $"friend-{Guid.NewGuid():N}@test.local";
         using var _ = await factory.CreateAuthenticatedClientAsync(friendEmail);
+        await factory.ConfirmEmailAsync(friendEmail);
         (await buyer.PostAsJsonAsync($"/api/tickets/{ticket.Id}/transfer", new TransferTicketRequest(friendEmail), Ct)).EnsureSuccessStatusCode();
         using var admin = await factory.CreateAdminClientAsync();
         var map = await admin.GetFromJsonAsync<EventSeatMapDto>($"/api/events/{eventId}/seats", ApiFactory.Json, Ct);

@@ -143,6 +143,7 @@ internal sealed class ResetPasswordCommandHandler(
         var userId = await db.PasswordResetTokens.Where(t => t.TokenHash == hash).Select(t => t.UserId).SingleAsync(cancellationToken);
         var user = await db.Users.SingleAsync(u => u.Id == userId, cancellationToken);
         user.ChangePasswordHash(passwordHasher.Hash(user, command.NewPassword), now);
+        user.VerifyEmail(now); // the link came from this mailbox
         if (user.Role != UserRole.Customer)
         {
             audit.Record(user.Id, AuditActions.PasswordReset, null, user.Role.ToString());

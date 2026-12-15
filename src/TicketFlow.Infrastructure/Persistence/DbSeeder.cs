@@ -94,6 +94,7 @@ public sealed class DbSeeder(
     {
         var user = User.Create(email, name, role, now);
         user.SetPasswordHash(passwordHasher.Hash(user, password));
+        user.VerifyEmail(now); // nobody reads these mailboxes
         db.Users.Add(user);
     }
 

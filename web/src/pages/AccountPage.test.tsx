@@ -7,7 +7,7 @@ import AccountPage from './AccountPage'
 
 vi.mock('../api/client', async importOriginal => ({
   ...(await importOriginal<typeof import('../api/client')>()),
-  api: { updateProfile: vi.fn(), changePassword: vi.fn(), sessions: vi.fn(), endSession: vi.fn() },
+  api: { updateProfile: vi.fn(), changePassword: vi.fn(), sessions: vi.fn(), endSession: vi.fn(), requestEmailVerification: vi.fn() },
 }))
 
 const renderPage = (authUser = customer) => renderWithProviders(<AccountPage />, { route: '/account', authUser })
@@ -34,6 +34,20 @@ describe('AccountPage', () => {
     expect(screen.getByText('admin@ticketflow.local')).toBeInTheDocument()
     expect(screen.getByText('Administrator')).toBeInTheDocument()
     expect(screen.queryByDisplayValue('admin@ticketflow.local')).not.toBeInTheDocument()
+  })
+
+  it('offers to send the confirmation link again only while the address is unconfirmed', async () => {
+    vi.mocked(api.requestEmailVerification).mockResolvedValue(undefined)
+    const { user, unmount } = renderPage({ ...customer, emailVerified: false })
+    expect(screen.queryByText('Potwierdzony')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Wyślij link ponownie' }))
+    expect(await screen.findByText(/Wysłaliśmy link na demo@ticketflow\.local/)).toHaveAttribute('role', 'status')
+    unmount()
+
+    renderPage()
+    expect(screen.getByText('Potwierdzony')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Wyślij link ponownie' })).not.toBeInTheDocument()
   })
 
   it('enables saving only for a changed, non-empty name', async () => {

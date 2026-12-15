@@ -37,8 +37,8 @@ describe('TicketTransfer accessibility', () => {
 
     await user.type(input, 'nikt@example.com{Enter}')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Nie ma konta z tym adresem')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nie ma konta z potwierdzonym tym adresem')
     expect(input).toHaveAttribute('aria-invalid', 'true')
-    expect(input).toHaveAccessibleDescription(/Nie ma konta z tym adresem/)
+    expect(input).toHaveAccessibleDescription(/Nie ma konta z potwierdzonym tym adresem/)
   })
 })

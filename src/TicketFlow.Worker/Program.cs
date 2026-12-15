@@ -39,6 +39,7 @@ try
     builder.Services.AddHostedService<RefundEmailConsumer>();
     builder.Services.AddHostedService<PasswordResetEmailConsumer>();
     builder.Services.AddHostedService<PasswordChangedEmailConsumer>();
+    builder.Services.AddHostedService<EmailVerificationConsumer>();
     builder.Services.AddHostedService<RescheduleEmailConsumer>();
     builder.Services.AddHostedService<TicketTransferEmailConsumer>();
     builder.Services.AddHostedService<TicketReminderService>();

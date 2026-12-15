@@ -35,10 +35,14 @@ internal sealed class TransferTicketCommandHandler(IAppDbContext db, ICurrentUse
             return TicketErrors.NotFound;
         }
 
-        // Transfers go to existing accounts only. This does tell a signed-in ticket holder whether an e-mail has an
+        // Only to accounts with a confirmed address: anyone can register with a friend's e-mail and wait for the ticket.
+        // This does tell a signed-in ticket holder whether an e-mail has an
         // account - accepted for a feature you use with people you know; the endpoint is rate limited.
         var email = User.NormalizeEmail(command.RecipientEmail);
-        var recipientId = await db.Users.Where(u => u.Email == email).Select(u => (Guid?)u.Id).SingleOrDefaultAsync(cancellationToken);
+        var recipientId = await db.Users
+            .Where(u => u.Email == email && (u.EmailVerifiedAt != null || u.Id == currentUser.UserId)) // yourself: a clearer error below
+            .Select(u => (Guid?)u.Id)
+            .SingleOrDefaultAsync(cancellationToken);
         if (recipientId is null)
         {
             return TicketErrors.RecipientNotFound;

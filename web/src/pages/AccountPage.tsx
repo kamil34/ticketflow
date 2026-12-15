@@ -17,6 +17,40 @@ const ROLE_LABELS: Record<UserRole, string> = {
   Admin: 'Administrator',
 }
 
+function EmailConfirmation() {
+  const { user } = useAuth()
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (!user || user.emailVerified) return null
+
+  const send = async () => {
+    setBusy(true)
+    setMessage(null)
+    setError(null)
+    try {
+      await api.requestEmailVerification()
+      setMessage(`Wysłaliśmy link na ${user.email}. Jest ważny 24 godziny; kolejny możesz wysłać po 2 minutach.`)
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="card account-section" aria-labelledby="confirm-heading">
+      <h2 id="confirm-heading">Potwierdź adres e-mail</h2>
+      <p className="muted small">Otwórz link z wiadomości, którą wysłaliśmy. Bez tego nikt nie przekaże Ci biletu.</p>
+      {message && <p className="alert info" role="status">{message}</p>}
+      {error && <p className="alert error" role="alert">{error}</p>}
+      <div className="actions">
+        <button onClick={send} disabled={busy}>{busy ? 'Wysyłanie…' : 'Wyślij link ponownie'}</button>
+      </div>
+    </section>
+  )
+}
+
 function ProfileForm() {
   const { user, updateUser } = useAuth()
   const [displayName, setDisplayName] = useState(user?.displayName ?? '')
@@ -252,13 +286,14 @@ export default function AccountPage() {
       <dl className="card layout-summary">
         <div>
           <dt>E-mail</dt>
-          <dd>{user.email}</dd>
+          <dd>{user.email} {user.emailVerified && <span className="badge">Potwierdzony</span>}</dd>
         </div>
         <div>
           <dt>Rola</dt>
           <dd>{ROLE_LABELS[user.role]}</dd>
         </div>
       </dl>
+      <EmailConfirmation />
       <ProfileForm />
       <ChangePasswordForm onChanged={() => setSessionsVersion(v => v + 1)} />
       <SessionList version={sessionsVersion} />

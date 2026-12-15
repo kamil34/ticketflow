@@ -14,7 +14,7 @@ const jwt = (expiresInSeconds: number, id = 'x') =>
 const session = (accessToken: string): AuthResponse => ({
   accessToken,
   expiresAt: new Date(Date.now() + 900_000).toISOString(),
-  user: { id: 'u1', email: 'demo@ticketflow.local', displayName: 'Demo', role: 'Customer' },
+  user: { id: 'u1', email: 'demo@ticketflow.local', displayName: 'Demo', role: 'Customer', emailVerified: true },
 })
 
 const headerOf = (init: RequestInit | undefined, name: string) => new Headers(init?.headers).get(name)
@@ -153,7 +153,7 @@ describe('api client', () => {
     expect(headers.get('X-Requested-With')).toBe('XMLHttpRequest')
     expect(headers.get('Authorization')).toBe('Bearer jwt-123')
 
-    const updated = { id: 'u1', email: 'demo@ticketflow.local', displayName: 'Nowa', role: 'Customer' }
+    const updated = { id: 'u1', email: 'demo@ticketflow.local', displayName: 'Nowa', role: 'Customer', emailVerified: true }
     fetchMock.mockResolvedValueOnce(json(updated))
     await expect(api.updateProfile('Nowa')).resolves.toEqual(updated)
     ;({ url, init, headers } = lastRequest())

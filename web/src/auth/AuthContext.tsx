@@ -24,7 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionRefreshedHandler(session => setUser(session.user))
     setUnauthorizedHandler(() => {
       apply(null)
-      navigate('/login', { replace: true, state: { from: window.location.pathname } })
+      navigate('/login', { replace: true, state: { from: window.location.pathname + window.location.search } })
     })
     return () => {
       setSessionRefreshedHandler(null)

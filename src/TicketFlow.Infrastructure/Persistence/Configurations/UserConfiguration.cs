@@ -38,6 +38,18 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
     }
 }
 
+internal sealed class EmailVerificationConfiguration : IEntityTypeConfiguration<EmailVerification>
+{
+    public void Configure(EntityTypeBuilder<EmailVerification> builder)
+    {
+        builder.ToTable("email_verifications");
+        builder.HasKey(v => v.UserId);
+        builder.Property(v => v.UserId).ValueGeneratedNever();
+        builder.Property(v => v.TokenHash).HasMaxLength(EmailVerification.TokenHashLength);
+        builder.HasOne<User>().WithOne().HasForeignKey<EmailVerification>(v => v.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class PasswordResetTokenConfiguration : IEntityTypeConfiguration<PasswordResetToken>
 {
     public void Configure(EntityTypeBuilder<PasswordResetToken> builder)

@@ -7,8 +7,8 @@ import type { User } from '../api/types'
 import { AuthContext, type AuthState } from '../auth/useAuth'
 import LocationProbe from './LocationProbe'
 
-export const customer: User = { id: 'u1', email: 'demo@ticketflow.local', displayName: 'Demo', role: 'Customer' }
-export const admin: User = { id: 'u2', email: 'admin@ticketflow.local', displayName: 'Admin', role: 'Admin' }
+export const customer: User = { id: 'u1', email: 'demo@ticketflow.local', displayName: 'Demo', role: 'Customer', emailVerified: true }
+export const admin: User = { id: 'u2', email: 'admin@ticketflow.local', displayName: 'Admin', role: 'Admin', emailVerified: true }
 
 interface Options {
   /** Initial URL. */

@@ -9,7 +9,10 @@ using TicketFlow.Domain.Users;
 
 namespace TicketFlow.Application.Auth;
 
-public sealed record UserDto(Guid Id, string Email, string DisplayName, UserRole Role);
+public sealed record UserDto(Guid Id, string Email, string DisplayName, UserRole Role, bool EmailVerified)
+{
+    internal static UserDto From(User user) => new(user.Id, user.Email, user.DisplayName, user.Role, user.EmailVerifiedAt is not null);
+}
 
 public sealed record AuthResponse(string AccessToken, DateTimeOffset ExpiresAt, UserDto User);
 
@@ -56,6 +59,7 @@ internal sealed class RegisterCommandHandler(
         var user = User.Create(email, command.DisplayName, UserRole.Customer, clock.GetUtcNow());
         user.SetPasswordHash(passwordHasher.Hash(user, command.Password));
 
+        user.RequestEmailVerification(clock.GetUtcNow());
         db.Users.Add(user);
         var refreshToken = AuthSessionFactory.StartFamily(db, user, client, refreshOptions.Value, clock.GetUtcNow()); // same transaction
         try
@@ -145,7 +149,7 @@ internal static class AuthSessionFactory
     public static AuthSession Create(User user, ITokenService tokenService, IssuedRefreshToken? refreshToken)
     {
         var token = tokenService.CreateToken(user);
-        var response = new AuthResponse(token.Token, token.ExpiresAt, new UserDto(user.Id, user.Email, user.DisplayName, user.Role));
+        var response = new AuthResponse(token.Token, token.ExpiresAt, UserDto.From(user));
         return new AuthSession(response, refreshToken);
     }
 }

@@ -11,6 +11,8 @@ export interface User {
   email: string
   displayName: string
   role: UserRole
+  /** Opened the link from the confirmation e-mail. */
+  emailVerified: boolean
 }
 
 export interface AuthResponse {

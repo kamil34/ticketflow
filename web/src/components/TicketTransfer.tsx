@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api/client'
 
 const ERROR_MESSAGES: Record<string, string> = {
-  'Ticket.RecipientNotFound': 'Nie ma konta z tym adresem - poproś tę osobę o rejestrację.',
+  'Ticket.RecipientNotFound': 'Nie ma konta z potwierdzonym tym adresem - poproś tę osobę o rejestrację i potwierdzenie e-maila.',
   'Ticket.TransferToSelf': 'To Twój własny adres.',
 }
 

@@ -211,6 +211,8 @@ It's infrastructure as code only. I haven't deployed it, so it costs nothing.
 | POST | `/api/auth/logout-everywhere` | User + cookie | End every session |
 | GET | `/api/auth/sessions` | User + cookie | Where the account is signed in |
 | DELETE | `/api/auth/sessions/{id}` | User | End one session |
+| POST | `/api/account/email-verification` | User | Send the confirmation link again |
+| POST | `/api/account/email-verification/confirm` | User | Confirm the address |
 | PUT | `/api/account/profile` | User | Change the display name |
 | POST | `/api/auth/password-reset` | - | E-mail a reset link (`202` for any address) |
 | POST | `/api/auth/password-reset/confirm` | - | New password with the e-mailed token, ends all sessions |

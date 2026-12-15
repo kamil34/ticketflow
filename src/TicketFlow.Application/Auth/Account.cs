@@ -42,7 +42,7 @@ internal sealed class UpdateProfileCommandHandler(IAppDbContext db, ICurrentUser
             return UserErrors.ConcurrentUpdate;
         }
 
-        return new UserDto(user.Id, user.Email, user.DisplayName, user.Role);
+        return UserDto.From(user);
     }
 }
 

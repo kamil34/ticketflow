@@ -22,6 +22,7 @@ public interface IAppDbContext
     DbSet<Ticket> Tickets { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<PasswordResetToken> PasswordResetTokens { get; }
+    DbSet<EmailVerification> EmailVerifications { get; }
     DbSet<WaitlistEntry> WaitlistEntries { get; }
     DbSet<AuditEntry> AuditEntries { get; }
 

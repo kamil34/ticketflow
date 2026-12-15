@@ -40,6 +40,9 @@ public sealed record EventCancelledV1(Guid EventId, string Reason) : Integration
 /// <summary>A user asked for a password reset; the worker creates the one-time token and e-mails the link.</summary>
 public sealed record PasswordResetRequestedV1(Guid UserId) : IntegrationEvent;
 
+/// <summary>The worker creates a one-time token and e-mails the confirmation link.</summary>
+public sealed record EmailVerificationRequestedV1(Guid UserId) : IntegrationEvent;
+
 /// <summary>The password was changed or reset; the owner is told by e-mail.</summary>
 public sealed record PasswordChangedV1(Guid UserId) : IntegrationEvent;
 

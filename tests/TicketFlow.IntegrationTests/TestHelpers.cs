@@ -29,5 +29,9 @@ internal static class TestHelpers
     public static Task<PagedResult<EventSummaryDto>?> GetEventsAsync(this HttpClient client, string query = "") =>
         client.GetFromJsonAsync<PagedResult<EventSummaryDto>>($"/api/events{query}", ApiFactory.Json, Ct);
 
+    public static Task<Problem> ReadProblemAsync(this HttpResponseMessage response) => response.ReadAsync<Problem>();
+
+    internal sealed record Problem(string Code, string Detail);
+
     private sealed record CreatedResponse(Guid Id);
 }

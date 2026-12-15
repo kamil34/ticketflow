@@ -43,7 +43,7 @@ describe('AuthProvider', () => {
     fetchMock.mockResolvedValue(json({
       accessToken: 'jwt-restored',
       expiresAt: '2030-01-01T00:00:00Z',
-      user: { id: 'u1', email: 'demo@ticketflow.local', displayName: 'Demo', role: 'Customer' },
+      user: { id: 'u1', email: 'demo@ticketflow.local', displayName: 'Demo', role: 'Customer', emailVerified: true },
     }))
 
     renderProvider()
@@ -68,7 +68,7 @@ describe('AuthProvider', () => {
   it('logout clears the in-memory token and revokes the session on the server', async () => {
     fetchMock.mockImplementation(async url => url === '/api/auth/logout'
       ? new Response(null, { status: 204 })
-      : json({ accessToken: 'jwt', expiresAt: '2030-01-01T00:00:00Z', user: { id: 'u1', email: 'e', displayName: 'Demo', role: 'Customer' } }))
+      : json({ accessToken: 'jwt', expiresAt: '2030-01-01T00:00:00Z', user: { id: 'u1', email: 'e', displayName: 'Demo', role: 'Customer', emailVerified: true } }))
     renderProvider()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Wyloguj Demo' }))
@@ -80,7 +80,7 @@ describe('AuthProvider', () => {
 
   const restored = () => json({
     accessToken: 'jwt', expiresAt: '2030-01-01T00:00:00Z',
-    user: { id: 'u1', email: 'e', displayName: 'Demo', role: 'Customer' },
+    user: { id: 'u1', email: 'e', displayName: 'Demo', role: 'Customer', emailVerified: true },
   })
 
   it('updateUser changes the shown user', async () => {

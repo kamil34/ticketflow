@@ -74,6 +74,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         return client;
     }
 
+    /// <summary>As if the owner had opened the link from the e-mail.</summary>
+    public Task<int> ConfirmEmailAsync(string email) => WithDbAsync(db =>
+        db.Users.Where(u => u.Email == email).ExecuteUpdateAsync(s => s.SetProperty(u => u.EmailVerifiedAt, DateTimeOffset.UtcNow)));
+
     public async Task<HttpClient> CreateAdminClientAsync() =>
         await CreateAuthenticatedClientAsync(DbSeeder.AdminEmail, DbSeeder.AdminPassword);
 

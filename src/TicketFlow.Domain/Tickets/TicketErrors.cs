@@ -15,7 +15,7 @@ public static class TicketErrors
     public static readonly Error TransferToSelf = Error.Validation("Ticket.TransferToSelf", "You already hold this ticket.");
 
     public static readonly Error RecipientNotFound = Error.NotFound(
-        "Ticket.RecipientNotFound", "There is no TicketFlow account with this e-mail. Ask the person to sign up first.");
+        "Ticket.RecipientNotFound", "There is no TicketFlow account with this e-mail, or its owner hasn't confirmed it yet. Ask the person to sign up and confirm the address.");
 
     public static readonly Error WrongEvent = Error.Conflict("Ticket.WrongEvent", "This ticket is for a different event.");
 

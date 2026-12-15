@@ -144,7 +144,7 @@ describe('ReservationsPage ticket transfer', () => {
   })
 
   it.each([
-    ['Ticket.RecipientNotFound', 404, 'Nie ma konta z tym adresem - poproś tę osobę o rejestrację.'],
+    ['Ticket.RecipientNotFound', 404, 'Nie ma konta z potwierdzonym tym adresem - poproś tę osobę o rejestrację i potwierdzenie e-maila.'],
     ['Ticket.TransferToSelf', 400, 'To Twój własny adres.'],
     ['Event.AlreadyStarted', 409, 'The event has already started.'],
   ])('shows a message for %s', async (code, status, message) => {

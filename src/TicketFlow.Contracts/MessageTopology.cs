@@ -20,6 +20,7 @@ public static class MessageTopology
         [typeof(EventCancelledV1)] = "event.cancelled.v1",
         [typeof(EventRescheduledV1)] = "event.rescheduled.v1",
         [typeof(PasswordResetRequestedV1)] = "user.password-reset-requested.v1",
+        [typeof(EmailVerificationRequestedV1)] = "user.email-verification-requested.v1",
         [typeof(PasswordChangedV1)] = "user.password-changed.v1",
     };
 

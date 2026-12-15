@@ -225,6 +225,10 @@ export const api = {
     sessionPost<ChangePasswordResult>('/api/auth/change-password', { currentPassword, newPassword }),
   /** Ends every session of the account, this one included (204). */
   logoutEverywhere: () => sessionPost<void>('/api/auth/logout-everywhere'),
+  /** Always 202, also when the address is confirmed already or an e-mail was sent less than 2 minutes ago. */
+  requestEmailVerification: () => post<void>('/api/account/email-verification'),
+  /** 400 with code EmailVerification.InvalidToken when the link is unknown, expired, used or of another account. */
+  verifyEmail: (token: string) => post<void>('/api/account/email-verification/confirm', { token }),
   /** Where the account is signed in, this browser first (its refresh cookie tells which one it is). */
   sessions: () => request<Session[]>('/api/auth/sessions', { credentials: 'include' }),
   /** Ends another session (204). 404 with code Auth.SessionNotFound when it has already ended. */

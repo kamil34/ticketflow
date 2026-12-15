@@ -6,7 +6,8 @@ a new QR code; the old QR code no longer gets anyone in, so the person who gave 
 
 ## API
 
-- `POST /api/tickets/{id}/transfer` with `{ "email" }`: `204`. The recipient needs a TicketFlow account.
+- `POST /api/tickets/{id}/transfer` with `{ "email" }`: `204`. The recipient needs a TicketFlow account
+  with a [confirmed address](email-verification.md).
   `404 Ticket.NotFound` (not your ticket), `404 Ticket.RecipientNotFound`, `400 Ticket.TransferToSelf`,
   `409 Ticket.Transferred` / `Ticket.AlreadyCheckedIn` / `Event.Cancelled` / `Event.AlreadyStarted`.
 - `GET /api/tickets/mine`: every ticket you can get in with, bought or received (with who passed it on), not the
@@ -28,6 +29,8 @@ a new QR code; the old QR code no longer gets anyone in, so the person who gave 
   when the event moves or is cancelled (the refund itself goes to the buyer).
 - Rolling the `TicketTransfer` migration back fails once transfers exist (the old unique index on `SeatId` can't be
   recreated with two tickets per seat) - by design, the history isn't thrown away.
+- The address has to be confirmed: anyone can register with a friend's e-mail and wait for the ticket. An unconfirmed
+  account gets the same `404` as an unknown address.
 - Transfers go to existing accounts, so a signed-in ticket holder can learn whether an e-mail has an account.
   Accepted for a feature you use with people you know; the endpoint is rate limited.
 

@@ -15,18 +15,19 @@ import MyTicketsPage from './pages/MyTicketsPage'
 import ReservationsPage from './pages/ReservationsPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import SalesOverviewPage from './pages/SalesOverviewPage'
+import VerifyEmailPage from './pages/VerifyEmailPage'
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const location = useLocation()
-  return user ? children : <Navigate to="/login" state={{ from: location.pathname }} replace />
+  return user ? children : <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />
 }
 
 /** Hides admin pages from customers. The API enforces the Admin policy anyway - this is only UX. */
 function RequireAdmin({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const location = useLocation()
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />
+  if (!user) return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />
   return user.role === 'Admin' ? children : <Navigate to="/" replace />
 }
 
@@ -83,6 +84,7 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/verify-email" element={<RequireAuth><VerifyEmailPage /></RequireAuth>} />
           <Route path="/reservations" element={<RequireAuth><ReservationsPage /></RequireAuth>} />
           <Route path="/tickets" element={<RequireAuth><MyTicketsPage /></RequireAuth>} />
           <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
