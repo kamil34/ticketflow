@@ -37,6 +37,11 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 - Paying through an external provider. Stripe Checkout where only a signature-verified webhook confirms, one checkout per reservation, and an automatic refund when a payment lands after the seats were released ([details](docs/features/payments.md)).
 - An organiser calls an event off. Pending reservations are cancelled, paid ones refunded and the waitlist closed by the worker, one reservation per transaction so a buyer paying at that very second can't roll back the rest, and a reconciliation job finishes whatever a lost message left undone ([details](docs/features/event-cancellation.md)).
 - Sold-out events. A waitlist where released seats are offered FIFO as time-limited reservations, with `xmin` on seats and entries so two worker replicas never double-offer ([docs](docs/features/waitlist.md)).
+- Who changed what. An audit log written in the same transaction as the change, and append-only in PostgreSQL itself: a trigger refuses edits, and the app connects with an account that can only read and add rows ([audit log](docs/features/audit-log.md), [database account](docs/features/database-account.md)).
+- An account taken over without the owner noticing. A list of signed-in devices with sign-out per device, an e-mail on a sign-in from a new browser and on every password change, sessions capped at 30 days, and sign-out in one tab signing out the others ([details](docs/features/auth-refresh-tokens.md)).
+- Giving a ticket to a friend. The friend gets a new ticket and QR code and the old one stops working at the gate; only to accounts whose owner confirmed the e-mail address ([transfer](docs/features/ticket-transfer.md), [confirmation](docs/features/email-verification.md)).
+- Personal data. Users download everything stored about them as one file, or delete the account: personal data goes, the venue's books stay, and the deletion can't race with a ticket being passed on ([details](docs/features/account-deletion.md)).
+- Not just for mouse users. The seat map works with the keyboard and screen readers, with live announcements of seat changes (WCAG 2.2 AA).
 
 ## Architecture
 
