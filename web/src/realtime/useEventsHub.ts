@@ -2,6 +2,7 @@ import { HubConnectionBuilder, HttpTransportType, LogLevel, type HubConnection }
 import { useEffect, useRef } from 'react'
 import { getFreshAccessToken } from '../api/client'
 import type { SeatStatus } from '../api/types'
+import { useAuth } from '../auth/useAuth'
 
 export interface SeatsChanged {
   eventId: string
@@ -44,6 +45,7 @@ interface Handlers {
  * are needed when the API runs as several replicas behind a load balancer).
  */
 export function useEventsHub({ eventId, onSubscribed, onSeatsChanged, onReservationChanged, onWaitlistOffer, onEventCancelled }: Handlers) {
+  const userId = useAuth().user?.id
   const handlers = useRef({ onSubscribed, onSeatsChanged, onReservationChanged, onWaitlistOffer, onEventCancelled })
   useEffect(() => {
     handlers.current = { onSubscribed, onSeatsChanged, onReservationChanged, onWaitlistOffer, onEventCancelled }
@@ -83,5 +85,6 @@ export function useEventsHub({ eventId, onSubscribed, onSeatsChanged, onReservat
       disposed = true
       void connection.stop()
     }
-  }, [eventId])
+    // The connection belongs to whoever opened it: after signing in or out it must not deliver the previous user's messages.
+  }, [eventId, userId])
 }

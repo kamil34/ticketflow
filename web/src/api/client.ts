@@ -19,11 +19,13 @@ function isExpired(token: string, skewMs = 0): boolean {
  * storage, and a reload simply restores the session from the httpOnly refresh cookie (see refreshSession).
  */
 let accessToken: string | null = null
+/** Grows with every sign-in and sign-out, so a refresh that started before can tell its answer is out of date. */
+let epoch = 0
 
 export const tokenStore = {
   isValid: (): boolean => !!accessToken && !isExpired(accessToken),
   get: (): string | null => accessToken,
-  set: (token: string | null) => { accessToken = token },
+  set: (token: string | null) => { accessToken = token; epoch++ },
 }
 
 let onUnauthorized: (() => void) | null = null
@@ -46,6 +48,7 @@ let refreshInFlight: Promise<AuthResponse | null> | null = null
  */
 export function refreshSession(): Promise<AuthResponse | null> {
   refreshInFlight ??= (async () => {
+    const startedIn = epoch
     try {
       const response = await fetch('/api/auth/refresh', {
         method: 'POST',
@@ -53,10 +56,11 @@ export function refreshSession(): Promise<AuthResponse | null> {
         headers: { Accept: 'application/json', ...CSRF_HEADER },
       })
       if (!response.ok) {
-        accessToken = null
+        if (startedIn === epoch) accessToken = null
         return null
       }
       const session = (await response.json()) as AuthResponse
+      if (startedIn !== epoch) return null // signed out meanwhile: don't bring the session back
       accessToken = session.accessToken
       onSessionRefreshed?.(session)
       return session

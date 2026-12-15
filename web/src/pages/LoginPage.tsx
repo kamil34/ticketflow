@@ -4,13 +4,16 @@ import { tooManyAttemptsMessage } from '../auth/tooManyAttempts'
 import { useAuth } from '../auth/useAuth'
 import { useDocumentTitle } from '../useDocumentTitle'
 
+/** Set only by docker compose and in development: an image built for a deployment doesn't contain the demo passwords. */
+const DEMO = import.meta.env.VITE_DEMO_ACCOUNTS === 'true'
+
 export default function LoginPage() {
   const { login, register } = useAuth()
   const navigate = useNavigate()
   const from = (useLocation().state as { from?: string } | null)?.from ?? '/'
   const [mode, setMode] = useState<'login' | 'register'>('login')
-  const [email, setEmail] = useState('demo@ticketflow.local')
-  const [password, setPassword] = useState('Demo1234!')
+  const [email, setEmail] = useState(DEMO ? 'demo@ticketflow.local' : '')
+  const [password, setPassword] = useState(DEMO ? 'Demo1234!' : '')
   const [displayName, setDisplayName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -55,7 +58,7 @@ export default function LoginPage() {
       <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
         {mode === 'login' ? 'Nie masz konta? Zarejestruj się' : 'Masz konto? Zaloguj się'}
       </button>
-      {mode === 'login' && <p className="muted small">Konto demo jest wpisane; admin: admin@ticketflow.local / Admin123!</p>}
+      {DEMO && mode === 'login' && <p className="muted small">Konto demo jest wpisane; admin: admin@ticketflow.local / Admin123!</p>}
     </section>
   )
 }

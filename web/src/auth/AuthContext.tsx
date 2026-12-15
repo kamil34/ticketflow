@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, refreshSession, setSessionRefreshedHandler, setUnauthorizedHandler, tokenStore } from '../api/client'
 import type { AuthResponse, User } from '../api/types'
+import { openSessionChannel, page } from './sessionChannel'
 import { AuthContext, type AuthState } from './useAuth'
 
 /**
@@ -31,6 +32,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [apply, navigate])
 
+  const userId = useRef<string | null>(null)
+  useEffect(() => { userId.current = user?.id ?? null }, [user])
+
+  const channel = useRef<ReturnType<typeof openSessionChannel> | null>(null)
+  useEffect(() => {
+    const opened = openSessionChannel(message => {
+      if (message.type === 'signed-out') apply(null)
+      // Another account (or the first one) in another tab: start over, nothing of the previous one may stay on screen.
+      else if (message.userId !== userId.current) page.reload()
+    })
+    channel.current = opened
+    return () => opened.close()
+  }, [apply])
+
   useEffect(() => {
     let cancelled = false
     refreshSession()
@@ -43,20 +58,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true }
   }, [])
 
+  const signIn = useCallback((session: AuthResponse) => {
+    apply(session)
+    channel.current?.post({ type: 'signed-in', userId: session.user.id })
+  }, [apply])
+  const signOut = useCallback(() => {
+    apply(null)
+    channel.current?.post({ type: 'signed-out' })
+  }, [apply])
+
   const value = useMemo<AuthState>(() => ({
     user,
-    login: async (email, password) => apply(await api.login(email, password)),
-    register: async (email, password, name) => apply(await api.register(email, password, name)),
+    login: async (email, password) => signIn(await api.login(email, password)),
+    register: async (email, password, name) => signIn(await api.register(email, password, name)),
     logout: () => {
-      apply(null)
+      signOut()
       void api.logout().catch(() => { /* cookie expires on its own; nothing more to do offline */ })
     },
     logoutEverywhere: async () => {
       await api.logoutEverywhere() // on failure the session stays, so the caller can show the error
-      apply(null)
+      signOut()
     },
     updateUser: setUser,
-  }), [user, apply])
+  }), [user, signIn, signOut])
 
   return (
     <AuthContext.Provider value={value}>

@@ -140,12 +140,18 @@ ingress, so `Request.IsHttps` isn't a reliable signal there. Over plain http it'
 - `AuthProvider` calls `/api/auth/refresh` on start and renders the app once it answers, so protected pages
   don't flash `/login` after a reload. The user profile comes from that response. Nothing about the session
   is stored in the browser.
+- Tabs tell each other about signing in and out (`BroadcastChannel`). Signing out clears every tab of the browser, also
+  on a shared computer where another tab would have kept its access token for up to 15 minutes. A sign-in as somebody else
+  reloads the other tabs, so nothing of the previous account stays on screen.
+- A refresh that was in flight when the user signed out is ignored when its answer arrives. The server revokes its token
+  anyway, but the access token in it would have worked.
+- The SignalR connection is reopened when the user changes.
 - The SignalR `accessTokenFactory` uses `getFreshAccessToken()`: the in-memory token, refreshed first if it
   expires within 30 s. That matters for reconnects hours after page load.
 
 ## Not done
 
-- Cross-tab logout broadcast (`BroadcastChannel`). For now another tab notices on its next 401.
+- A session ended from another device is only noticed on the next refresh (15 minutes at most).
 
 ## Account: where you're signed in
 

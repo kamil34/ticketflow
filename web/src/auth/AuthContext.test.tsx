@@ -2,15 +2,16 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { tokenStore } from '../api/client'
+import { refreshSession, tokenStore } from '../api/client'
 import { AuthProvider } from './AuthContext'
+import { page } from './sessionChannel'
 import { useAuth } from './useAuth'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 function Probe() {
-  const { user, logout, logoutEverywhere, updateUser } = useAuth()
+  const { user, login, logout, logoutEverywhere, updateUser } = useAuth()
   return user
     ? (
       <>
@@ -19,7 +20,12 @@ function Probe() {
         <button onClick={() => void logoutEverywhere().catch(() => {})}>Wyloguj wszędzie</button>
       </>
     )
-    : <p>Niezalogowany</p>
+    : (
+      <>
+        <p>Niezalogowany</p>
+        <button onClick={() => void login('demo', 'pass')}>Zaloguj</button>
+      </>
+    )
 }
 
 const renderProvider = () => render(<MemoryRouter><AuthProvider><Probe /></AuthProvider></MemoryRouter>)
@@ -97,6 +103,84 @@ describe('AuthProvider', () => {
     expect(await screen.findByText('Niezalogowany')).toBeInTheDocument()
     expect(tokenStore.get()).toBeNull()
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/auth/logout-everywhere')
+  })
+
+  /** Another tab of the same browser. */
+  const otherTab = () => {
+    const channel = new BroadcastChannel('ticketflow-session')
+    const received: unknown[] = []
+    channel.onmessage = e => received.push(e.data)
+    return { received, post: (m: unknown) => channel.postMessage(m), close: () => channel.close() }
+  }
+
+  it.each(['Wyloguj Demo', 'Wyloguj wszędzie'])('"%s" signs the other tabs out', async name => {
+    fetchMock.mockImplementation(async url => String(url).includes('/logout') ? new Response(null, { status: 204 }) : restored())
+    const tab = otherTab()
+    renderProvider()
+
+    await userEvent.click(await screen.findByRole('button', { name }))
+
+    await vi.waitFor(() => expect(tab.received).toEqual([{ type: 'signed-out' }]))
+    tab.close()
+  })
+
+  it('a sign-out in another tab clears this one, without calling the server or telling others again', async () => {
+    fetchMock.mockImplementation(async () => restored())
+    const tab = otherTab()
+    renderProvider()
+    await screen.findByRole('button', { name: 'Wyloguj Demo' })
+
+    tab.post({ type: 'signed-out' })
+
+    expect(await screen.findByText('Niezalogowany')).toBeInTheDocument()
+    expect(tokenStore.get()).toBeNull()
+    expect(fetchMock).toHaveBeenCalledOnce() // the refresh on start
+    await new Promise(resolve => setTimeout(resolve, 50)) // an echo would arrive now
+    expect(tab.received).toEqual([])
+    tab.close()
+  })
+
+  it('a sign-in in another tab reloads this one only for another account', async () => {
+    const reload = vi.spyOn(page, 'reload').mockImplementation(() => {})
+    fetchMock.mockImplementation(async () => restored())
+    const tab = otherTab()
+    renderProvider()
+    await screen.findByRole('button', { name: 'Wyloguj Demo' })
+
+    tab.post({ type: 'signed-in', userId: 'u1' })
+    tab.post({ type: 'signed-in', userId: 'u2' })
+
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    tab.close()
+  })
+
+  it('tells the other tabs who signed in', async () => {
+    fetchMock.mockImplementation(async url => url === '/api/auth/login' ? restored() : new Response(null, { status: 401 }))
+    const tab = otherTab()
+    renderProvider()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Zaloguj' }))
+
+    await vi.waitFor(() => expect(tab.received).toEqual([{ type: 'signed-in', userId: 'u1' }]))
+    tab.close()
+  })
+
+  it('a refresh in flight during the sign-out does not bring the session back', async () => {
+    fetchMock.mockImplementation(async url => url === '/api/auth/logout' ? new Response(null, { status: 204 }) : restored())
+    renderProvider()
+    const logout = await screen.findByRole('button', { name: 'Wyloguj Demo' })
+    let answer: (response: Response) => void = () => {}
+    fetchMock.mockImplementation(url => url === '/api/auth/refresh'
+      ? new Promise<Response>(resolve => { answer = resolve })
+      : Promise.resolve(new Response(null, { status: 204 })))
+    const refresh = refreshSession()
+
+    await userEvent.click(logout)
+    answer(restored())
+
+    await expect(refresh).resolves.toBeNull()
+    expect(tokenStore.get()).toBeNull()
+    expect(screen.getByText('Niezalogowany')).toBeInTheDocument()
   })
 
   it('logoutEverywhere keeps the session when the server call fails', async () => {

@@ -161,7 +161,10 @@ services:
     restart: unless-stopped
 
   web:
-    build: ./web
+    build:
+      context: ./web
+      args:
+        VITE_DEMO_ACCOUNTS: "true" # this stack seeds them
     ports: ["8080:8080"] # nginx runs unprivileged, on 8080 inside the container too
     depends_on: [api]
     restart: unless-stopped

@@ -4,7 +4,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run build
+# "true" shows the demo accounts on the login page (docker compose does); off by default.
+ARG VITE_DEMO_ACCOUNTS=false
+RUN VITE_DEMO_ACCOUNTS="$VITE_DEMO_ACCOUNTS" npm run build
 
 # Unprivileged variant: nginx runs as uid 101, not root, and therefore listens on 8080.
 FROM nginxinc/nginx-unprivileged:1.31-alpine
