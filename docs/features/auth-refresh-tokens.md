@@ -81,6 +81,15 @@ replayed token gets one 15-minute access token. It never gets a refresh token, s
 the session alive, and any replay after the window kills the family. In the client, a single-flight promise
 makes concurrent 401s inside one tab share one refresh request.
 
+## Maximum session age
+
+Each rotation extends the session by 7 days, but never past `RefreshTokens:MaxSessionAge` (30 days) from the
+sign-in, which is the creation time of the first token of the family. The successor's expiry (and the cookie's) is
+cut to that moment. A session already past the limit, e.g. after the limit was lowered, gets the usual 401. The API
+doesn't start when the limit is shorter than a single token's lifetime. Reuse detection alone doesn't cover this
+case: it needs the owner to come back with the old token, and an abandoned browser never does. An access token
+issued just before the end still works for its 15 minutes.
+
 ## Threat model
 
 - XSS reading tokens: nothing in `localStorage` or `sessionStorage`. The refresh token is `httpOnly`. The
@@ -124,8 +133,8 @@ ingress, so `Request.IsHttps` isn't a reliable signal there. Over plain http it'
 
 ## Not done
 
-- A cleanup job for expired and revoked rows. They pile up, which is harmless for correctness.
-- An absolute session lifetime (max age of a family) on top of the sliding 7 days.
+- A cleanup job for expired and revoked rows. They pile up, which is harmless for correctness. It must
+  keep the first token of a live family: the age limit of a session is counted from it.
 - Cross-tab logout broadcast (`BroadcastChannel`). For now another tab notices on its next 401.
 
 ## Account: password change and logging out everywhere

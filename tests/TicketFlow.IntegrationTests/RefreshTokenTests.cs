@@ -149,6 +149,37 @@ public class RefreshTokenTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Refresh_NearTheMaximumSessionAge_IssuesATokenThatEndsWithTheSession()
+    {
+        using var client = CreateClient();
+        var first = await LoginAsync(client);
+        var second = ReadCookieValue(await RefreshAsync(client, first))!;
+        var signedInAt = DateTimeOffset.UtcNow.AddDays(-29);
+        await SetCreatedAtAsync(first, signedInAt); // only the first token of the family counts
+
+        var response = await RefreshAsync(client, second);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var third = ReadCookieValue(response)!;
+        var expiresAt = await factory.WithDbAsync(db => db.RefreshTokens.Where(t => t.TokenHash == Hash(third)).Select(t => t.ExpiresAt).SingleAsync(Ct));
+        Assert.Equal(signedInAt.AddDays(30), expiresAt, TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task Refresh_PastTheMaximumSessionAge_Returns401()
+    {
+        using var client = CreateClient();
+        var first = await LoginAsync(client);
+        var second = ReadCookieValue(await RefreshAsync(client, first))!;
+        await SetCreatedAtAsync(first, DateTimeOffset.UtcNow.AddDays(-31));
+
+        var response = await RefreshAsync(client, second);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains("expires=thu, 01 jan 1970", GetSetCookie(response)!.ToLowerInvariant());
+    }
+
+    [Fact]
     public async Task Refresh_WithUnknownToken_Returns401()
     {
         using var client = CreateClient();
@@ -189,6 +220,10 @@ public class RefreshTokenTests(ApiFactory factory)
     }
 
     // ---------- helpers ----------
+
+    private Task<int> SetCreatedAtAsync(string token, DateTimeOffset createdAt) => factory.WithDbAsync(db => db.RefreshTokens
+        .Where(t => t.TokenHash == Hash(token))
+        .ExecuteUpdateAsync(s => s.SetProperty(t => t.CreatedAt, createdAt), Ct));
 
     private const string Password = "Passw0rd!";
 

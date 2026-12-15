@@ -44,15 +44,24 @@ public sealed class RefreshToken : Entity
     public static RefreshToken Issue(Guid userId, string tokenHash, DateTimeOffset now, TimeSpan lifetime, string? createdByIp) =>
         new(Guid.CreateVersion7(), userId, tokenHash, Guid.CreateVersion7(), now, now.Add(lifetime), Truncate(createdByIp));
 
-    /// <summary>Revokes this token and returns its successor in the same family.</summary>
-    public RefreshToken Rotate(string newTokenHash, DateTimeOffset now, TimeSpan lifetime, string? createdByIp)
+    /// <summary>
+    /// Revokes this token and returns its successor in the same family. The successor never outlives
+    /// <paramref name="sessionEndsAt"/>, so a session can't be renewed forever.
+    /// </summary>
+    public RefreshToken Rotate(string newTokenHash, DateTimeOffset now, TimeSpan lifetime, DateTimeOffset sessionEndsAt, string? createdByIp)
     {
         if (!IsActive(now))
         {
             throw new InvalidOperationException("Only an active refresh token can be rotated.");
         }
 
-        var successor = new RefreshToken(Guid.CreateVersion7(), UserId, newTokenHash, FamilyId, now, now.Add(lifetime), Truncate(createdByIp));
+        if (sessionEndsAt <= now)
+        {
+            throw new InvalidOperationException("The session has reached its maximum age.");
+        }
+
+        var expiresAt = now.Add(lifetime) < sessionEndsAt ? now.Add(lifetime) : sessionEndsAt;
+        var successor = new RefreshToken(Guid.CreateVersion7(), UserId, newTokenHash, FamilyId, now, expiresAt, Truncate(createdByIp));
         RevokedAt = now;
         ReplacedByTokenId = successor.Id;
         return successor;

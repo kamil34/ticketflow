@@ -17,6 +17,12 @@ public sealed class RefreshTokenOptions
     public TimeSpan Lifetime { get; set; } = TimeSpan.FromDays(7);
 
     /// <summary>
+    /// How long a session may live from sign-in, however often it is refreshed. Without it a stolen token that the
+    /// owner never uses again could be renewed forever.
+    /// </summary>
+    public TimeSpan MaxSessionAge { get; set; } = TimeSpan.FromDays(30);
+
+    /// <summary>
     /// A token rotated less than this long ago is treated as a concurrent refresh (two tabs, one cookie)
     /// instead of a replay: the caller gets an access token but no new refresh token, and the family survives.
     /// </summary>
@@ -87,8 +93,18 @@ internal sealed class RefreshSessionCommandHandler(
             return await HandleRevokedTokenAsync(current, user, now, cancellationToken);
         }
 
+        // The first token of the family was issued at sign-in. Rows are never deleted while the account exists.
+        var signedInAt = await db.RefreshTokens
+            .Where(t => t.FamilyId == current.FamilyId)
+            .MinAsync(t => t.CreatedAt, cancellationToken);
+        var sessionEndsAt = signedInAt + options.Value.MaxSessionAge;
+        if (sessionEndsAt <= now)
+        {
+            return RefreshTokenErrors.Invalid; // issued before the limit existed, or the limit was lowered
+        }
+
         var secret = RefreshTokenSecret.Generate();
-        var successor = current.Rotate(RefreshTokenSecret.Hash(secret), now, options.Value.Lifetime, client.IpAddress);
+        var successor = current.Rotate(RefreshTokenSecret.Hash(secret), now, options.Value.Lifetime, sessionEndsAt, client.IpAddress);
         db.RefreshTokens.Add(successor);
 
         try
