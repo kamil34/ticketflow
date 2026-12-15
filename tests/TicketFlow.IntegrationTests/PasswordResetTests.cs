@@ -103,6 +103,25 @@ public sealed partial class PasswordResetTests(ApiFactory factory) : IAsyncDispo
     }
 
     [Fact]
+    public async Task Reset_LetsTheOwnerSignIn_WhileGuessingHasBlockedTheAccount()
+    {
+        var (email, _) = await RegisterAsync();
+        var client = factory.CreateClient();
+        for (var i = 0; i < 11; i++)
+        {
+            await client.PostAsJsonAsync("/api/auth/login", new LoginCommand(email, "Wrong123!"), Ct);
+        }
+
+        var blocked = await client.PostAsJsonAsync("/api/auth/login", new LoginCommand(email, "Passw0rd!"), Ct);
+        var token = await RequestAndReadTokenAsync(email);
+        await client.PostAsJsonAsync("/api/auth/password-reset/confirm", new ResetPasswordCommand(token, "NewPassw0rd!"), Ct);
+        var login = await client.PostAsJsonAsync("/api/auth/login", new LoginCommand(email, "NewPassw0rd!"), Ct);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, blocked.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+    }
+
+    [Fact]
     public async Task Reset_WithAnExpiredOrUnknownToken_Fails()
     {
         var (email, _) = await RegisterAsync();

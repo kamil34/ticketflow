@@ -499,6 +499,25 @@ namespace TicketFlow.Infrastructure.Persistence.Migrations
                     b.ToTable("waitlist_entries", (string)null);
                 });
 
+            modelBuilder.Entity("TicketFlow.Infrastructure.Auth.LoginAttempts", b =>
+                {
+                    b.Property<string>("EmailHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Failures")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("WindowStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("EmailHash");
+
+                    b.HasIndex("WindowStartedAt");
+
+                    b.ToTable("login_attempts", (string)null);
+                });
+
             modelBuilder.Entity("TicketFlow.Infrastructure.Idempotency.IdempotencyRecord", b =>
                 {
                     b.Property<Guid>("UserId")

@@ -65,6 +65,14 @@ public sealed class MessageRetention(TicketFlowDbContext db, TimeProvider clock)
                 """, cancellationToken),
             batch);
 
+        var attemptsCutoff = now - Auth.LoginThrottleOptions.MaxWindow;
+        await DeleteInBatchesAsync(
+            () => db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM login_attempts WHERE "EmailHash" IN (
+                    SELECT "EmailHash" FROM login_attempts WHERE "WindowStartedAt" < {attemptsCutoff} LIMIT {batch})
+                """, cancellationToken),
+            batch);
+
         // Only whole families: the age limit of a live session is counted from its first, long expired token.
         var sessionCutoff = now - options.SessionRetention;
         var refreshTokens = await DeleteInBatchesAsync(

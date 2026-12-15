@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import type { Session, UserRole } from '../api/types'
+import { tooManyAttemptsMessage } from '../auth/tooManyAttempts'
 import { useAuth } from '../auth/useAuth'
 import { formatDate } from '../format'
 import { useDocumentTitle } from '../useDocumentTitle'
@@ -90,7 +91,7 @@ function ChangePasswordForm({ onChanged }: { onChanged: () => void }) {
     } catch (err) {
       setError(err instanceof ApiError && err.problem.code === WRONG_PASSWORD
         ? 'Obecne hasło jest nieprawidłowe.'
-        : (err as Error).message)
+        : tooManyAttemptsMessage(err) ?? (err as Error).message)
     } finally {
       setBusy(false)
     }

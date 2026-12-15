@@ -90,12 +90,18 @@ internal sealed class LoginCommandHandler(
     ITokenService tokenService,
     IClientContext client,
     IOptions<RefreshTokenOptions> refreshOptions,
+    ILoginThrottle throttle,
     AuditTrail audit,
     TimeProvider clock) : ICommandHandler<LoginCommand, AuthSession>
 {
     public async Task<Result<AuthSession>> Handle(LoginCommand command, CancellationToken cancellationToken)
     {
         var email = User.NormalizeEmail(command.Email);
+        if (await throttle.BeginAttemptAsync(email, cancellationToken) is { } blockedFor)
+        {
+            return UserErrors.TooManyAttempts(blockedFor); // also for the right password: no hint that it was right
+        }
+
         var user = await db.Users.SingleOrDefaultAsync(u => u.Email == email, cancellationToken);
 
         // Same error and (roughly) same timing for unknown email and wrong password - no account enumeration.
@@ -118,6 +124,7 @@ internal sealed class LoginCommandHandler(
 
         var refreshToken = AuthSessionFactory.StartFamily(db, user, client, refreshOptions.Value, clock.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
+        await throttle.ClearAsync(email, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return AuthSessionFactory.Create(user, tokenService, refreshToken);

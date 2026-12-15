@@ -120,6 +120,15 @@ describe('AccountPage', () => {
     expect(screen.getByRole('button', { name: 'Zmień hasło' })).toBeEnabled()
   })
 
+  it('explains that too many wrong passwords block the account for a while', async () => {
+    vi.mocked(api.changePassword).mockRejectedValue(
+      new ApiError(429, { code: 'User.TooManyAttempts', detail: 'Too many.', retryAfterSeconds: 300 }))
+    const session = renderPage()
+    await fillPassword(session, 'Zle12345', 'Nowe1234')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Za dużo nieudanych prób dla tego konta. Spróbuj ponownie za 5 minut')
+  })
+
   it('shows password rule errors from the API', async () => {
     vi.mocked(api.changePassword).mockRejectedValue(
       new ApiError(400, { errors: { NewPassword: ['Hasło musi zawierać cyfrę.'] } }))

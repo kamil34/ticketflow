@@ -114,7 +114,7 @@ public sealed class ResetPasswordCommandValidator : AbstractValidator<ResetPassw
     }
 }
 
-internal sealed class ResetPasswordCommandHandler(IAppDbContext db, IPasswordHasher passwordHasher, TimeProvider clock)
+internal sealed class ResetPasswordCommandHandler(IAppDbContext db, IPasswordHasher passwordHasher, ILoginThrottle throttle, TimeProvider clock)
     : ICommandHandler<ResetPasswordCommand, bool>
 {
     public async Task<Result<bool>> Handle(ResetPasswordCommand command, CancellationToken cancellationToken)
@@ -143,6 +143,9 @@ internal sealed class ResetPasswordCommandHandler(IAppDbContext db, IPasswordHas
         await db.RefreshTokens
             .Where(t => t.UserId == userId)
             .RevokeAllAsync(now, cancellationToken);
+
+        // The way out for an owner whose sign-in someone keeps blocked.
+        await throttle.ClearAsync(user.Email, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
         return true;

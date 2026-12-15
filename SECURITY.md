@@ -31,7 +31,7 @@ time to fix it before going public.
   and tickets.
 - **Passwords:** hashed with ASP.NET Core Identity's PBKDF2 hasher. Login verifies a dummy hash for unknown
   accounts, so response time doesn't reveal whether an e-mail is registered.
-- **Rate limiting:** per-IP sliding window on `/api/auth/*` (credential stuffing) and per-user fixed window on
+- **Rate limiting:** per-IP sliding window on `/api/auth/*` (credential stuffing), wrong passwords per account and per-user fixed window on
   reservation endpoints (bots, double clicks). Extra requests get `429`.
 - **Input validation:** FluentValidation, with errors returned as RFC 9457 `problem+json` and no stack traces.
 - **CORS:** only the origins in `Cors:AllowedOrigins`.

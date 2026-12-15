@@ -269,6 +269,8 @@ export interface ProblemDetails {
   errors?: Record<string, string[]>
   /** Ticket.AlreadyCheckedIn: when the ticket was used. */
   checkedInAt?: string
+  /** User.TooManyAttempts: how long sign-in stays blocked. */
+  retryAfterSeconds?: number
   /** Ticket.CheckInNotOpen: when the gate opens. */
   opensAt?: string
 }

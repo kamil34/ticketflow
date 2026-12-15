@@ -42,6 +42,11 @@ public static class DependencyInjection
         services.AddScoped<Idempotency.IdempotencyStore>();
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
+        services.AddOptions<LoginThrottleOptions>().Bind(configuration.GetSection(LoginThrottleOptions.SectionName))
+            .Validate(o => o.MaxFailures > 0 && o.Window > TimeSpan.Zero && o.Window <= LoginThrottleOptions.MaxWindow,
+                "LoginThrottle:MaxFailures and LoginThrottle:Window must be positive, the window at most a day.")
+            .ValidateOnStart();
+        services.AddScoped<ILoginThrottle, LoginThrottle>();
         services.AddOptions<ReservationOptions>().Bind(configuration.GetSection(ReservationOptions.SectionName));
         services.AddOptions<WaitlistOptions>().Bind(configuration.GetSection(WaitlistOptions.SectionName));
         services.AddOptions<AppOptions>().Bind(configuration.GetSection(AppOptions.SectionName))

@@ -32,6 +32,22 @@ public interface IClientContext
     string? UserAgent { get; }
 }
 
+/// <summary>
+/// Limits guesses of one account's password, whatever addresses they come from (the rate limiter only counts per address).
+/// Works the same for e-mails without an account, so it doesn't tell which ones exist.
+/// </summary>
+public interface ILoginThrottle
+{
+    /// <summary>
+    /// Counts the attempt before the password is checked, so parallel guesses can't all slip under the limit.
+    /// Null: go ahead. Otherwise how long sign-in stays blocked.
+    /// </summary>
+    Task<TimeSpan?> BeginAttemptAsync(string email, CancellationToken cancellationToken);
+
+    /// <summary>The right password was given (or a new one set): forget the failures.</summary>
+    Task ClearAsync(string email, CancellationToken cancellationToken);
+}
+
 public interface IEmailSender
 {
     Task SendAsync(string to, string subject, string htmlBody, CancellationToken cancellationToken);

@@ -58,6 +58,12 @@ public sealed class User : AggregateRoot
 
 public static class UserErrors
 {
+    public static Error TooManyAttempts(TimeSpan retryAfter) =>
+        Error.TooManyRequests("User.TooManyAttempts", "Too many failed attempts for this account. Try again later or reset the password.") with
+        {
+            Metadata = new Dictionary<string, object?> { ["retryAfterSeconds"] = (int)Math.Ceiling(retryAfter.TotalSeconds) },
+        };
+
     public static readonly Error EmailTaken = Error.Conflict("User.EmailTaken", "An account with this email already exists.");
     public static readonly Error InvalidCredentials = Error.Unauthorized("User.InvalidCredentials", "Invalid email or password.");
 }

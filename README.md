@@ -27,7 +27,7 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 - Unpaid holds have to free their seats. A `BackgroundService` with `PeriodicTimer` expires them.
 - The seat map has to update across several API replicas. SignalR hub fed by a per-instance RabbitMQ queue, so no sticky sessions.
 - One pending reservation per user and event, even with double clicks or two tabs. A partial unique index in PostgreSQL, mapped to `409`.
-- Bots and credential stuffing. ASP.NET Core rate limiting per user and per IP.
+- Bots and credential stuffing. ASP.NET Core rate limiting per user and per IP, plus a limit of wrong passwords per account for guesses that come from many addresses ([details](docs/features/login-throttling.md)).
 - A stolen token shouldn't mean a stolen account. 15 min access token kept in memory, rotating refresh token in an `httpOnly` `SameSite=Strict` cookie (hashed in the DB), and reuse detection that revokes the whole token family ([details](docs/features/auth-refresh-tokens.md)).
 - Forgotten passwords. Reset link by e-mail with a one-time token that only the worker ever sees in plain text (the database keeps a hash), the same answer for unknown accounts, and every session ended after the reset ([details](docs/features/password-reset.md)).
 - Hot read endpoints. HybridCache (memory L1 + Redis L2) with stampede protection and tag invalidation. Seat statuses are never cached on purpose ([details](docs/features/caching.md)).

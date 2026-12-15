@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { tooManyAttemptsMessage } from '../auth/tooManyAttempts'
 import { useAuth } from '../auth/useAuth'
 import { useDocumentTitle } from '../useDocumentTitle'
 
@@ -24,7 +25,7 @@ export default function LoginPage() {
       else await register(email, password, displayName)
       navigate(from, { replace: true })
     } catch (err) {
-      setError((err as Error).message)
+      setError(tooManyAttemptsMessage(err) ?? (err as Error).message)
     } finally {
       setBusy(false)
     }

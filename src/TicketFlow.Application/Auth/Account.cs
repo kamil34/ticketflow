@@ -62,11 +62,17 @@ internal sealed class ChangePasswordCommandHandler(
     IAppDbContext db,
     ICurrentUser currentUser,
     IPasswordHasher passwordHasher,
+    ILoginThrottle throttle,
     TimeProvider clock) : ICommandHandler<ChangePasswordCommand, PasswordChangedDto>
 {
     public async Task<Result<PasswordChangedDto>> Handle(ChangePasswordCommand command, CancellationToken cancellationToken)
     {
         var user = await db.Users.SingleAsync(u => u.Id == currentUser.UserId, cancellationToken);
+        if (await throttle.BeginAttemptAsync(user.Email, cancellationToken) is { } blockedFor)
+        {
+            return UserErrors.TooManyAttempts(blockedFor); // a stolen access token must not be a way to guess the password
+        }
+
         if (!passwordHasher.Verify(user, command.CurrentPassword))
         {
             return AccountErrors.WrongPassword;
@@ -87,6 +93,7 @@ internal sealed class ChangePasswordCommandHandler(
             .Where(t => t.UserId == user.Id && t.FamilyId != currentFamily)
             .RevokeAllAsync(clock.GetUtcNow(), cancellationToken);
 
+        await throttle.ClearAsync(user.Email, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new PasswordChangedDto(ended);
     }
