@@ -43,7 +43,9 @@ updates:
 
   # Frontend (web/)
   - package-ecosystem: npm
-    directory: /web
+    directories:
+      - /web
+      - /e2e # Playwright runs the browser tests in CI
     schedule:
       interval: weekly
       day: monday
