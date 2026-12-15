@@ -77,33 +77,18 @@ internal sealed class ChangePasswordCommandHandler(
         user.SetPasswordHash(passwordHasher.Hash(user, command.NewPassword));
         await db.SaveChangesAsync(cancellationToken);
 
-        var currentFamily = await CurrentFamilyAsync(command.RefreshToken, user.Id, cancellationToken);
+        var currentFamily = await db.FamilyOfAsync(command.RefreshToken, user.Id, cancellationToken);
         var ended = await db.RefreshTokens
             .Where(t => t.UserId == user.Id && t.RevokedAt == null && t.FamilyId != currentFamily)
             .Select(t => t.FamilyId)
             .Distinct()
             .CountAsync(cancellationToken);
         await db.RefreshTokens
-            .Where(t => t.UserId == user.Id && t.RevokedAt == null && t.FamilyId != currentFamily)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, clock.GetUtcNow()), cancellationToken);
+            .Where(t => t.UserId == user.Id && t.FamilyId != currentFamily)
+            .RevokeAllAsync(clock.GetUtcNow(), cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
         return new PasswordChangedDto(ended);
-    }
-
-    /// <summary>The session family of this browser - only when the cookie belongs to the same user.</summary>
-    private async Task<Guid> CurrentFamilyAsync(string? refreshToken, Guid userId, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(refreshToken))
-        {
-            return Guid.Empty;
-        }
-
-        var hash = RefreshTokenSecret.Hash(refreshToken);
-        return await db.RefreshTokens
-            .Where(t => t.TokenHash == hash && t.UserId == userId)
-            .Select(t => t.FamilyId)
-            .SingleOrDefaultAsync(cancellationToken);
     }
 }
 
@@ -116,6 +101,6 @@ internal sealed class LogoutEverywhereCommandHandler(IAppDbContext db, ICurrentU
 {
     public async Task<Result<int>> Handle(LogoutEverywhereCommand command, CancellationToken cancellationToken) =>
         await db.RefreshTokens
-            .Where(t => t.UserId == currentUser.UserId && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, clock.GetUtcNow()), cancellationToken);
+            .Where(t => t.UserId == currentUser.UserId)
+            .RevokeAllAsync(clock.GetUtcNow(), cancellationToken);
 }

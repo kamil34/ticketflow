@@ -141,8 +141,8 @@ internal sealed class ResetPasswordCommandHandler(IAppDbContext db, IPasswordHas
 
         // Whoever knew the old password may also hold a session: end all of them.
         await db.RefreshTokens
-            .Where(t => t.UserId == userId && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
+            .Where(t => t.UserId == userId)
+            .RevokeAllAsync(now, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
         return true;

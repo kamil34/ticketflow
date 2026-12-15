@@ -48,11 +48,41 @@ internal static class RefreshTokenQueries
     public static Task<bool> IsFamilyActiveAsync(this IAppDbContext db, Guid familyId, DateTimeOffset now, CancellationToken ct) =>
         db.RefreshTokens.AnyAsync(t => t.FamilyId == familyId && t.RevokedAt == null && t.ExpiresAt > now, ct);
 
-    /// <summary>Single UPDATE, no load: revokes every still-active token of the family.</summary>
     public static Task<int> RevokeFamilyAsync(this IAppDbContext db, Guid familyId, DateTimeOffset now, CancellationToken ct) =>
-        db.RefreshTokens
-            .Where(t => t.FamilyId == familyId && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct);
+        db.RefreshTokens.Where(t => t.FamilyId == familyId).RevokeAllAsync(now, ct);
+
+    /// <summary>
+    /// Revokes every token of <paramref name="tokens"/> that isn't yet. One UPDATE is not enough: when it waits for a
+    /// rotation in progress, it doesn't see the successor that rotation inserts, and the session would survive.
+    /// The next statement sees it, so this repeats until nothing is left.
+    /// </summary>
+    public static async Task<int> RevokeAllAsync(this IQueryable<RefreshToken> tokens, DateTimeOffset now, CancellationToken ct)
+    {
+        var active = tokens.Where(t => t.RevokedAt == null);
+        var revoked = 0;
+        do
+        {
+            revoked += await active.ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct);
+        }
+        while (await active.AnyAsync(ct));
+
+        return revoked;
+    }
+
+    /// <summary>The session family of this browser's refresh cookie - only when it belongs to the user.</summary>
+    public static async Task<Guid> FamilyOfAsync(this IAppDbContext db, string? refreshToken, Guid userId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken))
+        {
+            return Guid.Empty;
+        }
+
+        var hash = RefreshTokenSecret.Hash(refreshToken);
+        return await db.RefreshTokens
+            .Where(t => t.TokenHash == hash && t.UserId == userId)
+            .Select(t => t.FamilyId)
+            .SingleOrDefaultAsync(ct);
+    }
 }
 
 // ---------- Refresh (rotation + reuse detection) ----------
@@ -93,7 +123,7 @@ internal sealed class RefreshSessionCommandHandler(
             return await HandleRevokedTokenAsync(current, user, now, cancellationToken);
         }
 
-        // The first token of the family was issued at sign-in. Rows are never deleted while the account exists.
+        // The first token of the family was issued at sign-in; a family is only deleted as a whole.
         var signedInAt = await db.RefreshTokens
             .Where(t => t.FamilyId == current.FamilyId)
             .MinAsync(t => t.CreatedAt, cancellationToken);

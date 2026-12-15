@@ -5,7 +5,9 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TicketFlow.Application.Auth;
+using TicketFlow.Infrastructure.Persistence;
 using static TicketFlow.IntegrationTests.TestHelpers;
 
 namespace TicketFlow.IntegrationTests;
@@ -124,14 +126,35 @@ public class RefreshTokenTests(ApiFactory factory)
         var first = await LoginAsync(client);
         var second = ReadCookieValue(await RefreshAsync(client, first))!;
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout");
-        request.Headers.Add("Cookie", $"{CookieName}={second}");
-        request.Headers.Add(CsrfHeader, "XMLHttpRequest");
-        var logout = await client.SendAsync(request, Ct);
+        var logout = await LogoutAsync(client, second);
 
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
         Assert.Contains("expires=thu, 01 jan 1970", GetSetCookie(logout)!.ToLowerInvariant());
         Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(client, second)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_WhileTheTokenIsBeingRotated_RevokesTheSuccessorToo()
+    {
+        using var client = CreateClient();
+        var token = await LoginAsync(client);
+        var successorHash = Hash(Guid.NewGuid().ToString());
+
+        // A rotation that has written both rows but not committed yet.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TicketFlowDbContext>();
+        await using var rotation = await db.Database.BeginTransactionAsync(Ct);
+        var current = await db.RefreshTokens.SingleAsync(t => t.TokenHash == Hash(token), Ct);
+        var now = DateTimeOffset.UtcNow;
+        db.RefreshTokens.Add(current.Rotate(successorHash, now, TimeSpan.FromDays(7), now.AddDays(30), null));
+        await db.SaveChangesAsync(Ct);
+
+        var logout = LogoutAsync(client, token);
+        await WaitForBlockedUpdateAsync();
+        await rotation.CommitAsync(Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await logout).StatusCode);
+        Assert.NotNull(await factory.WithDbAsync(d => d.RefreshTokens.Where(t => t.TokenHash == successorHash).Select(t => t.RevokedAt).SingleAsync(Ct)));
     }
 
     [Fact]
@@ -220,6 +243,32 @@ public class RefreshTokenTests(ApiFactory factory)
     }
 
     // ---------- helpers ----------
+
+    private static async Task<HttpResponseMessage> LogoutAsync(HttpClient client, string token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout");
+        request.Headers.Add("Cookie", $"{CookieName}={token}");
+        request.Headers.Add(CsrfHeader, "XMLHttpRequest");
+        return await client.SendAsync(request, Ct);
+    }
+
+    /// <summary>Until some connection waits for a row lock of refresh_tokens.</summary>
+    private async Task WaitForBlockedUpdateAsync()
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var blocked = await factory.WithDbAsync(db => db.Database.SqlQuery<int>(
+                $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE '%UPDATE%refresh_tokens%'").SingleAsync(Ct));
+            if (blocked > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(50, Ct);
+        }
+
+        Assert.Fail("the logout never waited for the rotation");
+    }
 
     private Task<int> SetCreatedAtAsync(string token, DateTimeOffset createdAt) => factory.WithDbAsync(db => db.RefreshTokens
         .Where(t => t.TokenHash == Hash(token))
