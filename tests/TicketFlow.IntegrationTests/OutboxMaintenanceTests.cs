@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using TicketFlow.Domain.Users;
 using TicketFlow.Infrastructure.Messaging;
 using TicketFlow.Infrastructure.Outbox;
 using static TicketFlow.IntegrationTests.TestHelpers;
@@ -59,7 +60,7 @@ public class OutboxMaintenanceTests(ApiFactory factory)
             return db.SaveChangesAsync(Ct);
         });
 
-        var (outbox, inbox) = await factory.WithDbAsync(db =>
+        var (outbox, inbox, _) = await factory.WithDbAsync(db =>
             new MessageRetention(db, TimeProvider.System).PurgeAsync(new RetentionOptions { BatchSize = 1 }, Ct)); // BatchSize 1: several rounds
 
         Assert.True(outbox >= 2);
@@ -69,6 +70,40 @@ public class OutboxMaintenanceTests(ApiFactory factory)
             await db.ProcessedMessages.Where(m => m.MessageId == oldInbox || m.MessageId == recentInbox).Select(m => m.MessageId).ToListAsync(Ct)));
         Assert.Equivalent(new[] { recentRelayed, oldGaveUp }, outboxLeft);
         Assert.Equal([recentInbox], inboxLeft);
+    }
+
+    [Fact]
+    public async Task Retention_DeletesSessionsThatEndedLongAgo_ButKeepsEveryTokenOfALiveOne()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var user = User.Create($"retention-{Guid.NewGuid():N}@test.local", "Retention", UserRole.Customer, now);
+        var lifetime = TimeSpan.FromDays(7);
+
+        RefreshToken Issue(int daysAgo) =>
+            RefreshToken.Issue(user.Id, Guid.NewGuid().ToString("N"), now.AddDays(-daysAgo), lifetime, null, null);
+        RefreshToken Rotate(RefreshToken token, int daysAgo) =>
+            token.Rotate(Guid.NewGuid().ToString("N"), now.AddDays(-daysAgo), lifetime, now.AddDays(1), null, null);
+
+        var ended = Issue(daysAgo: 50);
+        var endedSuccessor = Rotate(ended, daysAgo: 45); // expired 38 days ago
+        var recentlyEnded = Issue(daysAgo: 20);
+        var first = Issue(daysAgo: 48); // expired 41 days ago, but its family lives
+        var second = Rotate(first, daysAgo: 43);
+        var live = Rotate(second, daysAgo: 37); // expired 30 days ago less an hour: still kept
+
+        await factory.WithDbAsync(db =>
+        {
+            db.Users.Add(user);
+            db.RefreshTokens.AddRange(ended, endedSuccessor, recentlyEnded, first, second, live);
+            return db.SaveChangesAsync(Ct);
+        });
+
+        var (_, _, deleted) = await factory.WithDbAsync(db => new MessageRetention(db, TimeProvider.System)
+            .PurgeAsync(new RetentionOptions { BatchSize = 1, SessionRetention = TimeSpan.FromDays(30).Add(TimeSpan.FromHours(1)) }, Ct));
+
+        Assert.Equal(2, deleted);
+        var left = await factory.WithDbAsync(db => db.RefreshTokens.Where(t => t.UserId == user.Id).Select(t => t.Id).ToListAsync(Ct));
+        Assert.Equivalent(new[] { recentlyEnded.Id, first.Id, second.Id, live.Id }, left, strict: true);
     }
 
     private static OutboxMessage NewMessage(Guid id, DateTimeOffset? processedAt, DateTimeOffset? occurredAt = null, int attempts = 0) => new()

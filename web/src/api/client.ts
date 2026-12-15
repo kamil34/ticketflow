@@ -1,6 +1,6 @@
 import type {
   AuditEntry, AuthResponse, ChangePasswordResult, CheckInEvent, CheckInResult, CheckInStats, CreatedResource, CreateEventRequest, EventSales, EventSeatMap,
-  Checkout, EventSummary, MyTicket, PagedResult, PaymentConfig, ProblemDetails, Reservation, SalesOverviewItem, Ticket, UpdateEventRequest,
+  Checkout, EventSummary, MyTicket, PagedResult, PaymentConfig, ProblemDetails, Reservation, SalesOverviewItem, Session, Ticket, UpdateEventRequest,
   User, WaitlistEntry,
 } from './types'
 
@@ -221,6 +221,11 @@ export const api = {
     sessionPost<ChangePasswordResult>('/api/auth/change-password', { currentPassword, newPassword }),
   /** Ends every session of the account, this one included (204). */
   logoutEverywhere: () => sessionPost<void>('/api/auth/logout-everywhere'),
+  /** Where the account is signed in, this browser first (its refresh cookie tells which one it is). */
+  sessions: () => request<Session[]>('/api/auth/sessions', { credentials: 'include' }),
+  /** Ends another session (204). 404 with code Auth.SessionNotFound when it has already ended. */
+  endSession: (id: string) =>
+    request<void>(`/api/auth/sessions/${id}`, { method: 'DELETE', credentials: 'include', headers: CSRF_HEADER }),
   /** Returns the updated user (same shape as in the auth response). */
   updateProfile: (displayName: string) =>
     request<User>('/api/account/profile', { method: 'PUT', body: JSON.stringify({ displayName }) }),

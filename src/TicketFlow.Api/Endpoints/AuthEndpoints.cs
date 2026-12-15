@@ -120,6 +120,31 @@ internal static class AuthEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .WithSummary("End every session of the account, this one included");
 
+        group.MapGet("/sessions", async (
+                IQueryHandler<GetSessionsQuery, IReadOnlyList<SessionDto>> handler,
+                HttpContext http,
+                CancellationToken ct) =>
+            {
+                http.Response.Headers.CacheControl = "no-store"; // addresses and devices
+                return (await handler.Handle(new GetSessionsQuery(http.ReadRefreshToken()), ct)).Match(sessions => TypedResults.Ok(sessions));
+            })
+            .RequireAuthorization()
+            .RequireRateLimiting(RateLimitPolicies.Session)
+            .Produces<IReadOnlyList<SessionDto>>()
+            .WithSummary("Where the account is signed in");
+
+        group.MapDelete("/sessions/{sessionId:guid}", async (
+                Guid sessionId,
+                ICommandHandler<EndSessionCommand, int> handler,
+                CancellationToken ct) =>
+            (await handler.Handle(new EndSessionCommand(sessionId), ct)).Match(_ => TypedResults.NoContent()))
+            .RequireRateLimiting(RateLimitPolicies.Session)
+            .AddEndpointFilter<RequireCsrfHeaderFilter>()
+            .RequireAuthorization()
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithSummary("End one session of the account");
+
         return app;
     }
 }

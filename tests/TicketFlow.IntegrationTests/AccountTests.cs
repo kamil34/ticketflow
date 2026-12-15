@@ -70,17 +70,91 @@ public class AccountTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Sessions_ListsEveryDevice_AndEndsTheChosenOne()
+    {
+        var email = $"account-{Guid.NewGuid():N}@test.local";
+        using var laptop = Browser("Laptop/1.0");
+        await RegisterAsync(laptop, email);
+        using var phone = Browser("Phone/1.0");
+        await LoginAsync(phone, email, Password);
+        var before = await SessionsAsync(laptop);
+
+        Assert.Equal(HttpStatusCode.OK, (await PostAuthAsync(phone, "/api/auth/refresh")).StatusCode);
+        var sessions = await SessionsAsync(laptop);
+
+        Assert.Equal(["Laptop/1.0", "Phone/1.0"], sessions.Select(s => s.UserAgent));
+        Assert.Equal([true, false], sessions.Select(s => s.IsCurrent));
+        Assert.Equal(before.Select(s => s.Id), sessions.Select(s => s.Id)); // a refresh doesn't make it another session
+        Assert.Equal(before[1].SignedInAt, sessions[1].SignedInAt);
+        Assert.True(sessions[1].LastUsedAt > before[1].LastUsedAt);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await EndSessionAsync(laptop, sessions[1].Id)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PostAuthAsync(phone, "/api/auth/refresh")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostAuthAsync(laptop, "/api/auth/refresh")).StatusCode);
+        Assert.Equal(sessions[0].Id, Assert.Single(await SessionsAsync(laptop)).Id);
+        Assert.Equal(HttpStatusCode.NotFound, (await EndSessionAsync(laptop, sessions[1].Id)).StatusCode); // already ended
+    }
+
+    [Fact]
+    public async Task Sessions_OfAnotherUser_AreNeitherListedNorEnded()
+    {
+        using var owner = Browser();
+        await RegisterAsync(owner, $"account-{Guid.NewGuid():N}@test.local");
+        using var stranger = Browser();
+        await RegisterAsync(stranger, $"account-{Guid.NewGuid():N}@test.local");
+        var session = Assert.Single(await SessionsAsync(owner));
+
+        var response = await EndSessionAsync(stranger, session.Id);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.NotEqual(session.Id, Assert.Single(await SessionsAsync(stranger)).Id);
+        Assert.Equal(HttpStatusCode.OK, (await PostAuthAsync(owner, "/api/auth/refresh")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Sessions_AreNotCached_AndEndingOneNeedsTheCsrfHeader()
+    {
+        using var client = Browser();
+        await RegisterAsync(client, $"account-{Guid.NewGuid():N}@test.local");
+
+        var list = await client.GetAsync("/api/auth/sessions", Ct);
+        var session = Assert.Single(await list.ReadAsync<List<SessionDto>>());
+        var withoutHeader = await client.DeleteAsync($"/api/auth/sessions/{session.Id}", Ct);
+
+        Assert.True(list.Headers.CacheControl!.NoStore);
+        Assert.Equal(HttpStatusCode.Forbidden, withoutHeader.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostAuthAsync(client, "/api/auth/refresh")).StatusCode);
+    }
+
+    [Fact]
     public async Task AccountEndpoints_RequireSignIn()
     {
         var anonymous = factory.CreateClient();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PutAsJsonAsync("/api/account/profile", new UpdateProfileCommand("x"), Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await PostAuthAsync(anonymous, "/api/auth/logout-everywhere")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/auth/sessions", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await EndSessionAsync(anonymous, Guid.NewGuid())).StatusCode);
     }
 
     /// <summary>Like a browser: https (the refresh cookie is Secure) and a cookie jar.</summary>
-    private HttpClient Browser() =>
-        factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+    private HttpClient Browser(string userAgent = "Test/1.0")
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
+        return client;
+    }
+
+    private static async Task<List<SessionDto>> SessionsAsync(HttpClient client) =>
+        await (await client.GetAsync("/api/auth/sessions", Ct)).ReadAsync<List<SessionDto>>();
+
+    private static async Task<HttpResponseMessage> EndSessionAsync(HttpClient client, Guid id)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"/api/auth/sessions/{id}");
+        request.Headers.Add("X-Requested-With", "XMLHttpRequest");
+        return await client.SendAsync(request, Ct);
+    }
 
     private static async Task RegisterAsync(HttpClient client, string email) =>
         UseToken(client, await (await client.PostAsJsonAsync("/api/auth/register", new RegisterCommand(email, Password, "Account"), Ct)).ReadAsync<AuthResponse>());

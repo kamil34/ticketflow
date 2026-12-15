@@ -134,7 +134,7 @@ internal sealed class RefreshSessionCommandHandler(
         }
 
         var secret = RefreshTokenSecret.Generate();
-        var successor = current.Rotate(RefreshTokenSecret.Hash(secret), now, options.Value.Lifetime, sessionEndsAt, client.IpAddress);
+        var successor = current.Rotate(RefreshTokenSecret.Hash(secret), now, options.Value.Lifetime, sessionEndsAt, client.IpAddress, client.UserAgent);
         db.RefreshTokens.Add(successor);
 
         try

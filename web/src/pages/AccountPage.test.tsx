@@ -1,12 +1,13 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError } from '../api/client'
+import type { Session as DeviceSession } from '../api/types'
 import { admin, customer, renderWithProviders } from '../test/render'
 import AccountPage from './AccountPage'
 
 vi.mock('../api/client', async importOriginal => ({
   ...(await importOriginal<typeof import('../api/client')>()),
-  api: { updateProfile: vi.fn(), changePassword: vi.fn() },
+  api: { updateProfile: vi.fn(), changePassword: vi.fn(), sessions: vi.fn(), endSession: vi.fn() },
 }))
 
 const renderPage = (authUser = customer) => renderWithProviders(<AccountPage />, { route: '/account', authUser })
@@ -24,6 +25,7 @@ describe('AccountPage', () => {
   beforeEach(() => {
     vi.mocked(api.updateProfile).mockReset()
     vi.mocked(api.changePassword).mockReset()
+    vi.mocked(api.sessions).mockReset().mockResolvedValue([])
   })
 
   it('shows the e-mail and role read-only', () => {
@@ -152,5 +154,89 @@ describe('AccountPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Za dużo żądań')
     expect(screen.getByTestId('location')).toHaveTextContent('/account')
+  })
+})
+
+describe('AccountPage devices', () => {
+  const current: DeviceSession = {
+    id: 's1', signedInAt: '2030-01-01T10:00:00Z', lastUsedAt: '2030-01-01T11:00:00Z', ipAddress: '10.0.0.1',
+    userAgent: 'Mozilla/5.0 (Macintosh) Chrome/130.0 Safari/537.36', isCurrent: true,
+  }
+  const phone: DeviceSession = {
+    ...current, id: 's2', ipAddress: null, isCurrent: false,
+    userAgent: 'Mozilla/5.0 (iPhone) Version/18.0 Safari/604.1',
+  }
+
+  beforeEach(() => {
+    vi.mocked(api.sessions).mockReset().mockResolvedValue([current, phone])
+    vi.mocked(api.endSession).mockReset()
+    vi.mocked(api.changePassword).mockReset()
+  })
+
+  const row = async (device: string) => (await screen.findByText(device)).closest('li')!
+
+  it('marks this device and offers to log out only the others', async () => {
+    renderPage()
+
+    const mine = await row('Chrome, macOS')
+    expect(within(mine).getByText('To urządzenie')).toBeInTheDocument()
+    expect(within(mine).getByText(/10\.0\.0\.1/)).toBeInTheDocument()
+    expect(within(mine).queryByRole('button')).not.toBeInTheDocument()
+    const other = await row('Safari, iPhone')
+    expect(within(other).queryByText('To urządzenie')).not.toBeInTheDocument()
+    expect(within(other).getByRole('button', { name: /^Wyloguj: Safari, iPhone, zalogowano / })).toBeEnabled()
+  })
+
+  it('logs out a device, says so and keeps the keyboard focus on the list', async () => {
+    vi.mocked(api.endSession).mockResolvedValue(undefined)
+    const { user, auth } = renderPage()
+    const button = within(await row('Safari, iPhone')).getByRole('button')
+    vi.mocked(api.sessions).mockResolvedValue([current])
+    await user.click(button)
+
+    expect(await screen.findByText('Wylogowano: Safari, iPhone.')).toHaveAttribute('role', 'status')
+    expect(api.endSession).toHaveBeenCalledExactlyOnceWith('s2')
+    expect(screen.queryByText('Safari, iPhone')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Zalogowane urządzenia' })).toHaveFocus()
+    expect(auth.logout).not.toHaveBeenCalled()
+  })
+
+  it('treats an already ended session as done', async () => {
+    vi.mocked(api.endSession).mockRejectedValue(new ApiError(404, { code: 'Auth.SessionNotFound', detail: 'gone' }))
+    const { user } = renderPage()
+    const button = within(await row('Safari, iPhone')).getByRole('button')
+    vi.mocked(api.sessions).mockResolvedValue([current])
+    await user.click(button)
+
+    expect(await screen.findByText('Ta sesja była już zakończona.')).toBeInTheDocument()
+    expect(screen.queryByText('Safari, iPhone')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('keeps the device on the list when logging it out fails', async () => {
+    vi.mocked(api.endSession).mockRejectedValue(new Error('Za dużo żądań - zwolnij trochę.'))
+    const { user } = renderPage()
+    await user.click(within(await row('Safari, iPhone')).getByRole('button'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Za dużo żądań')
+    expect(within(await row('Safari, iPhone')).getByRole('button')).toBeEnabled()
+  })
+
+  it('reports a list that could not be loaded', async () => {
+    vi.mocked(api.sessions).mockRejectedValue(new Error('boom'))
+    renderPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nie udało się wczytać listy sesji.')
+  })
+
+  it('loads the list again after a password change', async () => {
+    vi.mocked(api.changePassword).mockResolvedValue({ endedSessions: 1 })
+    const session = renderPage()
+    await row('Safari, iPhone')
+    vi.mocked(api.sessions).mockResolvedValue([current])
+    await fillPassword(session, 'Stare1234', 'Nowe1234')
+
+    await vi.waitFor(() => expect(screen.queryByText('Safari, iPhone')).not.toBeInTheDocument())
+    expect(api.sessions).toHaveBeenCalledTimes(2)
   })
 })

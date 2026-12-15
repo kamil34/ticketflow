@@ -146,7 +146,7 @@ public class RefreshTokenTests(ApiFactory factory)
         await using var rotation = await db.Database.BeginTransactionAsync(Ct);
         var current = await db.RefreshTokens.SingleAsync(t => t.TokenHash == Hash(token), Ct);
         var now = DateTimeOffset.UtcNow;
-        db.RefreshTokens.Add(current.Rotate(successorHash, now, TimeSpan.FromDays(7), now.AddDays(30), null));
+        db.RefreshTokens.Add(current.Rotate(successorHash, now, TimeSpan.FromDays(7), now.AddDays(30), null, null));
         await db.SaveChangesAsync(Ct);
 
         var logout = LogoutAsync(client, token);

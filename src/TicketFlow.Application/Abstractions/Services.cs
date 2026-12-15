@@ -27,6 +27,9 @@ public interface IClientContext
 {
     /// <summary>Client IP (already resolved from X-Forwarded-For by the API), null outside an HTTP request.</summary>
     string? IpAddress { get; }
+
+    /// <summary>The User-Agent header as sent, null when missing.</summary>
+    string? UserAgent { get; }
 }
 
 public interface IEmailSender

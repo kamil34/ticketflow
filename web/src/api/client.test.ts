@@ -145,6 +145,14 @@ describe('api client', () => {
     expect(headers.get('Authorization')).toBe('Bearer jwt-123')
     expect(init.body).toBeUndefined()
 
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await expect(api.endSession('s2')).resolves.toBeUndefined()
+    ;({ url, init, headers } = lastRequest())
+    expect(url).toBe('/api/auth/sessions/s2')
+    expect(init.method).toBe('DELETE')
+    expect(headers.get('X-Requested-With')).toBe('XMLHttpRequest')
+    expect(headers.get('Authorization')).toBe('Bearer jwt-123')
+
     const updated = { id: 'u1', email: 'demo@ticketflow.local', displayName: 'Nowa', role: 'Customer' }
     fetchMock.mockResolvedValueOnce(json(updated))
     await expect(api.updateProfile('Nowa')).resolves.toEqual(updated)

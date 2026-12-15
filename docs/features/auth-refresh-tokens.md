@@ -81,6 +81,18 @@ replayed token gets one 15-minute access token. It never gets a refresh token, s
 the session alive, and any replay after the window kills the family. In the client, a single-flight promise
 makes concurrent 401s inside one tab share one refresh request.
 
+### Ending a session during a refresh
+
+Revoking is an `UPDATE ... WHERE revoked_at IS NULL`. If a rotation is in progress, that UPDATE waits for its row
+lock and then finds the old token already revoked, while the successor was inserted after the UPDATE's snapshot, so it
+isn't touched: the session would survive a logout, a password change or a detected theft. `RevokeAllAsync` repeats
+until no active token is left. The next statement sees the successor, and a rotation that comes later loses on `xmin`.
+
+The same kind of race exists between signing in and changing the password: the old password is verified, then
+the change ends every session, then the sign-in starts a new one. So the sign-in re-reads the hash with `FOR SHARE`
+in the transaction that creates the session. Either it sees the new hash and fails, or the change waits for it and then
+ends its session too. Both have a test that holds one side of the race open (`RefreshTokenTests`).
+
 ## Maximum session age
 
 Each rotation extends the session by 7 days, but never past `RefreshTokens:MaxSessionAge` (30 days) from the
@@ -133,9 +145,19 @@ ingress, so `Request.IsHttps` isn't a reliable signal there. Over plain http it'
 
 ## Not done
 
-- A cleanup job for expired and revoked rows. They pile up, which is harmless for correctness. It must
-  keep the first token of a live family: the age limit of a session is counted from it.
 - Cross-tab logout broadcast (`BroadcastChannel`). For now another tab notices on its next 401.
+
+## Account: where you're signed in
+
+- `GET /api/auth/sessions` lists the active families of the user: signed in, last refreshed, IP, user agent, and which
+  one is this browser (by its cookie). The newest 50. `Cache-Control: no-store`.
+- `DELETE /api/auth/sessions/{id}` (`X-Requested-With` header) ends one. The id is the family id, which isn't a secret and
+  opens nothing. Unknown, ended and someone else's session get the same `404 Auth.SessionNotFound`.
+- The ended device can use its last access token until it expires, 15 minutes at most. The page says so.
+- The user agent is whatever the client sent: stored without control characters, cut to 256 characters, shown as text
+  and never used for a decision. Tokens from before this column existed show an unknown device until their next refresh.
+- The worker's hourly retention deletes a family 30 days after its last token expired (`Retention:SessionRetention`),
+  with its addresses and devices. Whole families only: the first token of a live one dates the sign-in.
 
 ## Account: password change and logging out everywhere
 

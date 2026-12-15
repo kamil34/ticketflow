@@ -81,4 +81,6 @@ internal sealed class ClientContext(IHttpContextAccessor accessor) : IClientCont
 {
     // ForwardedHeaders middleware has already replaced the proxy address with the real client IP.
     public string? IpAddress => accessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+
+    public string? UserAgent => accessor.HttpContext?.Request.Headers.UserAgent.ToString();
 }

@@ -1,11 +1,14 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
-import type { UserRole } from '../api/types'
+import type { Session, UserRole } from '../api/types'
 import { useAuth } from '../auth/useAuth'
+import { formatDate } from '../format'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { describeDevice } from '../userAgent'
 
 const WRONG_PASSWORD = 'Account.WrongPassword'
+const SESSION_NOT_FOUND = 'Auth.SessionNotFound'
 
 const ROLE_LABELS: Record<UserRole, string> = {
   Customer: 'Klient',
@@ -55,7 +58,7 @@ function ProfileForm() {
   )
 }
 
-function ChangePasswordForm() {
+function ChangePasswordForm({ onChanged }: { onChanged: () => void }) {
   const [current, setCurrent] = useState('')
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
@@ -83,6 +86,7 @@ function ChangePasswordForm() {
       setPassword('')
       setRepeat('')
       setMessage(`Hasło zostało zmienione. Wylogowano z innych urządzeń: ${endedSessions}.`)
+      onChanged()
     } catch (err) {
       setError(err instanceof ApiError && err.problem.code === WRONG_PASSWORD
         ? 'Obecne hasło jest nieprawidłowe.'
@@ -114,6 +118,83 @@ function ChangePasswordForm() {
       {error && <p className="alert error" role="alert">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? 'Zapisywanie…' : 'Zmień hasło'}</button>
     </form>
+  )
+}
+
+/** `version` changes when something else ended sessions, so the list is loaded again. */
+function SessionList({ version }: { version: number }) {
+  const [sessions, setSessions] = useState<Session[] | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [ending, setEnding] = useState<string | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [reload, setReload] = useState(0)
+
+  useEffect(() => {
+    let stale = false
+    api.sessions()
+      .then(loaded => { if (!stale) setSessions(loaded) })
+      .catch(() => { if (!stale) setError('Nie udało się wczytać listy sesji.') })
+    return () => { stale = true }
+  }, [version, reload])
+
+  const end = async (session: Session) => {
+    setEnding(session.id)
+    setMessage(null)
+    setError(null)
+    try {
+      await api.endSession(session.id)
+      setMessage(`Wylogowano: ${describeDevice(session.userAgent)}.`)
+    } catch (err) {
+      if (!(err instanceof ApiError && err.problem.code === SESSION_NOT_FOUND)) {
+        setError((err as Error).message)
+        setEnding(null)
+        return
+      }
+      setMessage('Ta sesja była już zakończona.')
+    }
+    setSessions(list => list?.filter(s => s.id !== session.id) ?? null)
+    setEnding(null)
+    heading.current?.focus() // the button that had focus is gone
+    setReload(n => n + 1)
+  }
+
+  return (
+    <section className="card account-section" aria-labelledby="devices-heading">
+      <h2 id="devices-heading" ref={heading} tabIndex={-1}>Zalogowane urządzenia</h2>
+      <p className="muted small">
+        Nie rozpoznajesz urządzenia? Wyloguj je i zmień hasło. Wylogowane urządzenie traci dostęp najpóźniej po 15 minutach.
+      </p>
+      {message && <p className="alert info" role="status">{message}</p>}
+      {error && <p className="alert error" role="alert">{error}</p>}
+      {!sessions && !error && <p className="muted">Ładowanie…</p>}
+      {sessions && (
+        <ul className="session-list">
+          {sessions.map(session => {
+            const device = describeDevice(session.userAgent)
+            const signedIn = formatDate(session.signedInAt)
+            return (
+              <li key={session.id}>
+                <div>
+                  <strong>{device}</strong>{' '}
+                  {session.isCurrent && <span className="badge">To urządzenie</span>}
+                  <p className="muted small">
+                    Zalogowano {signedIn} · ostatnio aktywne {formatDate(session.lastUsedAt)}
+                    {session.ipAddress && ` · ${session.ipAddress}`}
+                  </p>
+                </div>
+                {!session.isCurrent && (
+                  <button onClick={() => end(session)} disabled={ending !== null}
+                    aria-label={`Wyloguj: ${device}, zalogowano ${signedIn}`}>
+                    {ending === session.id ? 'Wylogowywanie…' : 'Wyloguj'}
+                  </button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -160,6 +241,7 @@ function LogoutEverywhere() {
 
 export default function AccountPage() {
   const { user } = useAuth()
+  const [sessionsVersion, setSessionsVersion] = useState(0)
   useDocumentTitle('Moje konto')
   if (!user) return null // guarded by RequireAuth
 
@@ -177,7 +259,8 @@ export default function AccountPage() {
         </div>
       </dl>
       <ProfileForm />
-      <ChangePasswordForm />
+      <ChangePasswordForm onChanged={() => setSessionsVersion(v => v + 1)} />
+      <SessionList version={sessionsVersion} />
       <LogoutEverywhere />
     </div>
   )

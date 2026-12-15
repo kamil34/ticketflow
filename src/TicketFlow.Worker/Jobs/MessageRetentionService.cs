@@ -3,7 +3,7 @@ using TicketFlow.Infrastructure.Outbox;
 
 namespace TicketFlow.Worker.Jobs;
 
-/// <summary>Deletes old relayed outbox rows and old inbox rows once per <see cref="RetentionOptions.Interval"/>.</summary>
+/// <summary>Deletes old relayed outbox rows, old inbox rows and tokens of long ended sessions once per <see cref="RetentionOptions.Interval"/>.</summary>
 internal sealed class MessageRetentionService(
     IServiceScopeFactory scopeFactory,
     IOptions<RetentionOptions> options,
@@ -19,10 +19,10 @@ internal sealed class MessageRetentionService(
             try
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
-                var (outbox, inbox) = await scope.ServiceProvider.GetRequiredService<MessageRetention>().PurgeAsync(settings, stoppingToken);
-                if (outbox + inbox > 0)
+                var (outbox, inbox, tokens) = await scope.ServiceProvider.GetRequiredService<MessageRetention>().PurgeAsync(settings, stoppingToken);
+                if (outbox + inbox + tokens > 0)
                 {
-                    logger.LogInformation("Retention deleted {Outbox} outbox and {Inbox} inbox rows", outbox, inbox);
+                    logger.LogInformation("Retention deleted {Outbox} outbox, {Inbox} inbox and {RefreshTokens} refresh token rows", outbox, inbox, tokens);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

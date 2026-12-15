@@ -6,7 +6,7 @@ import { admin, customer, renderWithProviders } from './test/render'
 
 vi.mock('./api/client', async importOriginal => ({
   ...(await importOriginal<typeof import('./api/client')>()),
-  api: { getEvents: vi.fn(), adminSales: vi.fn(), myTickets: vi.fn() },
+  api: { getEvents: vi.fn(), adminSales: vi.fn(), myTickets: vi.fn(), sessions: vi.fn().mockResolvedValue([]) },
 }))
 
 describe('admin route guard', () => {

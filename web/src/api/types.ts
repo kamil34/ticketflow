@@ -19,6 +19,18 @@ export interface AuthResponse {
   user: User
 }
 
+/** One signed-in browser of the account. */
+export interface Session {
+  id: string
+  signedInAt: string
+  /** Last silent refresh - up to 15 minutes behind. */
+  lastUsedAt: string
+  ipAddress: string | null
+  /** As sent by the browser: untrusted text. */
+  userAgent: string | null
+  isCurrent: boolean
+}
+
 export interface ChangePasswordResult {
   /** How many sessions on other devices were logged out. */
   endedSessions: number

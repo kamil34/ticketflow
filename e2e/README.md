@@ -10,6 +10,7 @@ Specs:
 - `conflict.spec.ts`: two users, same seat. The loser gets the server's 409 as "Ktoś był szybszy" and a refreshed map.
 - `cancel.spec.ts`: cancelling a pending reservation frees the seat.
 - `admin.spec.ts`: admin creates an event through the form (including client-side validation) and lands on its seat map. A customer has no admin link or route.
+- `sessions.spec.ts`: two devices on one account, one logs the other out from the account page.
 - `auth.spec.ts`: wrong password, anonymous reserve then login then back to the event, protected `/reservations`.
 
 Every test that touches seats creates its own event through the API as admin, so tests can run in parallel

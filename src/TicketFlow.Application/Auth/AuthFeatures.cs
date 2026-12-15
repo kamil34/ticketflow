@@ -130,7 +130,7 @@ internal static class AuthSessionFactory
     public static IssuedRefreshToken StartFamily(IAppDbContext db, User user, IClientContext client, RefreshTokenOptions options, DateTimeOffset now)
     {
         var secret = RefreshTokenSecret.Generate();
-        var token = RefreshToken.Issue(user.Id, RefreshTokenSecret.Hash(secret), now, options.Lifetime, client.IpAddress);
+        var token = RefreshToken.Issue(user.Id, RefreshTokenSecret.Hash(secret), now, options.Lifetime, client.IpAddress, client.UserAgent);
         db.RefreshTokens.Add(token);
         return new IssuedRefreshToken(secret, token.ExpiresAt);
     }

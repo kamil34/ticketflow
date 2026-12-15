@@ -18,18 +18,24 @@ public sealed class RetentionOptions
     /// </summary>
     public TimeSpan InboxRetention { get; set; } = TimeSpan.FromDays(30);
 
+    /// <summary>
+    /// Tokens of a session that can't be refreshed any more, with its addresses and devices. Kept for a while to
+    /// look into a reported break-in.
+    /// </summary>
+    public TimeSpan SessionRetention { get; set; } = TimeSpan.FromDays(30);
+
     /// <summary>Rows per DELETE statement: keeps each transaction (and its locks / WAL burst) small.</summary>
     public int BatchSize { get; set; } = 5000;
 }
 
 /// <summary>
-/// Keeps outbox_messages and inbox_processed_messages from growing forever. Outbox rows that were never relayed
+/// Keeps outbox_messages, inbox_processed_messages, idempotency_keys and refresh_tokens from growing forever. Outbox rows that were never relayed
 /// (including the ones that gave up after MaxAttempts and need manual action) are never deleted.
 /// Safe with several worker replicas: concurrent deletes of the same rows just find less to delete.
 /// </summary>
 public sealed class MessageRetention(TicketFlowDbContext db, TimeProvider clock)
 {
-    public async Task<(int Outbox, int Inbox)> PurgeAsync(RetentionOptions options, CancellationToken cancellationToken)
+    public async Task<(int Outbox, int Inbox, int RefreshTokens)> PurgeAsync(RetentionOptions options, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         var outboxCutoff = now - options.OutboxRetention;
@@ -59,7 +65,20 @@ public sealed class MessageRetention(TicketFlowDbContext db, TimeProvider clock)
                 """, cancellationToken),
             batch);
 
-        return (outbox, inbox);
+        // Only whole families: the age limit of a live session is counted from its first, long expired token.
+        var sessionCutoff = now - options.SessionRetention;
+        var refreshTokens = await DeleteInBatchesAsync(
+            () => db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM refresh_tokens WHERE "Id" IN (
+                    SELECT old."Id" FROM refresh_tokens old
+                    WHERE old."ExpiresAt" < {sessionCutoff} AND NOT EXISTS (
+                        SELECT 1 FROM refresh_tokens newer
+                        WHERE newer."FamilyId" = old."FamilyId" AND newer."ExpiresAt" >= {sessionCutoff})
+                    LIMIT {batch})
+                """, cancellationToken),
+            batch);
+
+        return (outbox, inbox, refreshTokens);
     }
 
     private static async Task<int> DeleteInBatchesAsync(Func<Task<int>> deleteBatch, int batchSize)

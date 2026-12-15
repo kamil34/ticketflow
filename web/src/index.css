@@ -145,6 +145,10 @@ p a, .alert a, .offer-banner a { text-decoration: underline; }
 .account-section > button { align-self: flex-start; }
 .account dl { margin: 0; }
 .account dd { margin: 0; }
+.session-list { list-style: none; margin: 0; padding: 0; }
+.session-list li { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; padding: .6rem 0; }
+.session-list li + li { border-top: 1px solid var(--border); }
+.session-list p { margin: .2rem 0 0; overflow-wrap: anywhere; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 

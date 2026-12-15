@@ -29,6 +29,7 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
         builder.HasIndex(t => t.TokenHash).IsUnique();
         builder.HasIndex(t => t.FamilyId);
         builder.Property(t => t.CreatedByIp).HasMaxLength(RefreshToken.IpAddressMaxLength);
+        builder.Property(t => t.UserAgent).HasMaxLength(RefreshToken.UserAgentMaxLength);
 
         // xmin: a rotation is UPDATE ... WHERE xmin = @read_version, so parallel refreshes cannot both win.
         builder.Property(t => t.Version).IsRowVersion();
