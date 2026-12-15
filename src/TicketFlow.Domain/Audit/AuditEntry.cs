@@ -59,4 +59,6 @@ public static class AuditActions
     public const string EventUpdated = "event.updated";
     public const string EventCancelled = "event.cancelled";
     public const string SignedIn = "session.signed_in";
+    public const string PasswordChanged = "password.changed";
+    public const string PasswordReset = "password.reset";
 }

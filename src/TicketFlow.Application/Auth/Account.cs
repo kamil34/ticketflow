@@ -1,7 +1,9 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Audit;
 using TicketFlow.Domain.Abstractions;
+using TicketFlow.Domain.Audit;
 using TicketFlow.Domain.Users;
 
 namespace TicketFlow.Application.Auth;
@@ -31,7 +33,15 @@ internal sealed class UpdateProfileCommandHandler(IAppDbContext db, ICurrentUser
     {
         var user = await db.Users.SingleAsync(u => u.Id == currentUser.UserId, cancellationToken);
         user.Rename(command.DisplayName);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return UserErrors.ConcurrentUpdate;
+        }
+
         return new UserDto(user.Id, user.Email, user.DisplayName, user.Role);
     }
 }
@@ -63,6 +73,7 @@ internal sealed class ChangePasswordCommandHandler(
     ICurrentUser currentUser,
     IPasswordHasher passwordHasher,
     ILoginThrottle throttle,
+    AuditTrail audit,
     TimeProvider clock) : ICommandHandler<ChangePasswordCommand, PasswordChangedDto>
 {
     public async Task<Result<PasswordChangedDto>> Handle(ChangePasswordCommand command, CancellationToken cancellationToken)
@@ -78,10 +89,26 @@ internal sealed class ChangePasswordCommandHandler(
             return AccountErrors.WrongPassword;
         }
 
+        var now = clock.GetUtcNow();
+        user.ChangePasswordHash(passwordHasher.Hash(user, command.NewPassword), now);
+        if (user.Role != UserRole.Customer)
+        {
+            audit.Record(user.Id, AuditActions.PasswordChanged, null, user.Role.ToString());
+        }
+
         // New password and ending the other sessions together, or not at all.
         await using var transaction = await db.BeginTransactionAsync(cancellationToken);
-        user.SetPasswordHash(passwordHasher.Hash(user, command.NewPassword));
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return UserErrors.ConcurrentUpdate; // e.g. the password was reset meanwhile: the one checked above is no longer it
+        }
+
+        // A reset link from before would undo this change.
+        await db.PasswordResetTokens.Where(t => t.UserId == user.Id && t.UsedAt == null).ExecuteDeleteAsync(cancellationToken);
 
         var currentFamily = await db.FamilyOfAsync(command.RefreshToken, user.Id, cancellationToken);
         var ended = await db.RefreshTokens
@@ -91,7 +118,7 @@ internal sealed class ChangePasswordCommandHandler(
             .CountAsync(cancellationToken);
         await db.RefreshTokens
             .Where(t => t.UserId == user.Id && t.FamilyId != currentFamily)
-            .RevokeAllAsync(clock.GetUtcNow(), cancellationToken);
+            .RevokeAllAsync(now, cancellationToken);
 
         await throttle.ClearAsync(user.Email, cancellationToken);
         await transaction.CommitAsync(cancellationToken);

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
 using TicketFlow.Application.Auth;
@@ -80,5 +81,23 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await using var scope = Services.CreateAsyncScope();
         return await action(scope.ServiceProvider.GetRequiredService<TicketFlowDbContext>());
+    }
+
+    /// <summary>Until a connection running such a query waits for a lock.</summary>
+    public async Task WaitForBlockedQueryAsync(string pattern)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var blocked = await WithDbAsync(db => db.Database.SqlQuery<int>(
+                $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE {pattern}").SingleAsync());
+            if (blocked > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(50);
+        }
+
+        Assert.Fail($"no query like {pattern} waited for a lock");
     }
 }

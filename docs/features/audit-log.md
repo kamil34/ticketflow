@@ -1,12 +1,12 @@
 # Audit log
 
-Who created, edited or cancelled an event, and when an admin or staff account signed in. Admins see it under
+Who created, edited or cancelled an event, and when an admin or staff account signed in or got another password. Admins see it under
 `/admin/audit`.
 
 ## API
 
 `GET /api/admin/audit?action=&page=1&pageSize=50` (admin): newest first, optionally one action only
-(`event.created`, `event.updated`, `event.cancelled`, `session.signed_in`).
+(`event.created`, `event.updated`, `event.cancelled`, `session.signed_in`, `password.changed`, `password.reset`).
 
 ## How it works
 

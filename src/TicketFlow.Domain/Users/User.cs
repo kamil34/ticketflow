@@ -33,7 +33,15 @@ public sealed class User : AggregateRoot
     public static User Create(string email, string displayName, UserRole role, DateTimeOffset now) =>
         new(Guid.CreateVersion7(), NormalizeEmail(email), displayName.Trim(), role, now);
 
+    /// <summary>The first password of a new account.</summary>
     public void SetPasswordHash(string passwordHash) => PasswordHash = passwordHash;
+
+    /// <summary>Another password, changed or reset: the owner is told by e-mail.</summary>
+    public void ChangePasswordHash(string passwordHash, DateTimeOffset now)
+    {
+        PasswordHash = passwordHash;
+        Raise(new PasswordChangedDomainEvent(Id, now));
+    }
 
     public void Rename(string displayName) => DisplayName = displayName.Trim();
 
@@ -65,7 +73,10 @@ public static class UserErrors
         };
 
     public static readonly Error EmailTaken = Error.Conflict("User.EmailTaken", "An account with this email already exists.");
+    public static readonly Error ConcurrentUpdate = Error.Conflict("User.ConcurrentUpdate", "The account was changed at the same moment. Please try again.");
     public static readonly Error InvalidCredentials = Error.Unauthorized("User.InvalidCredentials", "Invalid email or password.");
 }
 
 public sealed record PasswordResetRequestedDomainEvent(Guid UserId, DateTimeOffset OccurredAt) : IDomainEvent;
+
+public sealed record PasswordChangedDomainEvent(Guid UserId, DateTimeOffset OccurredAt) : IDomainEvent;

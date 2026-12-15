@@ -150,7 +150,7 @@ public class RefreshTokenTests(ApiFactory factory)
         await db.SaveChangesAsync(Ct);
 
         var logout = LogoutAsync(client, token);
-        await WaitForBlockedQueryAsync("%UPDATE%refresh_tokens%");
+        await factory.WaitForBlockedQueryAsync("%UPDATE%refresh_tokens%");
         await rotation.CommitAsync(Ct);
 
         Assert.Equal(HttpStatusCode.NoContent, (await logout).StatusCode);
@@ -170,7 +170,7 @@ public class RefreshTokenTests(ApiFactory factory)
         await db.Users.Where(u => u.Email == email).ExecuteUpdateAsync(s => s.SetProperty(u => u.PasswordHash, "another hash"), Ct);
 
         var login = client.PostAsJsonAsync("/api/auth/login", new LoginCommand(email, Password), Ct);
-        await WaitForBlockedQueryAsync("%FOR SHARE%");
+        await factory.WaitForBlockedQueryAsync("%FOR SHARE%");
         await change.CommitAsync(Ct);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await login).StatusCode);
@@ -271,24 +271,6 @@ public class RefreshTokenTests(ApiFactory factory)
         request.Headers.Add("Cookie", $"{CookieName}={token}");
         request.Headers.Add(CsrfHeader, "XMLHttpRequest");
         return await client.SendAsync(request, Ct);
-    }
-
-    /// <summary>Until a connection running such a query waits for a lock.</summary>
-    private async Task WaitForBlockedQueryAsync(string pattern)
-    {
-        for (var i = 0; i < 100; i++)
-        {
-            var blocked = await factory.WithDbAsync(db => db.Database.SqlQuery<int>(
-                $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE {pattern}").SingleAsync(Ct));
-            if (blocked > 0)
-            {
-                return;
-            }
-
-            await Task.Delay(50, Ct);
-        }
-
-        Assert.Fail($"no query like {pattern} waited for a lock");
     }
 
     private Task<int> SetCreatedAtAsync(string token, DateTimeOffset createdAt) => factory.WithDbAsync(db => db.RefreshTokens

@@ -10,6 +10,8 @@ const ACTIONS: Record<string, string> = {
   'event.updated': 'Zmiana wydarzenia',
   'event.cancelled': 'Odwołanie wydarzenia',
   'session.signed_in': 'Logowanie',
+  'password.changed': 'Zmiana hasła',
+  'password.reset': 'Reset hasła',
 }
 
 export default function AuditLogPage() {
@@ -47,7 +49,7 @@ export default function AuditLogPage() {
           {Object.entries(ACTIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </div>
-      <p className="muted">Zmiany w wydarzeniach oraz logowania administratorów i obsługi. Wpisów nie można zmienić ani usunąć.</p>
+      <p className="muted">Zmiany w wydarzeniach oraz logowania i zmiany haseł administratorów i obsługi. Wpisów nie można zmienić ani usunąć.</p>
       <p className="sr-only" role="status">
         {result && `${result.totalCount} ${pluralize(result.totalCount, ['wpis', 'wpisy', 'wpisów'])}`
           + (result.totalPages > 1 ? `, strona ${result.page} z ${result.totalPages}` : '')}

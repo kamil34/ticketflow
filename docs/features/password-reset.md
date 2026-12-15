@@ -27,6 +27,17 @@ A user who forgot the password asks for a link on `/forgot-password`, gets an e-
 The three writes of the reset (claim, password, sessions) run in one transaction: either the link is used and the
 password changed with every session ended, or nothing happened.
 
+After a change or a reset:
+
+- The owner gets an e-mail (`PasswordChanged` through the outbox, `PasswordChangedEmailConsumer`) with the time and a link
+  to set another password, so a change that wasn't theirs doesn't go unnoticed. It goes to the account's address;
+  someone who also reads that mailbox can delete it.
+- Every unused reset link of the account is deleted. An old link from the mailbox would undo the change.
+- Changes of admin and staff passwords are in the [audit log](audit-log.md).
+
+Two changes at the same moment: `xmin` on the user lets one through, the other gets `409 User.ConcurrentUpdate`. A reset
+that loses is rolled back, so its link still works.
+
 Limits: a link is valid for 30 minutes and works once; one reset e-mail per account per 2 minutes, so a stranger
 can't flood someone's inbox. `xmin` on the user makes the cooldown hold for parallel requests too.
 
@@ -39,4 +50,5 @@ differs slightly. The rate limit makes measuring it slow; a constant-time varian
 - Integration (`PasswordResetTests`): unknown e-mail answers `202` and queues nothing; two requests queue one e-mail;
   the link from the e-mail changes the password, the old password stops working and an open session can't refresh
   any more; a used, expired or unknown token and a weak password are refused; only the newest link works.
+- Integration (`PasswordChangedTests`): one e-mail per change, earlier links refused, the race, the audit entries.
 - E2E (`password-reset.spec.ts`): the whole flow in the browser, with the e-mail read from Mailpit's API.

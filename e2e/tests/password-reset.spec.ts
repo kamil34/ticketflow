@@ -24,6 +24,19 @@ async function readResetLink(email: string): Promise<string> {
   }
 }
 
+async function expectMail(email: string, subject: string) {
+  const mailpit = await request.newContext({ baseURL: mailpitURL() })
+  try {
+    await expect.poll(async () => {
+      const search = await mailpit.get('/api/v1/search', { params: { query: `to:"${email}"` } })
+      const { messages } = (await search.json()) as { messages: { Subject: string }[] }
+      return messages.map(m => m.Subject)
+    }, { message: `"${subject}" for ${email}`, timeout: 60_000 }).toContain(subject)
+  } finally {
+    await mailpit.dispose()
+  }
+}
+
 test.describe('Password reset', () => {
   test('a user who forgot the password gets an e-mail link, sets a new password and logs in with it',
     async ({ page, api }) => {
@@ -52,6 +65,10 @@ test.describe('Password reset', () => {
 
       await test.step('log in with the new password', async () => {
         await loginAs(page, { ...user, password: 'Nowe1Haslo' })
+      })
+
+      await test.step('the owner is told about the change', async () => {
+        await expectMail(user.email, 'Your TicketFlow password was changed')
       })
     })
 })

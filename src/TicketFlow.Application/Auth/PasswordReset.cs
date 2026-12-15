@@ -4,8 +4,10 @@ using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using TicketFlow.Application.Abstractions;
+using TicketFlow.Application.Audit;
 using TicketFlow.Application.Common;
 using TicketFlow.Domain.Abstractions;
+using TicketFlow.Domain.Audit;
 using TicketFlow.Domain.Users;
 
 namespace TicketFlow.Application.Auth;
@@ -114,8 +116,12 @@ public sealed class ResetPasswordCommandValidator : AbstractValidator<ResetPassw
     }
 }
 
-internal sealed class ResetPasswordCommandHandler(IAppDbContext db, IPasswordHasher passwordHasher, ILoginThrottle throttle, TimeProvider clock)
-    : ICommandHandler<ResetPasswordCommand, bool>
+internal sealed class ResetPasswordCommandHandler(
+    IAppDbContext db,
+    IPasswordHasher passwordHasher,
+    ILoginThrottle throttle,
+    AuditTrail audit,
+    TimeProvider clock) : ICommandHandler<ResetPasswordCommand, bool>
 {
     public async Task<Result<bool>> Handle(ResetPasswordCommand command, CancellationToken cancellationToken)
     {
@@ -136,8 +142,22 @@ internal sealed class ResetPasswordCommandHandler(IAppDbContext db, IPasswordHas
 
         var userId = await db.PasswordResetTokens.Where(t => t.TokenHash == hash).Select(t => t.UserId).SingleAsync(cancellationToken);
         var user = await db.Users.SingleAsync(u => u.Id == userId, cancellationToken);
-        user.SetPasswordHash(passwordHasher.Hash(user, command.NewPassword));
-        await db.SaveChangesAsync(cancellationToken);
+        user.ChangePasswordHash(passwordHasher.Hash(user, command.NewPassword), now);
+        if (user.Role != UserRole.Customer)
+        {
+            audit.Record(user.Id, AuditActions.PasswordReset, null, user.Role.ToString());
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return UserErrors.ConcurrentUpdate; // rolled back: the link still works
+        }
+
+        await db.PasswordResetTokens.Where(t => t.UserId == userId && t.UsedAt == null).ExecuteDeleteAsync(cancellationToken);
 
         // Whoever knew the old password may also hold a session: end all of them.
         await db.RefreshTokens
