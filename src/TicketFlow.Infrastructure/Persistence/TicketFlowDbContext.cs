@@ -35,6 +35,10 @@ public sealed class TicketFlowDbContext(DbContextOptions<TicketFlowDbContext> op
     public Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default) =>
         Database.BeginTransactionAsync(cancellationToken);
 
+    public async Task<string?> LockPasswordHashAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        (await Database.SqlQuery<string>($"""SELECT "PasswordHash" AS "Value" FROM users WHERE "Id" = {userId} FOR SHARE""")
+            .ToListAsync(cancellationToken)).SingleOrDefault();
+
     internal void OnTransactionStarted() => _uncommittedEvents.Clear();
 
     internal void OnTransactionCommitted()

@@ -34,6 +34,12 @@ public interface IAppDbContext
     /// <summary>For the few handlers whose writes include ExecuteUpdate/ExecuteDelete next to SaveChanges.</summary>
     Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The user's current password hash, with the row locked until the transaction ends (FOR SHARE): a password change
+    /// either happened before, and the hash shows it, or waits for this transaction. Null for an unknown user.
+    /// </summary>
+    Task<string?> LockPasswordHashAsync(Guid userId, CancellationToken cancellationToken = default);
+
     /// <exception cref="UniqueConstraintViolationException">A unique index was violated (e.g. a concurrent duplicate insert).</exception>
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -150,11 +150,32 @@ public class RefreshTokenTests(ApiFactory factory)
         await db.SaveChangesAsync(Ct);
 
         var logout = LogoutAsync(client, token);
-        await WaitForBlockedUpdateAsync();
+        await WaitForBlockedQueryAsync("%UPDATE%refresh_tokens%");
         await rotation.CommitAsync(Ct);
 
         Assert.Equal(HttpStatusCode.NoContent, (await logout).StatusCode);
         Assert.NotNull(await factory.WithDbAsync(d => d.RefreshTokens.Where(t => t.TokenHash == successorHash).Select(t => t.RevokedAt).SingleAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Login_WhileThePasswordIsBeingChanged_DoesNotStartASessionWithTheOldOne()
+    {
+        using var client = CreateClient();
+        var email = await RegisterAsync(client);
+
+        // A password change that hasn't committed yet.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TicketFlowDbContext>();
+        await using var change = await db.Database.BeginTransactionAsync(Ct);
+        await db.Users.Where(u => u.Email == email).ExecuteUpdateAsync(s => s.SetProperty(u => u.PasswordHash, "another hash"), Ct);
+
+        var login = client.PostAsJsonAsync("/api/auth/login", new LoginCommand(email, Password), Ct);
+        await WaitForBlockedQueryAsync("%FOR SHARE%");
+        await change.CommitAsync(Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await login).StatusCode);
+        var sessions = await factory.WithDbAsync(d => d.RefreshTokens.CountAsync(t => d.Users.Any(u => u.Id == t.UserId && u.Email == email), Ct));
+        Assert.Equal(1, sessions); // only the one from registering
     }
 
     [Fact]
@@ -252,13 +273,13 @@ public class RefreshTokenTests(ApiFactory factory)
         return await client.SendAsync(request, Ct);
     }
 
-    /// <summary>Until some connection waits for a row lock of refresh_tokens.</summary>
-    private async Task WaitForBlockedUpdateAsync()
+    /// <summary>Until a connection running such a query waits for a lock.</summary>
+    private async Task WaitForBlockedQueryAsync(string pattern)
     {
         for (var i = 0; i < 100; i++)
         {
             var blocked = await factory.WithDbAsync(db => db.Database.SqlQuery<int>(
-                $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE '%UPDATE%refresh_tokens%'").SingleAsync(Ct));
+                $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE {pattern}").SingleAsync(Ct));
             if (blocked > 0)
             {
                 return;
@@ -267,7 +288,7 @@ public class RefreshTokenTests(ApiFactory factory)
             await Task.Delay(50, Ct);
         }
 
-        Assert.Fail("the logout never waited for the rotation");
+        Assert.Fail($"no query like {pattern} waited for a lock");
     }
 
     private Task<int> SetCreatedAtAsync(string token, DateTimeOffset createdAt) => factory.WithDbAsync(db => db.RefreshTokens

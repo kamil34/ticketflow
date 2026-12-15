@@ -104,6 +104,13 @@ internal sealed class LoginCommandHandler(
             return UserErrors.InvalidCredentials;
         }
 
+        // The password may be changed right now, ending every session: don't start one with the old password after that.
+        await using var transaction = await db.BeginTransactionAsync(cancellationToken);
+        if (await db.LockPasswordHashAsync(user.Id, cancellationToken) != user.PasswordHash)
+        {
+            return UserErrors.InvalidCredentials;
+        }
+
         if (user.Role != UserRole.Customer)
         {
             audit.Record(user.Id, AuditActions.SignedIn, null, user.Role.ToString());
@@ -111,6 +118,7 @@ internal sealed class LoginCommandHandler(
 
         var refreshToken = AuthSessionFactory.StartFamily(db, user, client, refreshOptions.Value, clock.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return AuthSessionFactory.Create(user, tokenService, refreshToken);
     }
