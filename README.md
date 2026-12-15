@@ -213,6 +213,7 @@ It's infrastructure as code only. I haven't deployed it, so it costs nothing.
 | DELETE | `/api/auth/sessions/{id}` | User | End one session |
 | POST | `/api/account/email-verification` | User | Send the confirmation link again |
 | POST | `/api/account/email-verification/confirm` | User | Confirm the address |
+| GET | `/api/account/export` | User | Everything stored about the account, as a JSON file |
 | POST | `/api/auth/delete-account` | User + cookie | Delete the account and its personal data |
 | PUT | `/api/account/profile` | User | Change the display name |
 | POST | `/api/auth/password-reset` | - | E-mail a reset link (`202` for any address) |

@@ -1,4 +1,9 @@
-# Deleting an account
+# Deleting an account, and getting your data
+
+`GET /api/account/export` gives everything stored about the account as a JSON file: profile, sessions with addresses and
+devices, reservations, tickets, waitlist entries and the user's own audit entries. No QR tokens (a file lying around
+must not get anyone in), no hashes. `Cache-Control: no-store`, behind the auth rate limit. Tests: `DataExportTests`.
+
 
 `POST /api/auth/delete-account` with `{ "currentPassword" }` (signed in, `X-Requested-With` header): `204` and the refresh
 cookie is cleared. Wrong passwords count towards the [limit per account](login-throttling.md).

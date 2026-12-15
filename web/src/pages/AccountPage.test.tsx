@@ -7,7 +7,7 @@ import AccountPage from './AccountPage'
 
 vi.mock('../api/client', async importOriginal => ({
   ...(await importOriginal<typeof import('../api/client')>()),
-  api: { updateProfile: vi.fn(), changePassword: vi.fn(), sessions: vi.fn(), endSession: vi.fn(), requestEmailVerification: vi.fn() },
+  api: { updateProfile: vi.fn(), changePassword: vi.fn(), sessions: vi.fn(), endSession: vi.fn(), requestEmailVerification: vi.fn(), downloadAccountData: vi.fn() },
 }))
 
 const renderPage = (authUser = customer) => renderWithProviders(<AccountPage />, { route: '/account', authUser })
@@ -311,5 +311,23 @@ describe('AccountPage account deletion', () => {
   it('is not offered to staff and admins', () => {
     renderPage(admin)
     expect(screen.queryByRole('button', { name: 'Usuń konto' })).not.toBeInTheDocument()
+  })
+})
+
+describe('AccountPage data export', () => {
+  beforeEach(() => { vi.mocked(api.sessions).mockReset().mockResolvedValue([]) })
+
+  it('downloads the file and says when it failed', async () => {
+    vi.mocked(api.downloadAccountData).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Za dużo żądań - zwolnij trochę.'))
+    const { user } = renderPage()
+    const button = screen.getByRole('button', { name: 'Pobierz moje dane' })
+
+    await user.click(button)
+    expect(api.downloadAccountData).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    await user.click(button)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Za dużo żądań')
+    expect(button).toBeEnabled()
   })
 })

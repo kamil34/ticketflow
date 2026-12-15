@@ -1,3 +1,6 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.Options;
 using TicketFlow.Api.Common;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Auth;
@@ -41,6 +44,22 @@ internal static class AccountEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("Confirm the address with the e-mailed token, signed in to the same account");
+
+        app.MapGet("/api/account/export", async (
+                IQueryHandler<ExportAccountDataQuery, AccountDataExport> handler,
+                HttpContext http,
+                CancellationToken ct) =>
+            {
+                http.Response.Headers.CacheControl = "no-store";
+                return (await handler.Handle(new ExportAccountDataQuery(), ct)).Match(data => TypedResults.File(
+                    JsonSerializer.SerializeToUtf8Bytes(data, http.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions),
+                    "application/json", $"ticketflow-data-{data.ExportedAt:yyyy-MM-dd}.json"));
+            })
+            .RequireAuthorization()
+            .RequireRateLimiting(RateLimitPolicies.Auth) // a heavy query: not something to call in a loop
+            .WithTags("Account")
+            .Produces<AccountDataExport>()
+            .WithSummary("Everything stored about the account, as a JSON file");
 
         return app;
     }

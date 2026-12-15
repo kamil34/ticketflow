@@ -105,6 +105,9 @@ describe('AuthProvider', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/auth/logout-everywhere')
   })
 
+  /** BroadcastChannel delivers asynchronously; on a busy machine that can take more than the default second. */
+  const CHANNEL = { timeout: 5000 }
+
   /** Another tab of the same browser. */
   const otherTab = () => {
     const channel = new BroadcastChannel('ticketflow-session')
@@ -120,7 +123,7 @@ describe('AuthProvider', () => {
 
     await userEvent.click(await screen.findByRole('button', { name }))
 
-    await vi.waitFor(() => expect(tab.received).toEqual([{ type: 'signed-out' }]))
+    await vi.waitFor(() => expect(tab.received).toEqual([{ type: 'signed-out' }]), CHANNEL)
     tab.close()
   })
 
@@ -150,7 +153,7 @@ describe('AuthProvider', () => {
     tab.post({ type: 'signed-in', userId: 'u1' })
     tab.post({ type: 'signed-in', userId: 'u2' })
 
-    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce(), CHANNEL)
     tab.close()
   })
 
@@ -161,7 +164,7 @@ describe('AuthProvider', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Zaloguj' }))
 
-    await vi.waitFor(() => expect(tab.received).toEqual([{ type: 'signed-in', userId: 'u1' }]))
+    await vi.waitFor(() => expect(tab.received).toEqual([{ type: 'signed-in', userId: 'u1' }]), CHANNEL)
     tab.close()
   })
 

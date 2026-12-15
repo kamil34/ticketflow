@@ -274,6 +274,36 @@ function LogoutEverywhere() {
   )
 }
 
+function DataExport() {
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const download = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.downloadAccountData()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="card account-section" aria-labelledby="export-heading">
+      <h2 id="export-heading">Twoje dane</h2>
+      <p className="muted small">
+        Plik JSON ze wszystkim, co o Tobie przechowujemy: konto, sesje, rezerwacje, bilety (bez kodów QR) i listy oczekujących.
+      </p>
+      {error && <p className="alert error" role="alert">{error}</p>}
+      <div className="actions">
+        <button onClick={download} disabled={busy}>{busy ? 'Przygotowywanie…' : 'Pobierz moje dane'}</button>
+      </div>
+    </section>
+  )
+}
+
 const DELETE_ERRORS: Record<string, string> = {
   [WRONG_PASSWORD]: 'Obecne hasło jest nieprawidłowe.',
   'Account.HasPendingReservations': 'Masz rezerwację czekającą na płatność. Opłać ją albo anuluj.',
@@ -362,6 +392,7 @@ export default function AccountPage() {
       <ChangePasswordForm onChanged={() => setSessionsVersion(v => v + 1)} />
       <SessionList version={sessionsVersion} />
       <LogoutEverywhere />
+      <DataExport />
       <DeleteAccount />
     </div>
   )
