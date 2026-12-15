@@ -160,6 +160,50 @@ public class DeleteAccountTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Delete_WaitsForAReservationInProgress_AndThenSeesIt()
+    {
+        var @event = await CreateEventAsync(factory);
+        var (client, _, userId) = await RegisterAsync();
+        var reservation = await (await client.PostAsJsonAsync(
+            "/api/reservations", new CreateReservationCommand(@event.Id, [@event.Seats[0].Id]), Ct)).ReadAsync<ReservationDto>();
+        await factory.WithDbAsync(db => db.Database.ExecuteSqlAsync($"""UPDATE reservations SET "Status" = 'Cancelled' WHERE "Id" = {reservation.Id}""", Ct));
+
+        // Something that holds the account in a transaction (like a reservation being made) and makes a hold appear on commit.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TicketFlowDbContext>();
+        await using var other = await db.Database.BeginTransactionAsync(Ct);
+        Assert.True(await db.LockActiveUserAsync(userId, UserRowLock.Share, Ct));
+        await db.Database.ExecuteSqlAsync($"""UPDATE reservations SET "Status" = 'Pending' WHERE "Id" = {reservation.Id}""", Ct);
+
+        var delete = DeleteAsync(client);
+        await factory.WaitForBlockedQueryAsync("%FOR NO KEY UPDATE%");
+        await other.CommitAsync(Ct);
+
+        var response = await delete;
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("Account.HasPendingReservations", (await response.ReadProblemAsync()).Code);
+    }
+
+    [Fact]
+    public async Task AReservation_WhileTheAccountIsBeingDeleted_IsRefused()
+    {
+        var @event = await CreateEventAsync(factory);
+        var (client, _, userId) = await RegisterAsync();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TicketFlowDbContext>();
+        await using var deletion = await db.Database.BeginTransactionAsync(Ct);
+        Assert.True(await db.LockActiveUserAsync(userId, UserRowLock.Exclusive, Ct));
+        await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(s => s.SetProperty(u => u.DeletedAt, DateTimeOffset.UtcNow), Ct);
+
+        var reserve = client.PostAsJsonAsync("/api/reservations", new CreateReservationCommand(@event.Id, [@event.Seats[0].Id]), Ct);
+        await factory.WaitForBlockedQueryAsync("%FOR SHARE%");
+        await deletion.CommitAsync(Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await reserve).StatusCode);
+        Assert.Equal(0, await factory.WithDbAsync(d => d.Reservations.CountAsync(r => r.UserId == userId, Ct)));
+    }
+
+    [Fact]
     public async Task Delete_WhileATokenIsBeingRotated_DeletesTheSuccessorToo()
     {
         var (client, _, userId) = await RegisterAsync();

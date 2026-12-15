@@ -32,7 +32,10 @@ cookie is cleared. Wrong passwords count towards the [limit per account](login-t
 - A waitlist offer made at the same moment makes the deletion fail with `409 User.ConcurrentUpdate`.
 - The access token works until it expires, 15 minutes at most. Reserving, joining a waitlist and changing the account
   check for a deleted owner and answer `401`.
-- Not covered: a reservation, or a ticket somebody passes on, that commits at the very moment of the deletion. The
-  reservation expires by itself; the ticket would be stuck with the deleted account.
+- The deletion locks the user row (`FOR NO KEY UPDATE`) before it looks for open matters. Making a reservation, joining a
+  waitlist and receiving a ticket lock the same row (`FOR SHARE`) and check that the account still exists. Whichever comes
+  second waits for the first: a reservation or ticket that committed first stops the deletion, one that comes later gets
+  `401` or "no such recipient". `NO KEY UPDATE` and not `UPDATE`: a refresh token rotation checks its foreign key to the
+  user with a key-share lock, which `UPDATE` would block - a deadlock with the sessions deleted next.
 
-Tests: `DeleteAccountTests`, `delete-account.spec.ts`.
+Tests: `DeleteAccountTests` (both orders of the race held open on purpose), `TicketTransferTests`, `delete-account.spec.ts`.

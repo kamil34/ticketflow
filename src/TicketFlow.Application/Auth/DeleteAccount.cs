@@ -50,13 +50,20 @@ internal sealed class DeleteAccountCommandHandler(
             return AccountErrors.WrongPassword;
         }
 
+        // Locked before looking for open matters: a ticket passed on to this account or a reservation made at this moment
+        // either committed already (and is seen below) or waits and then finds the account deleted.
         var now = clock.GetUtcNow();
+        await using var transaction = await db.BeginTransactionAsync(cancellationToken);
+        if (!await db.LockActiveUserAsync(user.Id, UserRowLock.Exclusive, cancellationToken))
+        {
+            return AccountErrors.Deleted;
+        }
+
         if (await OpenMatterAsync(user.Id, now, cancellationToken) is { } open)
         {
             return open;
         }
 
-        await using var transaction = await db.BeginTransactionAsync(cancellationToken);
         // Sessions before the user row: a rotation locks its token first and the user second (foreign key), and the other
         // order here would be a deadlock. Again at the end for the successor of a rotation that was in progress.
         var sessions = db.RefreshTokens.Where(t => t.UserId == user.Id);

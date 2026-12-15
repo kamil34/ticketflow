@@ -40,6 +40,14 @@ public sealed class TicketFlowDbContext(DbContextOptions<TicketFlowDbContext> op
         (await Database.SqlQuery<string>($"""SELECT "PasswordHash" AS "Value" FROM users WHERE "Id" = {userId} FOR SHARE""")
             .ToListAsync(cancellationToken)).SingleOrDefault();
 
+    public async Task<bool> LockActiveUserAsync(Guid userId, UserRowLock mode, CancellationToken cancellationToken = default)
+    {
+        var rows = mode == UserRowLock.Exclusive
+            ? Database.SqlQuery<int>($"""SELECT 1 AS "Value" FROM users WHERE "Id" = {userId} AND "DeletedAt" IS NULL FOR NO KEY UPDATE""")
+            : Database.SqlQuery<int>($"""SELECT 1 AS "Value" FROM users WHERE "Id" = {userId} AND "DeletedAt" IS NULL FOR SHARE""");
+        return (await rows.ToListAsync(cancellationToken)).Count == 1;
+    }
+
     internal void OnTransactionStarted() => _uncommittedEvents.Clear();
 
     internal void OnTransactionCommitted()

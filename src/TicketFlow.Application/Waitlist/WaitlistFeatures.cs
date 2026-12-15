@@ -39,7 +39,9 @@ internal sealed class JoinWaitlistCommandHandler(IAppDbContext db, ICurrentUser 
 {
     public async Task<Result<WaitlistEntryDto>> Handle(JoinWaitlistCommand command, CancellationToken cancellationToken)
     {
-        if (await db.Users.AnyAsync(u => u.Id == currentUser.UserId && u.DeletedAt != null, cancellationToken))
+        // An access token outlives a deleted account by up to 15 minutes; the lock makes a deletion at this moment wait.
+        await using var transaction = await db.BeginTransactionAsync(cancellationToken);
+        if (!await db.LockActiveUserAsync(currentUser.UserId, UserRowLock.Share, cancellationToken))
         {
             return AccountErrors.Deleted;
         }
@@ -74,6 +76,8 @@ internal sealed class JoinWaitlistCommandHandler(IAppDbContext db, ICurrentUser 
         {
             return WaitlistErrors.AlreadyJoined; // double click / two tabs
         }
+
+        await transaction.CommitAsync(cancellationToken);
 
         return await WaitlistQueries.ToDtoAsync(db, joined.Value, cancellationToken);
     }

@@ -41,11 +41,30 @@ public interface IAppDbContext
     /// </summary>
     Task<string?> LockPasswordHashAsync(Guid userId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Locks the user's row until the transaction ends; false when there is no such account or it was deleted.
+    /// <see cref="UserRowLock.Share"/> for something that needs the account to stay (a reservation, a received ticket),
+    /// <see cref="UserRowLock.Exclusive"/> for deleting it: one waits for the other, so neither misses the other's change.
+    /// </summary>
+    Task<bool> LockActiveUserAsync(Guid userId, UserRowLock mode, CancellationToken cancellationToken = default);
+
     /// <exception cref="UniqueConstraintViolationException">A unique index was violated (e.g. a concurrent duplicate insert).</exception>
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>Provider-neutral translation of a unique index violation (PostgreSQL 23505), raised by the infrastructure.</summary>
+public enum UserRowLock
+{
+    /// <summary>FOR SHARE: many at once, but not together with <see cref="Exclusive"/>.</summary>
+    Share,
+
+    /// <summary>
+    /// FOR NO KEY UPDATE: waits for and blocks <see cref="Share"/>, but not the foreign key checks of inserts that point to the
+    /// user (a refresh token rotation), which would otherwise deadlock with it.
+    /// </summary>
+    Exclusive,
+}
+
 public sealed class UniqueConstraintViolationException(string? constraintName, Exception innerException)
     : Exception($"Unique constraint '{constraintName}' was violated.", innerException)
 {

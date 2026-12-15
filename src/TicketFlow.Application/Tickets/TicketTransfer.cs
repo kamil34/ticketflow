@@ -43,7 +43,10 @@ internal sealed class TransferTicketCommandHandler(IAppDbContext db, ICurrentUse
             .Where(u => u.Email == email && (u.EmailVerifiedAt != null || u.Id == currentUser.UserId)) // yourself: a clearer error below
             .Select(u => (Guid?)u.Id)
             .SingleOrDefaultAsync(cancellationToken);
-        if (recipientId is null)
+
+        // The recipient's account must not be deleted while the ticket is on its way to it.
+        await using var transaction = await db.BeginTransactionAsync(cancellationToken);
+        if (recipientId is null || !await db.LockActiveUserAsync(recipientId.Value, UserRowLock.Share, cancellationToken))
         {
             return TicketErrors.RecipientNotFound;
         }
@@ -66,6 +69,7 @@ internal sealed class TransferTicketCommandHandler(IAppDbContext db, ICurrentUse
             return TicketErrors.Transferred;
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return true;
     }
 }

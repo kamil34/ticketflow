@@ -33,7 +33,9 @@ internal sealed class CreateReservationCommandHandler(
 
     public async Task<Result<ReservationDto>> Handle(CreateReservationCommand command, CancellationToken cancellationToken)
     {
-        if (await db.Users.AnyAsync(u => u.Id == currentUser.UserId && u.DeletedAt != null, cancellationToken))
+        // An access token outlives a deleted account by up to 15 minutes; the lock makes a deletion at this moment wait.
+        await using var transaction = await db.BeginTransactionAsync(cancellationToken);
+        if (!await db.LockActiveUserAsync(currentUser.UserId, UserRowLock.Share, cancellationToken))
         {
             return AccountErrors.Deleted;
         }
@@ -84,6 +86,8 @@ internal sealed class CreateReservationCommandHandler(
         {
             return PendingExists; // two parallel requests from the same user (double click, two tabs)
         }
+
+        await transaction.CommitAsync(cancellationToken);
 
         return result.Value.ToDto(@event.Title, @event.StartsAt);
     }

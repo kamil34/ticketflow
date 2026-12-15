@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TicketFlow.Application.Abstractions;
 using TicketFlow.Application.Events;
@@ -120,6 +121,30 @@ public sealed class TicketTransferTests(ApiFactory factory) : IAsyncDisposable
         var (first, second) = (await unconfirmed.ReadProblemAsync(), await unknown.ReadProblemAsync());
         Assert.Equal((second.Code, second.Detail), (first.Code, first.Detail));
         Assert.Empty((await impostor.GetFromJsonAsync<List<MyTicketDto>>("/api/tickets/mine", ApiFactory.Json, Ct))!);
+    }
+
+    [Fact]
+    public async Task Transfer_WhileTheRecipientDeletesTheAccount_IsRefused_AndTheBuyerKeepsTheTicket()
+    {
+        var (_, buyer, ticket) = await BuyTicketAsync();
+        var friendEmail = $"friend-{Guid.NewGuid():N}@test.local";
+        using var _ = await factory.CreateAuthenticatedClientAsync(friendEmail);
+        await factory.ConfirmEmailAsync(friendEmail);
+
+        // A deletion that holds the account and hasn't committed yet.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TicketFlowDbContext>();
+        await using var deletion = await db.Database.BeginTransactionAsync(Ct);
+        var friendId = await db.Users.Where(u => u.Email == friendEmail).Select(u => u.Id).SingleAsync(Ct);
+        Assert.True(await db.LockActiveUserAsync(friendId, UserRowLock.Exclusive, Ct));
+        await db.Users.Where(u => u.Id == friendId).ExecuteUpdateAsync(s => s.SetProperty(u => u.DeletedAt, DateTimeOffset.UtcNow), Ct);
+
+        var transfer = buyer.PostAsJsonAsync($"/api/tickets/{ticket.Id}/transfer", new TransferTicketRequest(friendEmail), Ct);
+        await factory.WaitForBlockedQueryAsync("%FOR SHARE%");
+        await deletion.CommitAsync(Ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await transfer).StatusCode);
+        Assert.Contains((await buyer.GetFromJsonAsync<List<MyTicketDto>>("/api/tickets/mine", ApiFactory.Json, Ct))!, t => t.TicketId == ticket.Id);
     }
 
     [Fact]
