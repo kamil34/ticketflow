@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { useLinkToken } from '../useLinkToken'
 import { api, ApiError } from '../api/client'
 import { useDocumentTitle } from '../useDocumentTitle'
 
 const INVALID_TOKEN = 'PasswordReset.InvalidToken'
 
 export default function ResetPasswordPage() {
-  const token = useSearchParams()[0].get('token')
+  const token = useLinkToken()
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
   const [status, setStatus] = useState<'form' | 'done' | 'invalid-token'>('form')

@@ -9,7 +9,7 @@ vi.mock('../api/client', async importOriginal => ({
   api: { resetPassword: vi.fn() },
 }))
 
-const renderPage = (query = '?token=abc123') =>
+const renderPage = (query = '#token=abc123') =>
   renderWithProviders(<ResetPasswordPage />, { route: `/reset-password${query}`, path: '/reset-password' })
 
 const fill = async (user: ReturnType<typeof renderPage>['user'], password: string, repeat = password) => {
@@ -26,6 +26,13 @@ describe('ResetPasswordPage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The link has no token')
     expect(screen.getByRole('link', { name: 'Send a new link' })).toHaveAttribute('href', '/forgot-password')
     expect(screen.queryByLabelText('New password')).not.toBeInTheDocument()
+  })
+
+  it('still reads the token from links sent before it moved after #', async () => {
+    vi.mocked(api.resetPassword).mockResolvedValue(undefined)
+    const { user } = renderPage('?token=old456')
+    await fill(user, 'Nowe1234')
+    expect(api.resetPassword).toHaveBeenCalledExactlyOnceWith('old456', 'Nowe1234')
   })
 
   it('blocks submit when the passwords do not match', async () => {

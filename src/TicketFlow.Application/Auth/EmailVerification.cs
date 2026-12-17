@@ -69,7 +69,7 @@ internal sealed class SendEmailVerificationCommandHandler(
         db.EmailVerifications.Add(EmailVerification.Issue(user.Id, RefreshTokenSecret.Hash(token), now));
         await db.SaveChangesAsync(cancellationToken);
 
-        var link = $"{options.Value.PublicWebUrl.TrimEnd('/')}/verify-email?token={Uri.EscapeDataString(token)}";
+        var link = $"{options.Value.PublicWebUrl.TrimEnd('/')}/verify-email#token={Uri.EscapeDataString(token)}";
         var body = string.Create(CultureInfo.InvariantCulture, $"""
             <p>Hi {WebUtility.HtmlEncode(user.DisplayName)},</p>
             <p>Please <a href="{WebUtility.HtmlEncode(link)}">confirm that this is your e-mail address</a>. You need to be signed in

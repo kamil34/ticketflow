@@ -165,6 +165,6 @@ public sealed partial class EmailVerificationTests(ApiFactory factory) : IAsyncD
         (await factory.WithDbAsync(db => db.OutboxMessages.Where(m => m.RoutingKey == "user.email-verification-requested.v1").Select(m => m.Payload).ToListAsync(Ct)))
         .Count(p => p.Contains(userId.ToString(), StringComparison.Ordinal));
 
-    [GeneratedRegex("https://tickets\\.test/verify-email\\?token=(?<token>[^\"&<]+)")]
+    [GeneratedRegex("https://tickets\\.test/verify-email#token=(?<token>[^\"&<]+)")]
     private static partial Regex Link();
 }

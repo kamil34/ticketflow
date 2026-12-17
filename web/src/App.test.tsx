@@ -58,6 +58,12 @@ describe('password reset routes', () => {
     expect(screen.getByRole('heading', { name: 'Change password' })).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/reset-password')
   })
+
+  it('keep the e-mail token (after #) through the login redirect', () => {
+    renderWithProviders(<App />, { route: '/verify-email#token=t1', path: '*' })
+    expect(screen.getByTestId('location')).toHaveTextContent('/login')
+    expect(screen.getByTestId('location')).toHaveAttribute('data-from', '/verify-email#token=t1')
+  })
 })
 
 describe('account page', () => {

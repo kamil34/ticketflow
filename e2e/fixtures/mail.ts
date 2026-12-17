@@ -27,9 +27,9 @@ async function waitForMail<T>(email: string, what: string, pick: (mail: { Subjec
 /** Path and query of a link in an e-mail: the same app, whatever host the link was built for. */
 export async function readLink(email: string, path: string): Promise<string> {
   const href = await waitForMail(email, `link to ${path}`, mail =>
-    new RegExp(`href="([^"]*${path}\\?token=[^"]+)"`).exec(mail.HTML)?.[1]?.replaceAll('&amp;', '&'))
+    new RegExp(`href="([^"]*${path}#token=[^"]+)"`).exec(mail.HTML)?.[1]?.replaceAll('&amp;', '&'))
   const link = new URL(href)
-  return link.pathname + link.search
+  return link.pathname + link.hash
 }
 
 export const expectMail = (email: string, subject: string) =>

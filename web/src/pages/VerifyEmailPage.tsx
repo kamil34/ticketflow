@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { useLinkToken } from '../useLinkToken'
 import { api, ApiError } from '../api/client'
 import { useAuth } from '../auth/useAuth'
 import { useDocumentTitle } from '../useDocumentTitle'
@@ -9,7 +10,7 @@ const INVALID_TOKEN = 'EmailVerification.InvalidToken'
 /** Opened from the confirmation e-mail. Confirms on a click, not on load: mail scanners open links too. */
 export default function VerifyEmailPage() {
   const { user, updateUser } = useAuth()
-  const token = useSearchParams()[0].get('token')
+  const token = useLinkToken()
   const [status, setStatus] = useState<'ready' | 'done' | 'invalid-token'>(token ? 'ready' : 'invalid-token')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

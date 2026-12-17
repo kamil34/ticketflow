@@ -10,7 +10,7 @@ vi.mock('../api/client', async importOriginal => ({
 }))
 
 const unconfirmed = { ...customer, emailVerified: false }
-const renderPage = (authUser = unconfirmed, search = '?token=abc') =>
+const renderPage = (authUser = unconfirmed, search = '#token=abc') =>
   renderWithProviders(<VerifyEmailPage />, { route: `/verify-email${search}`, path: '/verify-email', authUser })
 
 describe('VerifyEmailPage', () => {

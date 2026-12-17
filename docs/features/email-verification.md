@@ -4,7 +4,8 @@ Anyone can register with any address. Until the owner of the mailbox confirms it
 except receive tickets from others.
 
 - Registering raises `EmailVerificationRequested` (outbox). The worker creates the token, 256 random bits stored only as a
-  SHA-256 hash, and sends the link. Valid 24 hours, works once, only the newest one works.
+  SHA-256 hash, and sends the link. Valid 24 hours, works once, only the newest one works. The token is after `#`
+  in the link (`/verify-email#token=…`), so it never reaches a server log; see [password reset](password-reset.md).
 - `POST /api/account/email-verification` sends it again: at most one per 2 minutes, `202` either way.
 - `POST /api/account/email-verification/confirm` with `{ "token" }`: `204`, or `400 EmailVerification.InvalidToken` for an
   unknown, used, expired or replaced link and for a link of another account.

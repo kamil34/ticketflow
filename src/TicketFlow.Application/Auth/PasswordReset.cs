@@ -88,7 +88,7 @@ internal sealed class SendPasswordResetEmailCommandHandler(
         db.PasswordResetTokens.Add(PasswordResetToken.Issue(user.Id, RefreshTokenSecret.Hash(token), now));
         await db.SaveChangesAsync(cancellationToken);
 
-        var link = $"{options.Value.PublicWebUrl.TrimEnd('/')}/reset-password?token={Uri.EscapeDataString(token)}";
+        var link = $"{options.Value.PublicWebUrl.TrimEnd('/')}/reset-password#token={Uri.EscapeDataString(token)}";
         var body = string.Create(CultureInfo.InvariantCulture, $"""
             <p>Hi {WebUtility.HtmlEncode(user.DisplayName)},</p>
             <p>Someone (hopefully you) asked to reset the password of your TicketFlow account.

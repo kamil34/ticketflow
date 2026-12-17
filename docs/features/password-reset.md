@@ -3,6 +3,10 @@
 A user who forgot the password asks for a link on `/forgot-password`, gets an e-mail and sets a new password on
 `/reset-password`.
 
+The link carries the token after `#` (`/reset-password#token=…`): browsers never send the fragment to a server, so
+it stays out of nginx and proxy access logs and out of `Referer` headers. The page still reads `?token=` from links
+sent before this change.
+
 ## API
 
 - `POST /api/auth/password-reset` with `{ "email" }`: always `202`, whether the account exists or not.

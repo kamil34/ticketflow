@@ -202,7 +202,7 @@ public sealed partial class PasswordResetTests(ApiFactory factory) : IAsyncDispo
         (await factory.WithDbAsync(db => db.OutboxMessages.Where(m => m.RoutingKey == RoutingKey).Select(m => m.Payload).ToListAsync(Ct)))
         .Count(p => userId is null || p.Contains(userId.Value.ToString(), StringComparison.Ordinal));
 
-    [GeneratedRegex("https://tickets\\.test/reset-password\\?token=(?<token>[^\"&<]+)")]
+    [GeneratedRegex("https://tickets\\.test/reset-password#token=(?<token>[^\"&<]+)")]
     private static partial Regex ResetLink();
 }
 

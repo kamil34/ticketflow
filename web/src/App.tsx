@@ -20,14 +20,14 @@ import VerifyEmailPage from './pages/VerifyEmailPage'
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const location = useLocation()
-  return user ? children : <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />
+  return user ? children : <Navigate to="/login" state={{ from: location.pathname + location.search + location.hash }} replace />
 }
 
 /** Hides admin pages from customers. The API enforces the Admin policy anyway - this is only UX. */
 function RequireAdmin({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const location = useLocation()
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />
+  if (!user) return <Navigate to="/login" state={{ from: location.pathname + location.search + location.hash }} replace />
   return user.role === 'Admin' ? children : <Navigate to="/" replace />
 }
 
