@@ -1,2 +1,6 @@
 node_modules
 dist
+# Local env files may hold private values: Vite would bake them into the bundle.
+.env
+.env.*.local
+.env.local
