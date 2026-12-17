@@ -66,10 +66,10 @@ jobs:
       - name: No errors in the logs, nothing dead-lettered
         working-directory: .
         run: |
-          errors=$(docker compose logs --no-color migrate api worker | grep -E '\[(ERR|FTL)\]' || true)
+          errors=$(docker compose logs --no-color migrate api worker | grep -E ' (ERR|FTL)\]' || true)
           if [ -n "$errors" ]; then
             echo "::error::Errors in the logs"; echo "$errors"
-            docker compose logs --no-color migrate api worker | grep -E -A15 '\[(ERR|FTL)\]' | head -200
+            docker compose logs --no-color migrate api worker | grep -E -A15 ' (ERR|FTL)\]' | head -200
             failed=1
           fi
           dead=$(curl -fsS -u ticketflow:ticketflow http://localhost:15672/api/queues \
