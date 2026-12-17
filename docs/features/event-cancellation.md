@@ -113,4 +113,4 @@ anyway; the lock saves duplicate Stripe calls and conflicting updates.
 - Web: the cancelled banner (on load and pushed by the hub), the cancel form for admins only, the event reloaded
   after a failed cancel (another admin was first), and a refunded reservation without tickets.
 - E2E (`event-cancel.spec.ts`): customer pays, admin cancels in the UI, the worker refunds through RabbitMQ and the
-  customer's reservation turns "Zwrócona" without a reload.
+  customer's reservation turns "Refunded" without a reload.

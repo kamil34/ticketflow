@@ -15,7 +15,7 @@ are enough), and the reservation is confirmed only by Stripe's webhook. Card dat
 
 ## Flow
 
-1. The user clicks "Zapłać kartą". The API creates a Checkout Session with one line per seat, the user's e-mail
+1. The user clicks "Pay by card". The API creates a Checkout Session with one line per seat, the user's e-mail
    and the reservation id in the metadata, stores the session id on the reservation and returns the URL.
 2. The user pays on Stripe and comes back to `/reservations?paid=<id>`. The page says the payment is being
    confirmed.

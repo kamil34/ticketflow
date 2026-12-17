@@ -5,15 +5,15 @@ Browser tests against the real stack (nginx + SPA, API, Worker, PostgreSQL, Rabb
 Specs:
 
 - `events.spec.ts`: event list, search by title and venue, empty result, opening the seat map.
-- `purchase.spec.ts`: login, pick 2 seats, reserve, pending + countdown, pay, "Opłacona", ticket codes issued by the Worker.
+- `purchase.spec.ts`: login, pick 2 seats, reserve, pending + countdown, pay, "Paid", ticket codes issued by the Worker.
 - `realtime.spec.ts`: two users in two browser contexts. A hold and a cancel by user B show up on user A's map live (SignalR), no reload.
-- `conflict.spec.ts`: two users, same seat. The loser gets the server's 409 as "Ktoś był szybszy" and a refreshed map.
+- `conflict.spec.ts`: two users, same seat. The loser gets the server's 409 as "Someone was faster" and a refreshed map.
 - `cancel.spec.ts`: cancelling a pending reservation frees the seat.
 - `admin.spec.ts`: admin creates an event through the form (including client-side validation) and lands on its seat map. A customer has no admin link or route.
 - `sessions.spec.ts`: two devices on one account, one logs the other out from the account page.
 - `tabs.spec.ts`: signing out in one tab signs out the other.
 - `delete-account.spec.ts`: deleting the account, after which it can't sign in.
-- `ticket-transfer.spec.ts`: the friend confirms the e-mail address with the link from Mailpit, then gets a ticket passed on and sees it under "Moje bilety".
+- `ticket-transfer.spec.ts`: the friend confirms the e-mail address with the link from Mailpit, then gets a ticket passed on and sees it under "My tickets".
 - `password-reset.spec.ts`: forgotten password, reset link read from Mailpit, new password, and the "password changed" e-mail.
 - `event-cancel.spec.ts`: an admin cancels an event; the paid reservation is refunded by the worker and the buyer sees it live.
 - `security-headers.spec.ts`: the app is served with a strict CSP and the usual headers, and nothing in it is blocked by the CSP.

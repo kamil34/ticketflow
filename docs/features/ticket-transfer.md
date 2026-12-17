@@ -42,4 +42,4 @@ a new QR code; the old QR code no longer gets anyone in, so the person who gave 
   counter stays at one; the buyer's reservation shows the passed-on ticket without a QR; refusals; the recipient's
   e-mail.
 - Web: the transfer form on the reservations and "my tickets" pages, error messages, no QR for a passed-on ticket.
-- E2E (`ticket-transfer.spec.ts`): a buyer passes a ticket on and the friend sees it under "Moje bilety".
+- E2E (`ticket-transfer.spec.ts`): a buyer passes a ticket on and the friend sees it under "My tickets".

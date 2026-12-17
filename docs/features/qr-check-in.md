@@ -8,7 +8,7 @@ Every issued ticket has a signed QR code. Venue staff scan it at the gate (`/gat
 ```mermaid
 sequenceDiagram
     actor Holder as Ticket holder
-    participant Web as Web (Moje rezerwacje)
+    participant Web as Web (My reservations)
     participant Gate as Web (/gate, staff phone)
     participant API
     participant DB as PostgreSQL
@@ -81,7 +81,7 @@ venue entrance.
 
 ## Trying it
 
-Log in as `staff@ticketflow.local` / `Staff123!` and open **Bramka**. Seeded events start in 2+ weeks, so
+Log in as `staff@ticketflow.local` / `Staff123!` and open **Gate**. Seeded events start in 2+ weeks, so
 for a successful scan create an event as admin (`POST /api/events` in Scalar) that starts in the next few
-hours, buy a ticket, and paste its "Kod tekstowy" into the gate page. Or scan the QR with a phone in
+hours, buy a ticket, and paste its "Text code" into the gate page. Or scan the QR with a phone in
 Chrome (camera access needs HTTPS or localhost).
