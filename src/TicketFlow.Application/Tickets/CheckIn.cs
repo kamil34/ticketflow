@@ -23,6 +23,7 @@ public sealed record CheckInEventDto(
 
 // ---------- Check a ticket in at the gate (staff) ----------
 
+/// <summary>Admits a ticket at the gate: valid signature, right event, entry window open, not used yet.</summary>
 /// <param name="Token">Payload scanned from the QR code.</param>
 /// <param name="EventId">Event the gate is admitting to - a valid ticket for another event must not get in.</param>
 public sealed record CheckInTicketCommand(string Token, Guid EventId);

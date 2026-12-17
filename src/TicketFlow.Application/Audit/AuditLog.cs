@@ -17,6 +17,7 @@ internal sealed class AuditTrail(IAppDbContext db, ICurrentUser currentUser, ICl
         db.AuditEntries.Add(AuditEntry.Record(actorId, action, subjectId, details, client.IpAddress, clock.GetUtcNow()));
 }
 
+/// <summary>One audit log entry as shown to the admin.</summary>
 /// <param name="ActorEmail">Null when the account no longer exists.</param>
 public sealed record AuditEntryDto(
     Guid Id, DateTimeOffset OccurredAt, string Action, Guid ActorId, string? ActorName, string? ActorEmail,

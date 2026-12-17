@@ -8,6 +8,7 @@ using TicketFlow.Domain.Waitlist;
 
 namespace TicketFlow.Application.Waitlist;
 
+/// <summary>The current user's place on an event's waitlist.</summary>
 /// <param name="Position">1-based place among waiting entries (FIFO by join time); null once an offer was made.</param>
 /// <param name="WaitingCount">How many people are waiting for this event in total.</param>
 public sealed record WaitlistEntryDto(

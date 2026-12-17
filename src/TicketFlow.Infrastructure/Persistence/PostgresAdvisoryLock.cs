@@ -10,6 +10,7 @@ namespace TicketFlow.Infrastructure.Persistence;
 /// </summary>
 public sealed class PostgresAdvisoryLock(IConfiguration configuration)
 {
+    /// <summary>Tries to take the lock without waiting.</summary>
     /// <returns>A lease to dispose when done, or null when another process holds the lock.</returns>
     public async Task<IAsyncDisposable?> TryAcquireAsync(string name, CancellationToken cancellationToken)
     {

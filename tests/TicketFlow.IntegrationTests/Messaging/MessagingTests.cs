@@ -146,7 +146,7 @@ public class MessagingTests(MessagingFixture fixture) : IClassFixture<MessagingF
         var logger = new CapturingLogger<FlakyConsumer>();
 
         // All quick in-process attempts of the first delivery fail (say the SMTP server is restarting).
-        var consumer = ActivatorUtilities.CreateInstance<FlakyConsumer>(fixture.Services, (ILogger<FlakyConsumer>)logger, 3);
+        using var consumer = ActivatorUtilities.CreateInstance<FlakyConsumer>(fixture.Services, logger, 3);
         await consumer.StartAsync(Ct);
         try
         {
@@ -156,7 +156,6 @@ public class MessagingTests(MessagingFixture fixture) : IClassFixture<MessagingF
         finally
         {
             await consumer.StopAsync(CancellationToken.None);
-            consumer.Dispose();
         }
 
         Assert.Equal(4, consumer.Calls); // 3 failed attempts, then the retried delivery succeeds
@@ -173,7 +172,7 @@ public class MessagingTests(MessagingFixture fixture) : IClassFixture<MessagingF
         var message = new TicketsIssuedV1(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1) { OccurredAt = DateTimeOffset.UtcNow };
         var logger = new CapturingLogger<FlakyConsumer>();
 
-        var consumer = ActivatorUtilities.CreateInstance<FlakyConsumer>(fixture.Services, (ILogger<FlakyConsumer>)logger, int.MaxValue);
+        using var consumer = ActivatorUtilities.CreateInstance<FlakyConsumer>(fixture.Services, logger, int.MaxValue);
         await consumer.StartAsync(Ct);
         BasicGetResult deadLettered;
         try
@@ -185,7 +184,6 @@ public class MessagingTests(MessagingFixture fixture) : IClassFixture<MessagingF
         finally
         {
             await consumer.StopAsync(CancellationToken.None);
-            consumer.Dispose();
         }
 
         Assert.Equal(message.Id.ToString(), deadLettered.BasicProperties.MessageId);

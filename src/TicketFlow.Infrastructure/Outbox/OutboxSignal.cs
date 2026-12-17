@@ -21,6 +21,7 @@ public sealed class OutboxSignal : IDisposable
         }
     }
 
+    /// <summary>Waits for a new-outbox-message notification or the timeout, whichever comes first.</summary>
     /// <returns>true when woken by a notification, false when the timeout (the polling fallback) elapsed.</returns>
     public Task<bool> WaitAsync(TimeSpan timeout, CancellationToken cancellationToken) =>
         _signal.WaitAsync(timeout, cancellationToken);

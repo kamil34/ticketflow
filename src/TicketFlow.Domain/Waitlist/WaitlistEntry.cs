@@ -39,6 +39,7 @@ public sealed class WaitlistEntry : AggregateRoot
 
     public bool IsActive => Status is WaitlistStatus.Waiting or WaitlistStatus.Offered;
 
+    /// <summary>Puts the user on the waitlist of a sold-out event.</summary>
     /// <param name="availableSeats">Number of seats of the event currently in status Available.</param>
     public static Result<WaitlistEntry> Join(Guid userId, Event @event, int requestedSeats, int availableSeats, DateTimeOffset now)
     {

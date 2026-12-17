@@ -7,6 +7,7 @@ using TicketFlow.Domain.Waitlist;
 
 namespace TicketFlow.Application.Admin;
 
+/// <summary>One event in the admin sales overview.</summary>
 /// <param name="Revenue">Value of the sold seats; 0 for a cancelled event (its paid reservations are refunded).</param>
 public sealed record SalesOverviewItemDto(
     Guid EventId,
@@ -21,9 +22,11 @@ public sealed record SalesOverviewItemDto(
 
 public sealed record ReservationCountsDto(int Pending, int Confirmed, int Expired, int Cancelled, int Refunded);
 
+/// <summary>Seats and revenue paid on one day.</summary>
 /// <param name="Date">UTC day of the payment (confirmation).</param>
 public sealed record DailySalesDto(DateOnly Date, int Seats, decimal Revenue);
 
+/// <summary>Sales detail of one event for the admin.</summary>
 /// <param name="Revenue">Confirmed reservations, i.e. paid and not refunded.</param>
 /// <param name="SalesByDay">Currently confirmed seats per day they were paid, oldest first.</param>
 public sealed record EventSalesDto(

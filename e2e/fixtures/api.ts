@@ -34,7 +34,7 @@ export interface CreateEventOptions {
 }
 
 /** Unique, human readable suffix - lets parallel tests and repeated runs find "their" data. */
-export const uniqueSuffix = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+export const uniqueSuffix = () => `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 5)}`
 
 /**
  * Thin client for the TicketFlow REST API, used to arrange test data quickly

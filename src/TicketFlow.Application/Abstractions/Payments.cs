@@ -22,6 +22,7 @@ public sealed record CheckoutRequest(
     string SuccessUrl,
     string CancelUrl);
 
+/// <summary>One line of a checkout session: a seat with its name and price.</summary>
 /// <param name="Price">Gross price in the main currency unit (e.g. 120.50 PLN).</param>
 public sealed record CheckoutLine(string Name, decimal Price);
 
@@ -30,6 +31,7 @@ public sealed record CheckoutSession(string Id, string Url);
 /// <summary>Verifies and reads the provider's webhook calls.</summary>
 public interface IPaymentWebhookParser
 {
+    /// <summary>Checks the webhook signature over the raw payload and reads the event.</summary>
     /// <returns>
     /// false when the signature is missing or wrong (the request is not from the provider). true otherwise, with
     /// <paramref name="completed"/> set for a paid checkout of a reservation and null for events we don't act on.

@@ -63,10 +63,11 @@ public static class RabbitMqTopology
     /// because a queue's TTL can't change once declared: a new delay simply gets a new queue.
     /// </summary>
     public static string RetryTierName(TimeSpan delay) =>
-        delay.TotalSeconds == Math.Floor(delay.TotalSeconds)
+        delay.Ticks % TimeSpan.TicksPerSecond == 0
             ? $"ticketflow.retry.{(long)delay.TotalSeconds}s"
             : $"ticketflow.retry.{(long)delay.TotalMilliseconds}ms";
 
+    /// <summary>Declares the exchanges, queues, retry tiers and dead-letter queues (idempotent).</summary>
     /// <param name="retryDelays">Delays of the delayed-retry tiers; default <see cref="RabbitMqOptions.DefaultRetryDelays"/>.</param>
     public static async Task DeclareAsync(IChannel channel, CancellationToken ct, IReadOnlyList<TimeSpan>? retryDelays = null)
     {

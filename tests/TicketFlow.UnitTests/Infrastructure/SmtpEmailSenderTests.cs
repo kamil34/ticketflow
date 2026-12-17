@@ -14,7 +14,7 @@ public class SmtpEmailSenderTests
         var singleLine = SmtpEmailSender.SingleLine(subject);
 
         Assert.Equal(expected, singleLine);
-        _ = new MailMessage("a@ticketflow.local", "b@ticketflow.local", singleLine, "body"); // accepted by MailMessage
+        using var accepted = new MailMessage("a@ticketflow.local", "b@ticketflow.local", singleLine, "body"); // no exception
     }
 
     [Fact]

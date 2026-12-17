@@ -74,6 +74,7 @@ public sealed class ChangePasswordRequestValidator : AbstractValidator<ChangePas
     }
 }
 
+/// <summary>Changes the password and signs out every other device.</summary>
 /// <param name="RefreshToken">This browser's refresh cookie, if any - its session is the one that stays.</param>
 public sealed record ChangePasswordCommand(string CurrentPassword, string NewPassword, string? RefreshToken);
 

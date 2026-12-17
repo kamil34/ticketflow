@@ -36,6 +36,7 @@ public sealed record SendRefundEmailCommand(Guid ReservationId);
 /// <param name="Now">Refunds still waiting for their next attempt (backoff after a failure) are skipped.</param>
 public sealed record GetUnfinishedCancellationsQuery(DateTimeOffset StartedBefore, DateTimeOffset Now, int MaxItems = 50);
 
+/// <summary>Work the reconciliation job still has to finish.</summary>
 /// <param name="EventIds">Cancelled events not marked as completed yet.</param>
 /// <param name="UnsentRefundIds">Refunded reservations paid through the provider whose refund wasn't accepted yet and is due.</param>
 public sealed record UnfinishedCancellations(IReadOnlyList<Guid> EventIds, IReadOnlyList<Guid> UnsentRefundIds);

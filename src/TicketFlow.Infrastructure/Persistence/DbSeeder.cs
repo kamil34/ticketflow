@@ -51,7 +51,7 @@ public sealed class DbSeeder(
                 [new("A", 10, 59m), new("B", 10, 59m), new("C", 10, 39m)], now);
             AddEvent("Stand-up: End of the Sprint", "Capitol Theatre, Wrocław", now.AddDays(45),
                 [new("A", 8, 129m), new("B", 10, 109m), new("C", 12, 89m), new("D", 12, 89m)], now);
-            logger.LogInformation("Seeding demo data: {Admin} / {Demo}", AdminEmail, DemoEmail);
+            logger.LogInformation("Seeding demo data: admin, demo customer and three events");
         }
 
         // The staff account came with the check-in feature - checked on its own so existing dev databases get it too.
@@ -59,7 +59,7 @@ public sealed class DbSeeder(
             && PasswordFor("Seed:StaffPassword", StaffPassword) is { } staffPassword)
         {
             AddUser(StaffEmail, "Gate Staff", UserRole.Staff, staffPassword, now);
-            logger.LogInformation("Seeding gate staff account: {Staff}", StaffEmail);
+            logger.LogInformation("Seeding the gate staff account");
         }
 
         await db.SaveChangesAsync(cancellationToken);

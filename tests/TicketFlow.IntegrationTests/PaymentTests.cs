@@ -129,7 +129,8 @@ public sealed class PaymentTests(ApiFactory factory) : IAsyncDisposable
         var payload = PaidEvent(reservation.Id, FakePaymentGateway.SessionIdFor(reservation.Id), ToMinor(reservation.TotalPrice));
 
         var forged = await PostWebhookAsync(StripeHost.CreateClient(), payload, secret: "whsec_attacker");
-        var unsigned = await StripeHost.CreateClient().PostAsync(WebhookUrl, new StringContent(payload, Encoding.UTF8, "application/json"), Ct);
+        using var unsignedBody = new StringContent(payload, Encoding.UTF8, "application/json");
+        var unsigned = await StripeHost.CreateClient().PostAsync(WebhookUrl, unsignedBody, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, unsigned.StatusCode);
@@ -185,8 +186,9 @@ public sealed class PaymentTests(ApiFactory factory) : IAsyncDisposable
         var huge = new string('x', 300 * 1024);
         var stripe = StripeHost.CreateClient();
 
-        var withLength = await stripe.PostAsync(WebhookUrl, new StringContent(huge, Encoding.UTF8, "application/json"), Ct);
-        var chunked = new StreamContent(new UnknownLengthStream(Encoding.UTF8.GetBytes(huge))); // no Content-Length
+        using var sized = new StringContent(huge, Encoding.UTF8, "application/json");
+        var withLength = await stripe.PostAsync(WebhookUrl, sized, Ct);
+        using var chunked = new StreamContent(new UnknownLengthStream(Encoding.UTF8.GetBytes(huge))); // no Content-Length
         var withoutLength = await stripe.PostAsync(WebhookUrl, chunked, Ct);
 
         Assert.Null(chunked.Headers.ContentLength);

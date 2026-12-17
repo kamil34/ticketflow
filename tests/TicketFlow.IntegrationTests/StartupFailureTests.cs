@@ -16,8 +16,8 @@ public class StartupFailureTests
         // The app's own build output: the test's directory mixes the dependencies of both apps.
         var output = new DirectoryInfo(AppContext.BaseDirectory); // tests/<project>/bin/<configuration>/<framework>/
         var root = output.Parent!.Parent!.Parent!.Parent!.Parent!.FullName;
-        var directory = Path.Combine(root, "src", project, "bin", output.Parent.Name, output.Name);
-        var start = new ProcessStartInfo("dotnet", [Path.Combine(directory, $"{project}.dll")])
+        var directory = Path.Join(root, "src", project, "bin", output.Parent.Name, output.Name);
+        var start = new ProcessStartInfo("dotnet", [Path.Join(directory, $"{project}.dll")])
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -56,8 +56,8 @@ public class StartupFailureTests
         const string exampleKey = "k8s-example-signing-key-change-me-0123456789";
         var output = new DirectoryInfo(AppContext.BaseDirectory);
         var root = output.Parent!.Parent!.Parent!.Parent!.Parent!.FullName;
-        var directory = Path.Combine(root, "src", "TicketFlow.Api", "bin", output.Parent.Name, output.Name);
-        var start = new ProcessStartInfo("dotnet", [Path.Combine(directory, "TicketFlow.Api.dll")])
+        var directory = Path.Join(root, "src", "TicketFlow.Api", "bin", output.Parent.Name, output.Name);
+        var start = new ProcessStartInfo("dotnet", [Path.Join(directory, "TicketFlow.Api.dll")])
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

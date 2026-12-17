@@ -48,6 +48,7 @@ public interface IAppDbContext
     /// </summary>
     Task<bool> LockActiveUserAsync(Guid userId, UserRowLock mode, CancellationToken cancellationToken = default);
 
+    /// <summary>Saves the tracked changes in one transaction (domain events go to the outbox in the same one).</summary>
     /// <exception cref="UniqueConstraintViolationException">A unique index was violated (e.g. a concurrent duplicate insert).</exception>
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -148,6 +148,7 @@ public sealed class Reservation : AggregateRoot
         return Result.Success();
     }
 
+    /// <summary>Marks the reservation as paid and its seats as sold.</summary>
     /// <param name="now">
     /// When the payment happened. A provider callback passes the payment time, so a payment made within the hold
     /// still counts when its webhook arrives a few seconds after the hold ended (as long as the seats weren't released).

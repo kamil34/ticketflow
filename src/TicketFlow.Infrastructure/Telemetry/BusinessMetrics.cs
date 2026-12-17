@@ -85,12 +85,14 @@ public static class BusinessMetrics
         }
     }
 
+    /// <summary>Counts one gate scan by its result.</summary>
     /// <param name="result">"admitted" or the error code (e.g. Ticket.AlreadyCheckedIn) - a small, fixed set.</param>
     public static void RecordCheckIn(string result) => CheckIns.Add(1, new KeyValuePair<string, object?>("result", result));
 
     public static void RecordPublished(DateTimeOffset occurredAt, DateTimeOffset publishedAt) =>
         OutboxLag.Record(Math.Max(0, (publishedAt - occurredAt).TotalSeconds));
 
+    /// <summary>Counts one consumed message and records how long handling it took.</summary>
     /// <param name="outcome">handled, retried, dead_lettered or poison.</param>
     public static void RecordMessage(string consumer, string outcome, TimeSpan duration)
     {

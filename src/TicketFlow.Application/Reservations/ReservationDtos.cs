@@ -18,6 +18,7 @@ public sealed record ReservationDto(
     IReadOnlyList<ReservationItemDto> Items,
     bool FromWaitlist = false);
 
+/// <summary>A ticket of a reservation, with the QR payload for the gate.</summary>
 /// <param name="QrToken">Signed payload rendered as the ticket's QR code (see ITicketTokenService); empty once transferred.</param>
 /// <param name="TransferredAt">Set when the ticket was passed on to someone else - it no longer gets anyone in.</param>
 public sealed record TicketDto(

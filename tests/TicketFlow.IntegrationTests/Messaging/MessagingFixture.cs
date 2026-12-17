@@ -117,7 +117,7 @@ public sealed class MessagingFixture : IAsyncLifetime
     /// <summary>Starts the real Worker consumer (exactly as the generic host would) and stops it on dispose.</summary>
     internal async Task<RunningConsumer> StartTicketIssuanceConsumerAsync(CapturingLogger<TicketIssuanceConsumer> logger)
     {
-        var consumer = ActivatorUtilities.CreateInstance<TicketIssuanceConsumer>(Services, (ILogger<TicketIssuanceConsumer>)logger);
+        var consumer = ActivatorUtilities.CreateInstance<TicketIssuanceConsumer>(Services, logger);
         await consumer.StartAsync(TestHelpers.Ct);
         return new RunningConsumer(consumer);
     }

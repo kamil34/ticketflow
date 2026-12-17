@@ -5,6 +5,7 @@ using TicketFlow.Domain.Users;
 
 namespace TicketFlow.Application.Auth;
 
+/// <summary>One signed-in device (refresh token family) of the current user.</summary>
 /// <param name="Id">The token family: stays the same however often the session is refreshed. Not a secret, it opens nothing.</param>
 /// <param name="LastUsedAt">The last refresh, so up to one access token lifetime behind.</param>
 public sealed record SessionDto(

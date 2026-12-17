@@ -8,7 +8,10 @@ internal sealed class GlobalExceptionHandler(IProblemDetailsService problemDetai
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        logger.LogError(exception, "Unhandled exception for {Method} {Path}", httpContext.Request.Method, httpContext.Request.Path);
+        // The endpoint (e.g. "HTTP: GET /api/events/{eventId:guid}"), not the request line: method and path come from
+        // the client and could carry forged lines into the log; the endpoint name is ours and groups the same failures.
+        var endpoint = httpContext.GetEndpoint()?.DisplayName ?? "(no endpoint)";
+        logger.LogError(exception, "Unhandled exception in {Endpoint}", endpoint);
 
         httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
