@@ -24,7 +24,9 @@ time to fix it before going public.
 
 - **Authentication:** stateless JWT bearer tokens signed with a symmetric key (HMAC-SHA256). Issuer, audience,
   lifetime and signature are validated with a small clock skew. The signing key must be at least 32
-  characters and is checked on startup. SignalR takes the token from the query string only on `/hubs/*`,
+  characters and is checked on startup. Outside Development the API refuses to start with one of the example keys
+  from this repository, or with the same key for JWTs and ticket QR codes (the local k8s manifests opt in to their
+  examples with `Security__AllowExampleKeys`). SignalR takes the token from the query string only on `/hubs/*`,
   because browsers can't set headers on WebSocket requests.
 - **Authorization:** endpoints need an authenticated user, admin operations (like creating events) need the
   `Admin` role, and the gate check-in endpoints need `Staff` or `Admin`. Users only see their own reservations

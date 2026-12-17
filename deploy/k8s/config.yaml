@@ -11,6 +11,9 @@ data:
   # The local ingress (ticketflow.localtest.me) has no TLS, and browsers drop Secure cookies on plain http.
   # Remove as soon as the ingress terminates TLS.
   RefreshTokens__AllowInsecureCookie: "true"
+  # The signing keys below are public examples, so the api refuses them in Production unless this is set.
+  # Local cluster only: remove it together with the example keys.
+  Security__AllowExampleKeys: "true"
   # Simulated payments need no keys. For Stripe set Stripe and add the two keys to the Secrets below.
   Payments__Provider: Simulated
   Payments__PublicWebUrl: http://ticketflow.localtest.me

@@ -78,6 +78,7 @@ internal static class ApiServiceCollectionExtensions
             .Bind(configuration.GetSection(JwtOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<JwtOptions>, SigningKeysValidator>();
         services.AddOptions<RefreshTokenOptions>()
             .Bind(configuration.GetSection(RefreshTokenOptions.SectionName))
             .Validate(o => o.Lifetime > TimeSpan.Zero && o.MaxSessionAge >= o.Lifetime,
