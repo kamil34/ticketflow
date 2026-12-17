@@ -56,11 +56,12 @@ test('README screenshots', async ({ page, browser }) => {
   await admin.goto('/admin/events/new')
   await admin.getByLabel('Name', { exact: true }).fill('Concert: Jazz at the Old Cinema')
   await admin.getByLabel('Venue', { exact: true }).fill('Stare Kino, Kraków')
-  await admin.getByLabel('Price in row 1').fill('150')
-  for (let i = 2; i <= 5; i++) {
+  await admin.getByLabel('Date and time').fill(`${new Date().getFullYear() + 1}-03-14T19:30`)
+  // The form starts with some rows already; add until there are five, then set the prices.
+  while (await admin.getByLabel('Price in row 5').count() === 0) {
     await admin.getByRole('button', { name: '+ Add row' }).click()
-    await admin.getByLabel(`Price in row ${i}`).fill('120')
   }
+  for (let i = 1; i <= 5; i++) await admin.getByLabel(`Price in row ${i}`).fill(i === 1 ? '150' : '120')
   await admin.getByLabel('Name', { exact: true }).focus()
   await admin.screenshot({ path: `${OUT}/admin-create-event.png` })
   await adminContext.close()

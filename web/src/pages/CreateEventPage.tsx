@@ -125,7 +125,7 @@ export default function CreateEventPage() {
 
         <div className="card">
           <h2>Hall preview</h2>
-          <div className="stage" aria-hidden="true">SCENA</div>
+          <div className="stage" aria-hidden="true">STAGE</div>
           {/* One image for assistive tech (an aria-label on a plain div is ignored); its numbers are in the summary below. */}
           <div className="seat-map preview" role="img" aria-label="Seat layout preview">
             {draft.rows.map(r => {

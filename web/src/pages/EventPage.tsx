@@ -368,7 +368,7 @@ export default function EventPage() {
         </div>
       )}
 
-      <div className="stage" aria-hidden="true">SCENA</div>
+      <div className="stage" aria-hidden="true">STAGE</div>
       <p id={helpId} className="sr-only">
         The stage is at the top of the map. Arrow keys move between seats, Space or Enter picks a seat.
         You can choose up to {MAX_SEATS} seats.
