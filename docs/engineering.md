@@ -37,6 +37,10 @@ flowchart LR
   `security-and-quality` queries for C# (manual build with the SDK from `global.json`) and JS/TS.
 - [`release.yml`](../.github/workflows/release.yml) runs on tags `v*.*.*`. It builds and pushes images tagged
   with the version and creates the GitHub Release.
+- [`e2e.yml`](../.github/workflows/e2e.yml) runs nightly and on demand: Playwright against `docker compose`, then
+  fails if the API, Worker or migration logged an error or a message ended in a dead-letter queue.
+- [`screenshots.yml`](../.github/workflows/screenshots.yml) runs on demand and regenerates the README screenshots
+  from a freshly seeded stack (download the `screenshots` artifact and commit the images).
 
 All workflows use least-privilege `GITHUB_TOKEN` permissions. Write access is only where needed:
 `packages` for image pushes, `security-events` for CodeQL, `contents` for releases.

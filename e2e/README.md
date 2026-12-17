@@ -71,4 +71,10 @@ single service. CI does the same.
 
 `.github/workflows/e2e.yml` runs manually (`workflow_dispatch`) and nightly. It builds and starts docker
 compose, waits for `http://localhost:8080` and `http://localhost:5080/health/ready`, runs the suite and
-uploads `playwright-report/` and `test-results/` as artifacts. The stack is always torn down at the end.
+uploads `playwright-report/` and `test-results/` as artifacts. After the tests it fails the run if the API, Worker
+or migration logged an `ERR`/`FTL` line or any dead-letter queue holds a message. The stack is always torn down at
+the end.
+
+`.github/workflows/screenshots.yml` (manual) uses `playwright.screenshots.config.ts` and `screenshots/capture.spec.ts`
+to regenerate the README images in `docs/screenshots` from a freshly seeded stack. Locally:
+`npx playwright test -c playwright.screenshots.config.ts` against a stack started from an empty database.
