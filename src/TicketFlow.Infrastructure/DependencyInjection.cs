@@ -1,11 +1,13 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Stripe;
 using TicketFlow.Application.Abstractions;
@@ -36,7 +38,11 @@ public static class DependencyInjection
             .UseNpgsql(connectionString, npgsql => npgsql.ConfigureDataSource(dataSource => dataSource.ConfigureTracing(tracing =>
                 // Only trace SQL that is part of a request/message trace - keeps polling loops out of Jaeger.
                 tracing.ConfigureCommandFilter(_ => Activity.Current is not null))))
-            .AddInterceptors(sp.GetRequiredService<DomainEventsToOutboxInterceptor>(), sp.GetRequiredService<MetricsTransactionInterceptor>()));
+            .AddInterceptors(sp.GetRequiredService<DomainEventsToOutboxInterceptor>(), sp.GetRequiredService<MetricsTransactionInterceptor>())
+            // EF logs a failed commit/rollback as an error before throwing, also when the client went away and the
+            // request was cancelled (the transaction is rolled back, nothing is lost). Real failures still reach the
+            // exception handler of the API or the consumer and are logged there, so this copy is only a warning.
+            .ConfigureWarnings(warnings => warnings.Log((RelationalEventId.TransactionError, LogLevel.Warning))));
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<TicketFlowDbContext>());
         services.AddScoped<DbSeeder>();
         services.AddSingleton<DatabaseAppUser>();
