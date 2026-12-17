@@ -5,16 +5,15 @@ How code gets from a branch to a running cluster. Local setup, commands and comm
 
 ## Branches and PRs
 
-`main` is always releasable. Work happens on short-lived branches (`feat/...`, `fix/...`, `chore/...`)
-merged through pull requests. Every PR runs CI and CodeQL, and the
+`main` is always releasable. Work happens on short-lived branches merged through pull requests. Every PR runs CI and CodeQL, and the
 [PR template](../.github/pull_request_template.md) has the checklist (tests, migrations, contracts, docs).
 [CODEOWNERS](../.github/CODEOWNERS) asks for the owner's review.
 
-PRs are squash-merged and the PR title follows [Conventional Commits](https://www.conventionalcommits.org/).
-That keeps the history on `main` readable and feeds the generated release notes.
+PR and commit titles say what changes in plain words ([CONTRIBUTING.md](../CONTRIBUTING.md#commit-messages)), which
+keeps the history on `main` readable and the generated release notes useful.
 
-Branch protection I'd turn on for `main`: PR required, `CI` and `CodeQL` must pass, branch up to date,
-conversations resolved, no force pushes.
+A ruleset on `main` blocks force pushes and deleting the branch. With more people I'd add: PR required, `CI` and
+`CodeQL` must pass, branch up to date, conversations resolved.
 
 ## CI/CD
 
@@ -66,19 +65,20 @@ kustomize edit set image ghcr.io/kamil34/ticketflow/api=ghcr.io/kamil34/ticketfl
 kubectl apply -k .
 ```
 
-Version bump: `fix` is a patch, `feat` a minor, `!` or `BREAKING CHANGE` a major (breaking API, message
-contract, or a schema change that isn't backward compatible).
+Version bump: a fix is a patch, a new feature a minor, and a major for anything breaking (API, message contract, or a
+schema change that isn't backward compatible).
 
 ## Dependencies
 
 [Dependabot](../.github/dependabot.yml) opens weekly PRs on Mondays for NuGet (central versions in
 `Directory.Packages.props`, grouped into `Microsoft.*`/`System.*`, OpenTelemetry, Serilog and test packages),
-npm in `web/` (dev dependencies grouped, React packages grouped), GitHub Actions (all in one PR) and the Docker
-base images of the API, Worker and web Dockerfiles. They go through the same CI as any PR. Major bumps come
-as separate PRs and I check them against the upstream changelog.
+npm in `web/` and `e2e/` (dev dependencies grouped, React packages grouped), GitHub Actions (all in one PR) and the
+Docker base images of the API, Worker and web Dockerfiles, which are pinned by digest, so an update changes tag and digest
+together. They go through the same CI as any PR; a Playwright update also gets an E2E run before it's merged. Major
+versions are ignored there and upgraded by hand, checked against the upstream changelog.
 
 ## Security scanning
 
-CodeQL on every PR, on `main` and weekly (so new queries catch old code). Dependabot alerts and security
-updates. Secret scanning with push protection, which is a GitHub setting. Vulnerabilities get reported
-privately, see [SECURITY.md](../SECURITY.md).
+CodeQL on every PR, on `main` and weekly (so new queries catch old code). Dependabot alerts. Secret scanning with
+push protection. CodeQL and secret scanning need a public repository (or GitHub Advanced Security), so the CodeQL job
+skips itself while the repository is private. Vulnerabilities get reported privately, see [SECURITY.md](../SECURITY.md).

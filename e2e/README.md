@@ -13,6 +13,10 @@ Specs:
 - `sessions.spec.ts`: two devices on one account, one logs the other out from the account page.
 - `tabs.spec.ts`: signing out in one tab signs out the other.
 - `delete-account.spec.ts`: deleting the account, after which it can't sign in.
+- `ticket-transfer.spec.ts`: the friend confirms the e-mail address with the link from Mailpit, then gets a ticket passed on and sees it under "Moje bilety".
+- `password-reset.spec.ts`: forgotten password, reset link read from Mailpit, new password, and the "password changed" e-mail.
+- `event-cancel.spec.ts`: an admin cancels an event; the paid reservation is refunded by the worker and the buyer sees it live.
+- `security-headers.spec.ts`: the app is served with a strict CSP and the usual headers, and nothing in it is blocked by the CSP.
 - `auth.spec.ts`: wrong password, anonymous reserve then login then back to the event, protected `/reservations`.
 
 Every test that touches seats creates its own event through the API as admin, so tests can run in parallel
@@ -22,7 +26,7 @@ and be re-run on the same database without cleanup.
 
 ```bash
 # 1. start the stack from the repo root (a higher auth rate limit makes repeated runs easier)
-AUTH_RATE_LIMIT_PER_MINUTE=1000 docker compose up -d --build
+AUTH_RATE_LIMIT_PER_MINUTE=1000 SESSION_RATE_LIMIT_PER_MINUTE=10000 docker compose up -d --build
 
 # 2. install the runner and the browser (once)
 cd e2e
@@ -58,9 +62,10 @@ Traces are recorded on the first retry (`retries: 2` in CI). Screenshots and vid
 
 ## Rate limits
 
-`/api/auth/*` allows 20 requests a minute per IP by default. A full run needs about 15 auth calls (UI logins,
-one admin API login per worker, one registration), which fits, but quick re-runs can hit `429`. Start the
-stack with `AUTH_RATE_LIMIT_PER_MINUTE=1000` (or put it in `.env`). CI does the same.
+`/api/auth/*` allows 20 requests a minute per IP by default and the session endpoints (refresh, logout) 300. A full run
+signs in and registers more often than that, and every page load refreshes the session, so start the stack with
+`AUTH_RATE_LIMIT_PER_MINUTE=1000 SESSION_RATE_LIMIT_PER_MINUTE=10000` (or put them in `.env`), also when you restart a
+single service. CI does the same.
 
 ## CI
 

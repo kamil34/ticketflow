@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-Releases are cut from `main` with semantic version tags (see [docs/engineering.md](docs/engineering.md#versioning--releases)).
-Only the latest release and `main` get security fixes. If you're on an older one, upgrade.
+There are no tagged releases yet, so security fixes go to `main`. Once releases are cut with semantic version tags
+(see [docs/engineering.md](docs/engineering.md#releases)), only the latest release and `main` will get them.
 
 ## Reporting a vulnerability
 
@@ -46,8 +46,13 @@ time to fix it before going public.
   the schema, and can only read and add audit entries. Only the migration step has the owner's password.
   See [details](docs/features/database-account.md). In Azure each app has its own managed identity that can read only its
   own Key Vault secrets.
-- **Audit log:** creating, editing and cancelling events and every admin or staff sign-in are recorded with the account,
-  IP address and time, in the same transaction as the change. A database trigger refuses updates and deletes.
+- **Audit log:** creating, editing and cancelling events, every admin or staff sign-in and password change are recorded
+  with the account, IP address and time, in the same transaction as the change. Database triggers refuse updates and
+  deletes; the only change allowed is clearing the IP address of an entry older than 90 days.
+- **Accounts:** a list of signed-in devices with sign-out per device, an e-mail on a sign-in from a new browser and on
+  every password change, sessions capped at 30 days, a limit of wrong passwords per account, and confirmed e-mail
+  addresses before a ticket can be passed on to an account. Users can download their data or delete the account; the
+  deletion removes personal data and keeps the anonymous sales records.
 - **Idempotency keys** are scoped per user, so a key can never replay another user's response.
 - **Secrets:** none committed. Config comes from environment variables or Kubernetes Secrets. The values in
   `.env.example`, `docker-compose.yml` and `deploy/k8s` are local placeholders and must be replaced in any
@@ -62,8 +67,9 @@ time to fix it before going public.
   access log; the API's request log has paths without query strings; tokens carry no e-mail.
 - **Limits:** request bodies up to 1 MB, length limits on every text input, rate limits on auth, session (refresh,
   logout; generous, since every page load refreshes and users may share an IP) and reservation endpoints, at most 10 watched events per SignalR connection.
-- **Supply chain:** CodeQL on every PR and weekly, Dependabot for NuGet, npm, GitHub Actions and Docker base
-  images, GitHub Actions pinned to commit SHAs, and least-privilege `GITHUB_TOKEN` permissions in workflows.
+- **Supply chain:** CodeQL on every PR and weekly, Dependabot alerts and updates for NuGet, npm, GitHub Actions and
+  Docker base images, GitHub Actions pinned to commit SHAs (required by the repository settings), base images pinned
+  by digest, and least-privilege `GITHUB_TOKEN` permissions in workflows.
 
 ## Out of scope
 

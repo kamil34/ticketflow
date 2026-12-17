@@ -29,31 +29,25 @@ Recommended editor extensions are in [`.vscode/extensions.json`](.vscode/extensi
 
 ## Branches
 
-- `main` is always releasable and protected. No direct pushes.
-- Branch from `main` with a name that says what it is: `feat/seat-map-legend`, `fix/expired-hold-410`,
-  `docs/adr-outbox`, `chore/bump-efcore`.
+- `main` is always releasable. A ruleset blocks force pushes and deleting it, and changes land only after CI is green
+  on a pull request.
+- Branch from `main` with a name that says what it is: `seat-map-legend`, `fix-expired-hold-410`.
 - Open the PR early (drafts are fine) and keep it small.
-- PRs are squash-merged, so the PR title becomes the commit on `main` and has to be a Conventional Commit.
 - If your branch falls behind, rebase on `main` or merge it in. CI must be green on the latest commit.
 
 ## Commit messages
 
-[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
+One line that says what changes, in plain words, lowercase. Prefix the area when it isn't the backend:
+`web:`, `docs:`, `readme:`, `e2e:`, `compose:`, `kubernetes and azure:`. Add a body when the why isn't obvious.
+Examples from the history:
 
 ```
-<type>(<optional scope>): <short summary in imperative mood>
-
-<optional body: what and why>
-
-<optional footer: BREAKING CHANGE: ..., Closes #123>
+an account being deleted can't receive a ticket or make a reservation at the same moment
+web: ws 7.5.14 (memory exhaustion fix in a signalr dependency)
+docs: event reminders
 ```
 
-Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build` (build system, dependencies, Dockerfiles),
-`ci` (GitHub Actions) and `chore` (anything else that doesn't touch `src/` or `web/src/`).
-
-Scopes I use: `api`, `worker`, `domain`, `infra`, `web`, `k8s`, `deps`. Examples:
-`feat(api): add seat hold extension endpoint`, `fix(worker): ack message after inbox insert`.
-Breaking changes get a `!` (`feat(api)!: ...`) and a `BREAKING CHANGE:` footer.
+Dependency updates from Dependabot keep its own `build(deps): ...` titles.
 
 ## Before opening a PR
 
@@ -100,7 +94,7 @@ fields in a backward-compatible way. Don't rename or remove fields without versi
 
 The [PR template](.github/pull_request_template.md) has the full list. Roughly:
 
-- CI is green (build, format, tests, frontend lint/build, CodeQL).
+- CI is green (build, format, tests, frontend lint/build; CodeQL once the repository is public).
 - New behaviour and bug fixes have tests.
 - Migrations and docs (README, ADRs in `docs/adr`, `.env.example`, k8s manifests) are updated if they need to be.
 - Bigger design decisions get a short ADR in [`docs/adr`](docs/adr).

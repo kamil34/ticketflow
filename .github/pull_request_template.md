@@ -4,12 +4,11 @@
 
 ## Type of change
 
-- [ ] `feat` - new feature
-- [ ] `fix` - bug fix
-- [ ] `refactor` / `perf` - no behaviour change / performance
-- [ ] `test` - tests only
-- [ ] `docs` - documentation only
-- [ ] `build` / `ci` / `chore` - tooling, dependencies, pipelines
+- [ ] New feature
+- [ ] Bug fix
+- [ ] Refactoring or performance, no behaviour change
+- [ ] Tests or documentation only
+- [ ] Tooling, dependencies, pipelines
 - [ ] Breaking change (API contract, message contract, configuration or database schema)
 
 ## How has this been tested?
@@ -22,7 +21,7 @@
 
 ## Checklist
 
-- [ ] PR title follows [Conventional Commits](https://www.conventionalcommits.org/) (`feat(api): ...`)
+- [ ] PR title says what changes in plain words (see [CONTRIBUTING.md](../CONTRIBUTING.md#commit-messages))
 - [ ] Tests added or updated for new behaviour / bug fixes
 - [ ] `dotnet format --verify-no-changes` passes
 - [ ] EF Core migration added if the model changed (and it is backward compatible with the running version)
