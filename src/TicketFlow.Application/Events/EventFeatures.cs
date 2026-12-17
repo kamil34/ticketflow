@@ -212,7 +212,9 @@ internal sealed class CancelEventCommandHandler(IAppDbContext db, HybridCache ca
         }
         catch (DbUpdateConcurrencyException)
         {
-            return EventErrors.AlreadyCancelled; // another admin was faster
+            // Another admin was faster: with a cancellation, or with an edit (then this one wasn't cancelled at all).
+            var status = await db.Events.AsNoTracking().Where(e => e.Id == @event.Id).Select(e => e.Status).SingleAsync(cancellationToken);
+            return status == EventStatus.Cancelled ? EventErrors.AlreadyCancelled : EventErrors.ConcurrentUpdate;
         }
 
         // The event must disappear from the list right away, not after the TTL.
