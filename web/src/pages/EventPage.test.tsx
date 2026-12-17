@@ -183,7 +183,7 @@ describe('EventPage cancelled event', () => {
     await user.click(screen.getByRole('button', { name: 'Potwierdź odwołanie' }))
 
     expect(await screen.findByText('Powód: Inny admin')).toBeInTheDocument()
-    expect(screen.getByText('The event is already cancelled.')).toBeInTheDocument()
+    expect(screen.getByText('Wydarzenie jest już odwołane.')).toBeInTheDocument()
   })
 
   it('does not offer cancelling to customers', async () => {

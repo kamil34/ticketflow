@@ -3,6 +3,7 @@ import type {
   Checkout, EventSummary, MyTicket, PagedResult, PaymentConfig, ProblemDetails, Reservation, SalesOverviewItem, Session, Ticket, UpdateEventRequest,
   User, WaitlistEntry,
 } from './types'
+import { ERROR_MESSAGES } from './errorMessages'
 
 /** Reads the JWT "exp" claim (no signature check - the server does that). */
 function isExpired(token: string, skewMs = 0): boolean {
@@ -86,7 +87,8 @@ export class ApiError extends Error {
 
   constructor(status: number, problem: ProblemDetails) {
     const validation = problem.errors ? Object.values(problem.errors).flat().join(' ') : ''
-    super(validation || problem.detail || problem.title || `Request failed (${status})`)
+    const polish = problem.code ? ERROR_MESSAGES[problem.code] : undefined
+    super(polish || validation || problem.detail || problem.title || `Request failed (${status})`)
     this.status = status
     this.problem = problem
   }

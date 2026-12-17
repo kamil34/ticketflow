@@ -146,7 +146,8 @@ describe('ReservationsPage ticket transfer', () => {
   it.each([
     ['Ticket.RecipientNotFound', 404, 'Nie ma konta z potwierdzonym tym adresem - poproś tę osobę o rejestrację i potwierdzenie e-maila.'],
     ['Ticket.TransferToSelf', 400, 'To Twój własny adres.'],
-    ['Event.AlreadyStarted', 409, 'The event has already started.'],
+    ['Event.AlreadyStarted', 409, 'Wydarzenie już się zaczęło.'],
+    ['Some.NewCode', 409, 'The event has already started.'], // not translated yet: the API's own text
   ])('shows a message for %s', async (code, status, message) => {
     vi.mocked(api.transferTicket).mockRejectedValue(new ApiError(status, { code, detail: 'The event has already started.' }))
     const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })

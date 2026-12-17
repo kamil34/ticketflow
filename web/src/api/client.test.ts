@@ -395,3 +395,14 @@ describe('api client', () => {
     click.mockRestore()
   })
 })
+
+describe('ApiError messages', () => {
+  it('shows the Polish text for a known code instead of the API message', () => {
+    expect(new ApiError(401, { code: 'User.InvalidCredentials', detail: 'Invalid email or password.' }).message)
+      .toBe('Nieprawidłowy e-mail lub hasło.')
+  })
+
+  it('falls back to the API message for a code without a Polish text', () => {
+    expect(new ApiError(409, { code: 'Some.NewCode', detail: 'Something new.' }).message).toBe('Something new.')
+  })
+})
