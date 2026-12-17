@@ -43,6 +43,29 @@ I picked ticketing because it can't be done as plain CRUD. Some of the problems 
 - Personal data. Users download everything stored about them as one file, or delete the account: personal data goes, the venue's books stay, and the deletion can't race with a ticket being passed on ([details](docs/features/account-deletion.md)).
 - Not just for mouse users. The seat map works with the keyboard and screen readers, with live announcements of seat changes (WCAG 2.2 AA).
 
+## Where to look in the code
+
+If you have five minutes, these are the places I'd open:
+
+- Two people, one seat: [Reservation.cs](src/TicketFlow.Domain/Reservations/Reservation.cs) and
+  [CreateReservation.cs](src/TicketFlow.Application/Reservations/CreateReservation.cs), with the test that fires parallel
+  requests at one seat in [ReservationTests.cs](tests/TicketFlow.IntegrationTests/ReservationTests.cs)
+  (`Reserve_SameSeatConcurrently_ExactlyOneUserWins`).
+- Outbox and messaging: [DomainEventsToOutboxInterceptor.cs](src/TicketFlow.Infrastructure/Outbox/DomainEventsToOutboxInterceptor.cs),
+  [OutboxProcessor.cs](src/TicketFlow.Infrastructure/Outbox/OutboxProcessor.cs) and the consumer base with inbox and retries,
+  [RabbitMqConsumer.cs](src/TicketFlow.Infrastructure/Messaging/RabbitMqConsumer.cs), tested against a real broker in
+  [MessagingTests.cs](tests/TicketFlow.IntegrationTests/Messaging/MessagingTests.cs).
+- Sessions: refresh token rotation with reuse detection in [RefreshTokens.cs](src/TicketFlow.Application/Auth/RefreshTokens.cs).
+- Repeated requests: the `Idempotency-Key` middleware in [Idempotency.cs](src/TicketFlow.Api/Common/Idempotency.cs).
+- Least privilege in the database: [DatabaseAppUser.cs](src/TicketFlow.Infrastructure/Persistence/DatabaseAppUser.cs).
+- Layering rules that fail the build: [tests/TicketFlow.ArchitectureTests](tests/TicketFlow.ArchitectureTests).
+- The live seat map in the browser: [EventPage.tsx](web/src/pages/EventPage.tsx).
+
+## Status
+
+Working end to end and covered by unit, integration, architecture and browser tests that run in CI. I'm still adding
+to it; the "Not done" and "Limits" notes in [docs/features](docs/features) are the next steps, not missing pieces of what's described here.
+
 ## Architecture
 
 ```mermaid
