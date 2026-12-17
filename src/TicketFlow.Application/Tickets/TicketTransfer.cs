@@ -66,7 +66,11 @@ internal sealed class TransferTicketCommandHandler(IAppDbContext db, ICurrentUse
         }
         catch (DbUpdateConcurrencyException)
         {
-            return TicketErrors.Transferred;
+            var winner = await db.Tickets.AsNoTracking()
+                .Where(t => t.Id == ticket.Id)
+                .Select(t => t.CheckedInAt)
+                .SingleAsync(cancellationToken);
+            return winner is { } checkedInAt ? TicketErrors.AlreadyCheckedIn(checkedInAt) : TicketErrors.Transferred;
         }
 
         await transaction.CommitAsync(cancellationToken);

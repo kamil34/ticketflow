@@ -84,11 +84,14 @@ internal sealed class CheckInTicketCommandHandler(
         }
         catch (DbUpdateConcurrencyException)
         {
-            var winnerCheckedInAt = await db.Tickets.AsNoTracking()
+            // Another gate was faster, or the holder passed the ticket on at this very moment.
+            var winner = await db.Tickets.AsNoTracking()
                 .Where(t => t.Id == ticket.Id)
-                .Select(t => t.CheckedInAt)
+                .Select(t => new { t.CheckedInAt, t.TransferredAt })
                 .SingleAsync(cancellationToken);
-            return TicketErrors.AlreadyCheckedIn(winnerCheckedInAt ?? clock.GetUtcNow());
+            return winner.TransferredAt is not null && winner.CheckedInAt is null
+                ? TicketErrors.Transferred
+                : TicketErrors.AlreadyCheckedIn(winner.CheckedInAt ?? clock.GetUtcNow());
         }
 
         var holderName = await db.Users.AsNoTracking()
