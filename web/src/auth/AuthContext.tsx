@@ -88,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {ready ? children : <p className="muted container" role="status">Ładowanie…</p>}
+      {ready ? children : <p className="muted container" role="status">Loading…</p>}
     </AuthContext.Provider>
   )
 }

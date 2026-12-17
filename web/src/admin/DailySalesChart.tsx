@@ -53,11 +53,11 @@ export default function DailySalesChart({ days }: { days: DailySales[] }) {
       </div>
 
       <details className="chart-table">
-        <summary>Pokaż dane w tabeli</summary>
+        <summary>Show the data as a table</summary>
         <table>
-          <caption className="sr-only">Sprzedaż dzienna</caption>
+          <caption className="sr-only">Daily sales</caption>
           <thead>
-            <tr><th scope="col">Dzień</th><th scope="col">Miejsca</th><th scope="col">Przychód</th></tr>
+            <tr><th scope="col">Day</th><th scope="col">Seats</th><th scope="col">Revenue</th></tr>
           </thead>
           <tbody>
             {days.map(d => (
@@ -65,7 +65,7 @@ export default function DailySalesChart({ days }: { days: DailySales[] }) {
             ))}
           </tbody>
           <tfoot>
-            <tr><th scope="row">Razem</th><td>{totalSeats}</td><td>{formatMoney(totalRevenue)}</td></tr>
+            <tr><th scope="row">Total</th><td>{totalSeats}</td><td>{formatMoney(totalRevenue)}</td></tr>
           </tfoot>
         </table>
       </details>

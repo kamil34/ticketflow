@@ -47,7 +47,7 @@ describe('WaitlistPanel', () => {
   it('asks anonymous users to log in without calling the API', () => {
     renderPanel({ loggedIn: false })
 
-    expect(screen.getByRole('link', { name: 'Zaloguj się' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Sign in' })).toBeTruthy()
     expect(api.myWaitlistEntry).not.toHaveBeenCalled()
   })
 
@@ -57,12 +57,12 @@ describe('WaitlistPanel', () => {
     const user = userEvent.setup()
     renderPanel()
 
-    await user.selectOptions(await screen.findByLabelText(/Liczba miejsc/), '3')
-    await user.click(screen.getByRole('button', { name: 'Dołącz do listy oczekujących' }))
+    await user.selectOptions(await screen.findByLabelText(/Number of seats/), '3')
+    await user.click(screen.getByRole('button', { name: 'Join the waitlist' }))
 
     expect(api.joinWaitlist).toHaveBeenCalledWith('e1', 3)
-    expect(await screen.findByText('pozycja 1')).toBeTruthy()
-    expect(screen.getByText(/czekasz na 3 miejsca/)).toBeTruthy()
+    expect(await screen.findByText('position 1')).toBeTruthy()
+    expect(screen.getByText(/waiting for 3 seats/)).toBeTruthy()
   })
 
   it('lets a waiting user leave the list', async () => {
@@ -71,11 +71,11 @@ describe('WaitlistPanel', () => {
     const user = userEvent.setup()
     renderPanel()
 
-    expect(await screen.findByText('pozycja 3')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Opuść listę' }))
+    expect(await screen.findByText('position 3')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Leave the list' }))
 
     expect(api.leaveWaitlist).toHaveBeenCalledWith('e1')
-    expect(await screen.findByRole('button', { name: 'Dołącz do listy oczekujących' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Join the waitlist' })).toBeTruthy()
   })
 
   it('keeps showing the entry after seats became available', async () => {
@@ -83,7 +83,7 @@ describe('WaitlistPanel', () => {
 
     renderPanel({ soldOut: false })
 
-    expect(await screen.findByText('pozycja 1')).toBeTruthy()
+    expect(await screen.findByText('position 1')).toBeTruthy()
   })
 
   it('points to the reservation when seats were offered', async () => {
@@ -93,9 +93,9 @@ describe('WaitlistPanel', () => {
 
     renderPanel()
 
-    expect(await screen.findByText('Mamy dla Ciebie 2 miejsca!')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Przejdź do rezerwacji' }).getAttribute('href')).toBe('/reservations')
-    expect(screen.queryByRole('button', { name: 'Opuść listę' })).toBeNull()
+    expect(await screen.findByText('We have 2 seats for you!')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Go to reservations' }).getAttribute('href')).toBe('/reservations')
+    expect(screen.queryByRole('button', { name: 'Leave the list' })).toBeNull()
   })
 
   it('shows API errors', async () => {
@@ -104,7 +104,7 @@ describe('WaitlistPanel', () => {
     const user = userEvent.setup()
     renderPanel()
 
-    await user.click(await screen.findByRole('button', { name: 'Dołącz do listy oczekujących' }))
+    await user.click(await screen.findByRole('button', { name: 'Join the waitlist' }))
 
     expect(await screen.findByText(/reserve them directly/)).toBeTruthy()
   })
@@ -115,11 +115,11 @@ describe('WaitlistPanel', () => {
     const user = userEvent.setup()
     renderPanel()
 
-    await user.click(await screen.findByRole('button', { name: 'Dołącz do listy oczekujących' }))
+    await user.click(await screen.findByRole('button', { name: 'Join the waitlist' }))
 
-    expect(await screen.findByRole('button', { name: 'Opuść listę' })).toHaveFocus()
-    expect(screen.getByRole('status')).toHaveTextContent('Jesteś na liście: pozycja 2')
-    expect(screen.getByRole('region', { name: 'Lista oczekujących' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Leave the list' })).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent('You’re on the list: position 2')
+    expect(screen.getByRole('region', { name: 'Waitlist' })).toBeInTheDocument()
   })
 })
 

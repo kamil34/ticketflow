@@ -5,7 +5,7 @@ import { encode } from 'uqr'
  * Why the QR is rendered here and not by a GET /api/tickets/{id}/qr image endpoint:
  * - the signed token already reaches the owner in the tickets response, so a server image adds nothing
  *   security-wise, only one authenticated request per ticket (an <img> cannot send the Bearer header);
- * - once "Moje rezerwacje" is loaded, the codes keep working without signal - typical at a venue entrance;
+ * - once "My reservations" is loaded, the codes keep working without signal - typical at a venue entrance;
  * - uqr is a tiny, dependency-free MIT encoder; we draw the matrix ourselves as one SVG <path>
  *   (no innerHTML, crisp at any size, prints well).
  */

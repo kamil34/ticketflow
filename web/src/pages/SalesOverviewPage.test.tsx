@@ -11,7 +11,7 @@ vi.mock('../api/client', async importOriginal => ({
   api: { adminSales: vi.fn() },
 }))
 
-// toHaveTextContent collapses whitespace in the element (incl. the NBSP Intl puts before "zł"), so do the same here.
+// toHaveTextContent collapses whitespace in the element (incl. the NBSP Intl puts before the amount), so do the same here.
 const money = (value: number) => formatMoney(value).replace(/\s/g, ' ')
 
 const item = (overrides: Partial<SalesOverviewItem> = {}): SalesOverviewItem => ({
@@ -37,16 +37,16 @@ describe('SalesOverviewPage', () => {
     renderPage()
 
     const upcoming = await rowOf('Koncert jesienny')
-    expect(stat(upcoming, 'Sprzedane')).toHaveTextContent('120 / 200 60%')
-    expect(stat(upcoming, 'Przychód')).toHaveTextContent(money(12345))
-    expect(stat(upcoming, 'Wejścia')).toHaveTextContent(/^0$/)
-    expect(upcoming).toHaveTextContent('Zaplanowane')
+    expect(stat(upcoming, 'Sold')).toHaveTextContent('120 / 200 60%')
+    expect(stat(upcoming, 'Revenue')).toHaveTextContent(money(12345))
+    expect(stat(upcoming, 'Admitted')).toHaveTextContent(/^0$/)
+    expect(upcoming).toHaveTextContent('Scheduled')
 
     const past = await rowOf('Jazz nocą')
-    expect(stat(past, 'Sprzedane')).toHaveTextContent('50 / 50 100%')
-    expect(stat(past, 'Przychód')).toHaveTextContent(money(5000))
-    expect(stat(past, 'Wejścia')).toHaveTextContent(/^41$/)
-    expect(past).toHaveTextContent('Odbyło się')
+    expect(stat(past, 'Sold')).toHaveTextContent('50 / 50 100%')
+    expect(stat(past, 'Revenue')).toHaveTextContent(money(5000))
+    expect(stat(past, 'Admitted')).toHaveTextContent(/^41$/)
+    expect(past).toHaveTextContent('Took place')
   })
 
   it('links every event to its sales report', async () => {
@@ -66,15 +66,15 @@ describe('SalesOverviewPage', () => {
 
     const row = await rowOf('Koncert jesienny')
     expect(row).toHaveClass('cancelled')
-    expect(within(row).getByText('Odwołane')).toHaveClass('badge', 'danger')
-    expect(stat(row, 'Przychód')).toHaveTextContent(`${money(0)} po zwrotach`)
+    expect(within(row).getByText('Cancelled')).toHaveClass('badge', 'danger')
+    expect(stat(row, 'Revenue')).toHaveTextContent(`${money(0)} after refunds`)
   })
 
   it('says when there is nothing to show', async () => {
     vi.mocked(api.adminSales).mockResolvedValue([])
     renderPage()
 
-    expect(await screen.findByText('Brak nadchodzących wydarzeń i wydarzeń z ostatnich 30 dni.')).toBeInTheDocument()
+    expect(await screen.findByText('No upcoming events and none from the last 30 days.')).toBeInTheDocument()
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
   })
 
@@ -82,7 +82,7 @@ describe('SalesOverviewPage', () => {
     vi.mocked(api.adminSales).mockRejectedValue(new ApiError(403, { title: 'Forbidden' }))
     renderPage()
 
-    expect(await screen.findByText('Raporty sprzedaży są dostępne tylko dla administratorów.')).toHaveClass('alert', 'error')
-    expect(screen.queryByText('Ładowanie…')).not.toBeInTheDocument()
+    expect(await screen.findByText('Sales reports are for administrators only.')).toHaveClass('alert', 'error')
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
   })
 })

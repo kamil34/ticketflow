@@ -15,15 +15,15 @@ function Probe() {
   return user
     ? (
       <>
-        <button onClick={logout}>Wyloguj {user.displayName}</button>
-        <button onClick={() => updateUser({ ...user, displayName: 'Nowa' })}>Zmień nazwę</button>
-        <button onClick={() => void logoutEverywhere().catch(() => {})}>Wyloguj wszędzie</button>
+        <button onClick={logout}>Sign out {user.displayName}</button>
+        <button onClick={() => updateUser({ ...user, displayName: 'New' })}>Rename</button>
+        <button onClick={() => void logoutEverywhere().catch(() => {})}>Sign out everywhere</button>
       </>
     )
     : (
       <>
         <p>Niezalogowany</p>
-        <button onClick={() => void login('demo', 'pass')}>Zaloguj</button>
+        <button onClick={() => void login('demo', 'pass')}>Sign in</button>
       </>
     )
 }
@@ -48,8 +48,8 @@ describe('AuthProvider', () => {
 
     renderProvider()
 
-    expect(screen.getByRole('status')).toHaveTextContent('Ładowanie')
-    expect(await screen.findByRole('button', { name: 'Wyloguj Demo' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading')
+    expect(await screen.findByRole('button', { name: 'Sign out Demo' })).toBeInTheDocument()
     expect(tokenStore.get()).toBe('jwt-restored')
     expect(localStorage.length).toBe(0) // nothing about the session is persisted in the browser
   })
@@ -71,7 +71,7 @@ describe('AuthProvider', () => {
       : json({ accessToken: 'jwt', expiresAt: '2030-01-01T00:00:00Z', user: { id: 'u1', email: 'e', displayName: 'Demo', role: 'Customer', emailVerified: true } }))
     renderProvider()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Wyloguj Demo' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out Demo' }))
 
     expect(screen.getByText('Niezalogowany')).toBeInTheDocument()
     expect(tokenStore.get()).toBeNull()
@@ -87,9 +87,9 @@ describe('AuthProvider', () => {
     fetchMock.mockImplementation(async () => restored())
     renderProvider()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Zmień nazwę' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }))
 
-    expect(screen.getByRole('button', { name: 'Wyloguj Nowa' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign out New' })).toBeInTheDocument()
   })
 
   it('logoutEverywhere ends all sessions on the server, then clears the local one', async () => {
@@ -98,7 +98,7 @@ describe('AuthProvider', () => {
       : restored())
     renderProvider()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Wyloguj wszędzie' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out everywhere' }))
 
     expect(await screen.findByText('Niezalogowany')).toBeInTheDocument()
     expect(tokenStore.get()).toBeNull()
@@ -116,7 +116,7 @@ describe('AuthProvider', () => {
     return { received, post: (m: unknown) => channel.postMessage(m), close: () => channel.close() }
   }
 
-  it.each(['Wyloguj Demo', 'Wyloguj wszędzie'])('"%s" signs the other tabs out', async name => {
+  it.each(['Sign out Demo', 'Sign out everywhere'])('"%s" signs the other tabs out', async name => {
     fetchMock.mockImplementation(async url => String(url).includes('/logout') ? new Response(null, { status: 204 }) : restored())
     const tab = otherTab()
     renderProvider()
@@ -131,7 +131,7 @@ describe('AuthProvider', () => {
     fetchMock.mockImplementation(async () => restored())
     const tab = otherTab()
     renderProvider()
-    await screen.findByRole('button', { name: 'Wyloguj Demo' })
+    await screen.findByRole('button', { name: 'Sign out Demo' })
 
     tab.post({ type: 'signed-out' })
 
@@ -148,7 +148,7 @@ describe('AuthProvider', () => {
     fetchMock.mockImplementation(async () => restored())
     const tab = otherTab()
     renderProvider()
-    await screen.findByRole('button', { name: 'Wyloguj Demo' })
+    await screen.findByRole('button', { name: 'Sign out Demo' })
 
     tab.post({ type: 'signed-in', userId: 'u1' })
     tab.post({ type: 'signed-in', userId: 'u2' })
@@ -162,7 +162,7 @@ describe('AuthProvider', () => {
     const tab = otherTab()
     renderProvider()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Zaloguj' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
 
     await vi.waitFor(() => expect(tab.received).toEqual([{ type: 'signed-in', userId: 'u1' }]), CHANNEL)
     tab.close()
@@ -171,7 +171,7 @@ describe('AuthProvider', () => {
   it('a refresh in flight during the sign-out does not bring the session back', async () => {
     fetchMock.mockImplementation(async url => url === '/api/auth/logout' ? new Response(null, { status: 204 }) : restored())
     renderProvider()
-    const logout = await screen.findByRole('button', { name: 'Wyloguj Demo' })
+    const logout = await screen.findByRole('button', { name: 'Sign out Demo' })
     let answer: (response: Response) => void = () => {}
     fetchMock.mockImplementation(url => url === '/api/auth/refresh'
       ? new Promise<Response>(resolve => { answer = resolve })
@@ -192,11 +192,11 @@ describe('AuthProvider', () => {
       : restored())
     renderProvider()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Wyloguj wszędzie' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out everywhere' }))
 
     await vi.waitFor(() =>
       expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/auth/logout-everywhere'))
-    expect(screen.getByRole('button', { name: 'Wyloguj Demo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign out Demo' })).toBeInTheDocument()
     expect(tokenStore.get()).toBe('jwt')
   })
 })

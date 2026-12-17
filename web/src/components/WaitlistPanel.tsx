@@ -6,7 +6,7 @@ import { formatDate } from '../format'
 
 export const MAX_WAITLIST_SEATS = 4
 
-const seatsLabel = (n: number) => `${n} ${n === 1 ? 'miejsce' : 'miejsca'}`
+const seatsLabel = (n: number) => `${n} ${n === 1 ? 'seat' : 'seats'}`
 
 interface Props {
   eventId: string
@@ -74,26 +74,26 @@ export default function WaitlistPanel({ eventId, soldOut, loggedIn, refreshKey =
 
   return (
     <section className="card waitlist-panel" aria-labelledby={headingId}>
-      <h2 id={headingId} ref={headingRef} tabIndex={-1}>Lista oczekujących</h2>
+      <h2 id={headingId} ref={headingRef} tabIndex={-1}>Waitlist</h2>
 
       {!loggedIn && (
         <p>
-          Wszystkie miejsca są zajęte. <Link to="/login" state={{ from: `/events/${eventId}` }}>Zaloguj się</Link>,
-          aby dołączyć do listy oczekujących.
+          All seats are taken. <Link to="/login" state={{ from: `/events/${eventId}` }}>Sign in</Link>,
+          to join the waitlist.
         </p>
       )}
 
-      {loggedIn && entry === undefined && !error && <p className="muted">Ładowanie…</p>}
+      {loggedIn && entry === undefined && !error && <p className="muted">Loading…</p>}
 
       {loggedIn && entry === null && (
         <>
           <p className="muted">
-            Wszystkie miejsca są zajęte. Gdy ktoś zwolni miejsca, zarezerwujemy je automatycznie dla pierwszej osoby
-            w kolejce i damy jej kilka minut na płatność.
+            All seats are taken. When someone releases seats, we reserve them automatically for the first person
+            in line and give them a few minutes to pay.
           </p>
           <div className="waitlist-actions">
             <label>
-              Liczba miejsc{' '}
+              Number of seats{' '}
               <select value={seats} onChange={e => setSeats(Number(e.target.value))} disabled={busy}>
                 {Array.from({ length: MAX_WAITLIST_SEATS }, (_, i) => i + 1).map(n => (
                   <option key={n} value={n}>{n}</option>
@@ -101,7 +101,7 @@ export default function WaitlistPanel({ eventId, soldOut, loggedIn, refreshKey =
               </select>
             </label>
             <button ref={actionRef} className="primary" disabled={busy} onClick={() => run(() => api.joinWaitlist(eventId, seats))}>
-              {busy ? 'Dołączam…' : 'Dołącz do listy oczekujących'}
+              {busy ? 'Joining…' : 'Join the waitlist'}
             </button>
           </div>
         </>
@@ -113,20 +113,20 @@ export default function WaitlistPanel({ eventId, soldOut, loggedIn, refreshKey =
           <div role="status">
             {entry?.status === 'Waiting' && (
               <p>
-                Jesteś na liście: <strong>pozycja {entry.position}</strong> z {entry.waitingCount} · czekasz
-                na {seatsLabel(entry.requestedSeats)}
+                You’re on the list: <strong>position {entry.position}</strong> of {entry.waitingCount} · waiting for
+                {' '}{seatsLabel(entry.requestedSeats)}
               </p>
             )}
             {entry?.status === 'Offered' && (
               <p>
-                <strong>Mamy dla Ciebie {seatsLabel(entry.requestedSeats)}!</strong>
-                {entry.offerExpiresAt && <> Oferta ważna do {formatDate(entry.offerExpiresAt)}.</>}{' '}
-                <Link to="/reservations">Przejdź do rezerwacji</Link>
+                <strong>We have {seatsLabel(entry.requestedSeats)} for you!</strong>
+                {entry.offerExpiresAt && <> Offer valid until {formatDate(entry.offerExpiresAt)}.</>}{' '}
+                <Link to="/reservations">Go to reservations</Link>
               </p>
             )}
           </div>
           {entry?.status === 'Waiting' && (
-            <button ref={actionRef} disabled={busy} onClick={() => run(() => api.leaveWaitlist(eventId))}>Opuść listę</button>
+            <button ref={actionRef} disabled={busy} onClick={() => run(() => api.leaveWaitlist(eventId))}>Leave the list</button>
           )}
         </div>
       )}

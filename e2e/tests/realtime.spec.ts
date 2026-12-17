@@ -29,8 +29,8 @@ test.describe('Real-time seat map', () => {
 
     await test.step('the other user cancels - watcher sees A3 available again', async () => {
       const card = reservationCard(buyer, event.title)
-      await card.getByRole('button', { name: 'Anuluj' }).click()
-      await expect(card.getByText('Anulowana')).toBeVisible()
+      await card.getByRole('button', { name: 'Cancel' }).click()
+      await expect(card.getByText('Cancelled')).toBeVisible()
 
       await expect(seat(watcher, 'A3')).toHaveClass(/\bavailable\b/)
       await expect(seat(watcher, 'A3')).toBeEnabled()

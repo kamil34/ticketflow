@@ -6,12 +6,12 @@ import { formatDate, pluralize } from '../format'
 import { useDocumentTitle } from '../useDocumentTitle'
 
 const ACTIONS: Record<string, string> = {
-  'event.created': 'Utworzenie wydarzenia',
-  'event.updated': 'Zmiana wydarzenia',
-  'event.cancelled': 'Odwołanie wydarzenia',
-  'session.signed_in': 'Logowanie',
-  'password.changed': 'Zmiana hasła',
-  'password.reset': 'Reset hasła',
+  'event.created': 'Event created',
+  'event.updated': 'Event changed',
+  'event.cancelled': 'Event cancelled',
+  'session.signed_in': 'Signed in',
+  'password.changed': 'Password changed',
+  'password.reset': 'Password reset',
 }
 
 export default function AuditLogPage() {
@@ -19,7 +19,7 @@ export default function AuditLogPage() {
   const [page, setPage] = useState(1)
   const [result, setResult] = useState<PagedResult<AuditEntry> | null>(null)
   const [error, setError] = useState<string | null>(null)
-  useDocumentTitle('Dziennik')
+  useDocumentTitle('Audit log')
 
   useEffect(() => {
     let current = true // a slow answer for the previous filter must not replace the new one
@@ -29,8 +29,8 @@ export default function AuditLogPage() {
         if (!current) return
         setResult(null)
         setError(e instanceof ApiError && e.status === 403
-          ? 'Dziennik jest dostępny tylko dla administratorów.'
-          : 'Nie udało się wczytać dziennika.')
+          ? 'The audit log is for administrators only.'
+          : 'Couldn’t load the audit log.')
       })
     return () => { current = false }
   }, [action, page])
@@ -43,30 +43,30 @@ export default function AuditLogPage() {
   return (
     <section>
       <div className="page-header">
-        <h1>Dziennik</h1>
-        <select className="audit-filter" value={action} onChange={e => changeAction(e.target.value)} aria-label="Rodzaj wpisu">
-          <option value="">Wszystkie wpisy</option>
+        <h1>Audit log</h1>
+        <select className="audit-filter" value={action} onChange={e => changeAction(e.target.value)} aria-label="Entry type">
+          <option value="">All entries</option>
           {Object.entries(ACTIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </div>
-      <p className="muted">Zmiany w wydarzeniach oraz logowania i zmiany haseł administratorów i obsługi. Wpisów nie można zmienić ani usunąć.</p>
+      <p className="muted">Changes to events, plus sign-ins and password changes of administrators and gate staff. Entries cannot be changed or deleted.</p>
       <p className="sr-only" role="status">
-        {result && `${result.totalCount} ${pluralize(result.totalCount, ['wpis', 'wpisy', 'wpisów'])}`
-          + (result.totalPages > 1 ? `, strona ${result.page} z ${result.totalPages}` : '')}
+        {result && `${result.totalCount} ${pluralize(result.totalCount, ['entry', 'entries'])}`
+          + (result.totalPages > 1 ? `, page ${result.page} of ${result.totalPages}` : '')}
       </p>
       {error && <p className="alert error" role="alert">{error}</p>}
-      {!result && !error && <p className="muted">Ładowanie…</p>}
-      {result?.items.length === 0 && <p className="muted">Brak wpisów.</p>}
+      {!result && !error && <p className="muted">Loading…</p>}
+      {result?.items.length === 0 && <p className="muted">No entries.</p>}
       {result && result.items.length > 0 && (
         <ul className="sales-list">
           {result.items.map(entry => <AuditRow key={entry.id} entry={entry} />)}
         </ul>
       )}
       {result && result.totalPages > 1 && (
-        <nav className="pager" aria-label="Strony dziennika">
-          <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Nowsze</button>
-          <span className="muted">Strona {result.page} z {result.totalPages}</span>
-          <button disabled={page >= result.totalPages} onClick={() => setPage(p => p + 1)}>Starsze →</button>
+        <nav className="pager" aria-label="Audit log pages">
+          <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Newer</button>
+          <span className="muted">Page {result.page} of {result.totalPages}</span>
+          <button disabled={page >= result.totalPages} onClick={() => setPage(p => p + 1)}>Older →</button>
         </nav>
       )}
     </section>
@@ -81,10 +81,10 @@ function AuditRow({ entry }: { entry: AuditEntry }) {
           <h2>{ACTIONS[entry.action] ?? entry.action}</h2>
           <p className="audit-details">{entry.details}</p>
           <p className="muted small">
-            {entry.actorEmail ? `${entry.actorName} (${entry.actorEmail})` : `Usunięte konto ${entry.actorId}`}
+            {entry.actorEmail ? `${entry.actorName} (${entry.actorEmail})` : `Deleted account ${entry.actorId}`}
             {entry.ipAddress && ` · ${entry.ipAddress}`}
           </p>
-          {entry.subjectId && <Link to={`/events/${entry.subjectId}`} className="audit-link small">Zobacz wydarzenie</Link>}
+          {entry.subjectId && <Link to={`/events/${entry.subjectId}`} className="audit-link small">View event</Link>}
         </div>
         <time className="muted small audit-time" dateTime={entry.occurredAt}>{formatDate(entry.occurredAt)}</time>
       </div>

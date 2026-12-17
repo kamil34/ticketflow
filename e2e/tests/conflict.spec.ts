@@ -1,7 +1,7 @@
 import { expect, openEvent, reserveSeats, seat, test } from '../fixtures/test'
 
 test.describe('Seat conflict', () => {
-  test('when two users want the same seat, the slower one sees "Ktoś był szybszy"', async ({
+  test('when two users want the same seat, the slower one sees "Someone was faster"', async ({
     customerPage: winner,
     rivalPage: loser,
     event,
@@ -22,16 +22,16 @@ test.describe('Seat conflict', () => {
     })
 
     await test.step('loser submits the stale selection and gets a conflict', async () => {
-      await loser.getByRole('button', { name: 'Zarezerwuj' }).click()
-      await expect(loser.getByText(/Ktoś był szybszy/)).toBeVisible()
+      await loser.getByRole('button', { name: 'Reserve' }).click()
+      await expect(loser.getByText(/Someone was faster/)).toBeVisible()
       await expect(loser).toHaveURL(new RegExp(`/events/${event.id}$`))
     })
 
     await test.step('loser map is refreshed - seat taken, selection cleared', async () => {
       await expect(seat(loser, 'A5')).toHaveClass(/\bheld\b/)
       await expect(seat(loser, 'A5')).toBeDisabled()
-      await expect(loser.getByText('Wybierz miejsca')).toBeVisible()
-      await expect(loser.getByRole('button', { name: 'Zarezerwuj' })).toBeDisabled()
+      await expect(loser.getByText('Choose seats')).toBeVisible()
+      await expect(loser.getByRole('button', { name: 'Reserve' })).toBeDisabled()
     })
   })
 })

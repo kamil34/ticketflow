@@ -17,7 +17,7 @@ export default function LoginPage() {
   const [displayName, setDisplayName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  useDocumentTitle(mode === 'login' ? 'Logowanie' : 'Rejestracja')
+  useDocumentTitle(mode === 'login' ? 'Sign in' : 'Sign up')
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -36,10 +36,10 @@ export default function LoginPage() {
 
   return (
     <section className="auth card">
-      <h1>{mode === 'login' ? 'Logowanie' : 'Rejestracja'}</h1>
+      <h1>{mode === 'login' ? 'Sign in' : 'Sign up'}</h1>
       <form onSubmit={submit}>
         {mode === 'register' && (
-          <label>Imię / nick
+          <label>Name / nickname
             <input value={displayName} onChange={e => setDisplayName(e.target.value)} required maxLength={100}
               autoComplete="nickname" />
           </label>
@@ -47,18 +47,18 @@ export default function LoginPage() {
         <label>E-mail
           <input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" />
         </label>
-        <label>Hasło
+        <label>Password
           <input type="password" value={password} onChange={e => setPassword(e.target.value)} required
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
         </label>
         {error && <p className="alert error" role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>{mode === 'login' ? 'Zaloguj' : 'Załóż konto'}</button>
+        <button className="primary" disabled={busy}>{mode === 'login' ? 'Sign in' : 'Create account'}</button>
       </form>
-      {mode === 'login' && <Link to="/forgot-password">Nie pamiętasz hasła?</Link>}
+      {mode === 'login' && <Link to="/forgot-password">Forgot your password?</Link>}
       <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
-        {mode === 'login' ? 'Nie masz konta? Zarejestruj się' : 'Masz konto? Zaloguj się'}
+        {mode === 'login' ? 'Don’t have an account? Sign up' : 'Have an account? Sign in'}
       </button>
-      {DEMO && mode === 'login' && <p className="muted small">Konto demo jest wpisane; admin: admin@ticketflow.local / Admin123!</p>}
+      {DEMO && mode === 'login' && <p className="muted small">The demo account is filled in; admin: admin@ticketflow.local / Admin123!</p>}
     </section>
   )
 }

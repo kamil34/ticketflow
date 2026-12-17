@@ -14,7 +14,7 @@ vi.mock('../api/client', async importOriginal => ({
 }))
 vi.mock('../realtime/useEventsHub', () => ({ useEventsHub: vi.fn() }))
 
-// toHaveTextContent collapses whitespace in the element (incl. the NBSP Intl puts before "zł"), so do the same here.
+// toHaveTextContent collapses whitespace in the element (incl. the NBSP Intl puts before the amount), so do the same here.
 const money = (value: number) => formatMoney(value).replace(/\s/g, ' ')
 
 const seat = (number: number, status: Seat['status'] = 'Available'): Seat =>
@@ -40,12 +40,12 @@ async function renderEventPage(authUser = customer) {
   return view
 }
 
-/** Seat buttons are named "Rząd A, miejsce 1, 101,00 zł, wolne" - row, number, price, status. */
+/** Seat buttons are named "Row A, seat 1, PLN 101.00, free" - row, number, price, status. */
 const seatButton = (number: number) =>
-  screen.getByRole('button', { name: new RegExp(`^Rząd A, miejsce ${number},`) })
+  screen.getByRole('button', { name: new RegExp(`^Row A, seat ${number},`) })
 /** Unavailable seats stay focusable for the arrow-key navigation, so they are aria-disabled instead of disabled. */
 const expectUnavailable = (el: HTMLElement) => expect(el).toHaveAttribute('aria-disabled', 'true')
-const summary = () => screen.getByText(/Maks\. 6 miejsc/).closest('.summary') as HTMLElement
+const summary = () => screen.getByText(/Max 6 seats/).closest('.summary') as HTMLElement
 
 describe('EventPage seat selection', () => {
   beforeEach(() => {
@@ -57,8 +57,8 @@ describe('EventPage seat selection', () => {
   it('updates the selected seats and the total price', async () => {
     const { user } = await renderEventPage()
     expect(api.getSeatMap).toHaveBeenCalledWith('e1')
-    expect(summary()).toHaveTextContent('Wybierz miejsca')
-    expect(screen.getByRole('button', { name: 'Zarezerwuj' })).toBeDisabled()
+    expect(summary()).toHaveTextContent('Choose seats')
+    expect(screen.getByRole('button', { name: 'Reserve' })).toBeDisabled()
 
     await user.click(seatButton(1))
     await user.click(seatButton(3))
@@ -102,7 +102,7 @@ describe('EventPage seat selection', () => {
     await user.click(seatButton(4))
     await user.click(seatButton(5))
 
-    await user.click(screen.getByRole('button', { name: 'Zarezerwuj' }))
+    await user.click(screen.getByRole('button', { name: 'Reserve' }))
 
     expect(api.reserve).toHaveBeenCalledWith('e1', ['a4', 'a5'])
     expect(screen.getByTestId('location')).toHaveTextContent('/reservations')
@@ -110,11 +110,11 @@ describe('EventPage seat selection', () => {
 
   it('offers the waitlist only when the event is sold out', async () => {
     await renderEventPage()
-    expect(screen.queryByRole('region', { name: 'Lista oczekujących' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Waitlist' })).not.toBeInTheDocument()
 
     act(() => hub().onSeatsChanged?.({ eventId: 'e1', seatIds: seatMap.seats.map(s => s.id), status: 'Sold' }))
 
-    expect(await screen.findByRole('button', { name: 'Dołącz do listy oczekujących' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Join the waitlist' })).toBeInTheDocument()
   })
 
   it('shows a banner when a waitlist offer arrives live', async () => {
@@ -122,8 +122,8 @@ describe('EventPage seat selection', () => {
 
     act(() => hub().onWaitlistOffer?.({ eventId: 'e1', reservationId: 'r1', seatCount: 2, expiresAt: '2030-06-01T17:00:00Z' }))
 
-    expect(screen.getByText(/Zwolniły się miejsca z listy oczekujących \(2\)/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Zapłać teraz' })).toHaveAttribute('href', '/reservations')
+    expect(screen.getByText(/Seats from the waitlist came free \(2\)/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Pay now' })).toHaveAttribute('href', '/reservations')
   })
 })
 
@@ -135,11 +135,11 @@ describe('EventPage cancelled event', () => {
   })
 
   const expectCancelledState = (reason: string) => {
-    expect(screen.getByRole('alert')).toHaveTextContent('Wydarzenie odwołane')
-    expect(screen.getByRole('alert')).toHaveTextContent(`Powód: ${reason}`)
+    expect(screen.getByRole('alert')).toHaveTextContent('Event cancelled')
+    expect(screen.getByRole('alert')).toHaveTextContent(`Reason: ${reason}`)
     expectUnavailable(seatButton(1))
-    expect(screen.queryByRole('button', { name: 'Zarezerwuj' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Lista oczekujących' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reserve' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Waitlist' })).not.toBeInTheDocument()
   }
 
   it('shows the banner and no selectable seats for a cancelled event', async () => {
@@ -147,7 +147,7 @@ describe('EventPage cancelled event', () => {
     await renderEventPage()
 
     expectCancelledState('Choroba artysty')
-    expect(screen.queryByRole('button', { name: 'Odwołaj wydarzenie' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel event' })).not.toBeInTheDocument()
   })
 
   it('switches to the cancelled state when the hub reports the cancellation', async () => {
@@ -164,10 +164,10 @@ describe('EventPage cancelled event', () => {
     vi.mocked(api.cancelEvent).mockResolvedValue(undefined)
     const { user } = await renderEventPage(admin)
 
-    await user.click(screen.getByRole('button', { name: 'Odwołaj wydarzenie' }))
-    expect(screen.getByRole('button', { name: 'Potwierdź odwołanie' })).toBeDisabled() // a reason is required
-    await user.type(screen.getByLabelText(/Powód odwołania/), 'Choroba artysty')
-    await user.click(screen.getByRole('button', { name: 'Potwierdź odwołanie' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel event' }))
+    expect(screen.getByRole('button', { name: 'Confirm cancellation' })).toBeDisabled() // a reason is required
+    await user.type(screen.getByLabelText(/Reason for cancelling/), 'Choroba artysty')
+    await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
 
     expect(api.cancelEvent).toHaveBeenCalledWith('e1', 'Choroba artysty')
     expectCancelledState('Choroba artysty')
@@ -178,18 +178,18 @@ describe('EventPage cancelled event', () => {
     const { user } = await renderEventPage(admin)
     vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), status: 'Cancelled', cancellationReason: 'Inny admin' })
 
-    await user.click(screen.getByRole('button', { name: 'Odwołaj wydarzenie' }))
-    await user.type(screen.getByLabelText(/Powód odwołania/), 'Też odwołuję')
-    await user.click(screen.getByRole('button', { name: 'Potwierdź odwołanie' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel event' }))
+    await user.type(screen.getByLabelText(/Reason for cancelling/), 'Cancelling too')
+    await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
 
-    expect(await screen.findByText('Powód: Inny admin')).toBeInTheDocument()
+    expect(await screen.findByText('Reason: Inny admin')).toBeInTheDocument()
     expect(screen.getByText('The event is already cancelled.')).toBeInTheDocument()
   })
 
   it('does not offer cancelling to customers', async () => {
     await renderEventPage(customer)
 
-    expect(screen.queryByRole('button', { name: 'Odwołaj wydarzenie' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel event' })).not.toBeInTheDocument()
   })
 })
 
@@ -200,8 +200,8 @@ describe('EventPage editing', () => {
     vi.mocked(api.updateEvent).mockReset()
   })
 
-  const editButton = () => screen.queryByRole('button', { name: 'Edytuj wydarzenie' })
-  const saveButton = () => screen.getByRole('button', { name: 'Zapisz zmiany' })
+  const editButton = () => screen.queryByRole('button', { name: 'Edit event' })
+  const saveButton = () => screen.getByRole('button', { name: 'Save changes' })
 
   it('offers editing to admins only', async () => {
     const { unmount } = await renderEventPage(customer)
@@ -223,17 +223,17 @@ describe('EventPage editing', () => {
     const { user } = await renderEventPage(admin)
     await user.click(editButton()!)
 
-    expect(screen.getByLabelText('Nazwa')).toHaveValue('Koncert testowy')
-    expect(screen.getByLabelText('Miejsce')).toHaveValue('Hala Stulecia')
-    expect(screen.getByLabelText('Data i godzina')).toHaveValue(toDateTimeLocal(seatMap.startsAt))
-    expect(screen.getByText('Zmiana daty lub miejsca wyśle e-mail do osób z opłaconymi biletami.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toHaveValue('Koncert testowy')
+    expect(screen.getByLabelText('Venue')).toHaveValue('Hala Stulecia')
+    expect(screen.getByLabelText('Date and time')).toHaveValue(toDateTimeLocal(seatMap.startsAt))
+    expect(screen.getByText('Changing the date or venue e-mails everyone with paid tickets.')).toBeInTheDocument()
     expect(saveButton()).toBeDisabled()
 
-    await user.type(screen.getByLabelText('Nazwa'), ' ')
+    await user.type(screen.getByLabelText('Name'), ' ')
     expect(saveButton()).toBeDisabled() // whitespace only - trimmed, so nothing changed
 
-    await user.click(screen.getByRole('button', { name: 'Anuluj' }))
-    expect(screen.queryByLabelText('Nazwa')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument()
     expect(editButton()).toBeInTheDocument()
   })
 
@@ -242,12 +242,12 @@ describe('EventPage editing', () => {
     const { user } = await renderEventPage(admin)
     await user.click(editButton()!)
 
-    await user.clear(screen.getByLabelText('Nazwa'))
-    await user.type(screen.getByLabelText('Nazwa'), 'Nowy koncert')
-    await user.clear(screen.getByLabelText('Miejsce'))
-    await user.type(screen.getByLabelText('Miejsce'), 'Spodek')
-    await user.clear(screen.getByLabelText('Data i godzina'))
-    await user.type(screen.getByLabelText('Data i godzina'), '2030-07-02T20:30')
+    await user.clear(screen.getByLabelText('Name'))
+    await user.type(screen.getByLabelText('Name'), 'Nowy koncert')
+    await user.clear(screen.getByLabelText('Venue'))
+    await user.type(screen.getByLabelText('Venue'), 'Spodek')
+    await user.clear(screen.getByLabelText('Date and time'))
+    await user.type(screen.getByLabelText('Date and time'), '2030-07-02T20:30')
     vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), title: 'Nowy koncert', venue: 'Spodek' })
     await user.click(saveButton())
 
@@ -255,7 +255,7 @@ describe('EventPage editing', () => {
       title: 'Nowy koncert', venue: 'Spodek', startsAt: new Date('2030-07-02T20:30').toISOString(), version: 7,
     })
     expect(await screen.findByRole('heading', { name: 'Nowy koncert' })).toBeInTheDocument()
-    expect(screen.queryByLabelText('Nazwa')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument()
     expect(api.getSeatMap).toHaveBeenCalledTimes(2)
   })
 
@@ -264,7 +264,7 @@ describe('EventPage editing', () => {
     const { user } = await renderEventPage(admin)
     await user.click(editButton()!)
 
-    await user.type(screen.getByLabelText('Nazwa'), ' 2')
+    await user.type(screen.getByLabelText('Name'), ' 2')
     await user.click(saveButton())
 
     expect(api.updateEvent).toHaveBeenCalledWith('e1', {
@@ -279,11 +279,11 @@ describe('EventPage editing', () => {
     await user.click(editButton()!)
     vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), title: 'Zmienione przez innego admina' })
 
-    await user.type(screen.getByLabelText('Miejsce'), ' B')
+    await user.type(screen.getByLabelText('Venue'), ' B')
     await user.click(saveButton())
 
     expect(await screen.findByText(
-      'Wydarzenie zmienił w międzyczasie ktoś inny - sprawdź aktualne dane i spróbuj ponownie.')).toBeInTheDocument()
+      'Someone else changed the event meanwhile - check the current details and try again.')).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Zmienione przez innego admina' })).toBeInTheDocument()
     expect(api.getSeatMap).toHaveBeenCalledTimes(2)
   })
@@ -302,20 +302,20 @@ describe('EventPage accessibility', () => {
   it('names every seat with row, number, price and status and keeps the title format', async () => {
     const { user } = await renderEventPage()
 
-    expect(seatButton(1)).toHaveAccessibleName(`Rząd A, miejsce 1, ${formatMoney(101)}, wolne`)
-    expect(seatButton(9)).toHaveAccessibleName(`Rząd A, miejsce 9, ${formatMoney(109)}, zarezerwowane`)
+    expect(seatButton(1)).toHaveAccessibleName(`Row A, seat 1, ${formatMoney(101)}, free`)
+    expect(seatButton(9)).toHaveAccessibleName(`Row A, seat 9, ${formatMoney(109)}, reserved`)
     expect(seatButton(1)).toHaveAttribute('title', `A1 · ${formatMoney(101)}`)
     expect(seatButton(1)).toHaveClass('seat')
-    expect(screen.getByRole('grid', { name: 'Mapa miejsc' })).toHaveAccessibleDescription(/Strzałki przenoszą/)
+    expect(screen.getByRole('grid', { name: 'Seat map' })).toHaveAccessibleDescription(/Arrow keys move/)
 
     await user.click(seatButton(1))
-    expect(seatButton(1)).toHaveAccessibleName(`Rząd A, miejsce 1, ${formatMoney(101)}, wybrane`)
+    expect(seatButton(1)).toHaveAccessibleName(`Row A, seat 1, ${formatMoney(101)}, selected`)
     expect(seatButton(1)).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('makes the seat map a single Tab stop navigated with the arrow keys', async () => {
     const { user } = await renderEventPage()
-    const seats = screen.getAllByRole('button', { name: /^Rząd A/ })
+    const seats = screen.getAllByRole('button', { name: /^Row A/ })
     expect(seats.filter(s => s.tabIndex === 0)).toEqual([seatButton(1)])
 
     await user.tab()
@@ -347,43 +347,43 @@ describe('EventPage accessibility', () => {
 
     act(() => { vi.advanceTimersByTime(1500) })
     expect(liveRegion()).toHaveTextContent(
-      'Ktoś inny zajął wybrane przez Ciebie miejsca: A1 - usunięto je z wyboru. Zajęte przez innych: A3, A4.')
+      'Someone else took seats you had chosen: A1 - they were removed from your choice. Taken by others: A3, A4.')
 
     act(() => hub().onSeatsChanged?.({ eventId: 'e1', seatIds: ['a3'], status: 'Available' }))
     act(() => { vi.advanceTimersByTime(1500) })
-    expect(liveRegion()).toHaveTextContent('Zwolnione: A3.')
+    expect(liveRegion()).toHaveTextContent('Released: A3.')
   })
 
   it('announces the seat limit instead of silently ignoring the click', async () => {
     const { user } = await renderEventPage()
     for (const n of [1, 2, 3, 4, 5, 6, 7]) await user.click(seatButton(n))
 
-    expect(liveRegion()).toHaveTextContent('Możesz wybrać maksymalnie 6 miejsc.')
+    expect(liveRegion()).toHaveTextContent('You can choose at most 6 seats.')
   })
 
   it('moves focus into the inline forms and back to the button that opened them', async () => {
     const { user } = await renderEventPage(admin)
 
-    await user.click(screen.getByRole('button', { name: 'Edytuj wydarzenie' }))
-    expect(screen.getByRole('form', { name: 'Edycja wydarzenia' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Nazwa')).toHaveFocus()
-    expect(screen.getByLabelText('Nazwa')).toBeRequired()
-    await user.click(screen.getByRole('button', { name: 'Anuluj' }))
-    expect(screen.getByRole('button', { name: 'Edytuj wydarzenie' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Edit event' }))
+    expect(screen.getByRole('form', { name: 'Edit event' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toHaveFocus()
+    expect(screen.getByLabelText('Name')).toBeRequired()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: 'Edit event' })).toHaveFocus()
 
-    await user.click(screen.getByRole('button', { name: 'Odwołaj wydarzenie' }))
-    expect(screen.getByLabelText(/Powód odwołania/)).toHaveFocus()
-    await user.click(screen.getByRole('button', { name: 'Anuluj' }))
-    expect(screen.getByRole('button', { name: 'Odwołaj wydarzenie' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Cancel event' }))
+    expect(screen.getByLabelText(/Reason for cancelling/)).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: 'Cancel event' })).toHaveFocus()
   })
 
   it('moves focus to the cancellation notice after the admin cancels the event', async () => {
     vi.mocked(api.cancelEvent).mockResolvedValue(undefined)
     const { user } = await renderEventPage(admin)
 
-    await user.click(screen.getByRole('button', { name: 'Odwołaj wydarzenie' }))
-    await user.type(screen.getByLabelText(/Powód odwołania/), 'Awaria')
-    await user.click(screen.getByRole('button', { name: 'Potwierdź odwołanie' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel event' }))
+    await user.type(screen.getByLabelText(/Reason for cancelling/), 'Awaria')
+    await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
 
     expect(screen.getByRole('alert')).toHaveFocus()
   })

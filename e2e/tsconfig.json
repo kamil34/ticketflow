@@ -11,5 +11,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["playwright.config.ts", "global-setup.ts", "fixtures/**/*.ts", "tests/**/*.ts"]
+  "include": ["playwright.config.ts", "playwright.screenshots.config.ts", "global-setup.ts", "screenshots/**/*.ts", "fixtures/**/*.ts", "tests/**/*.ts"]
 }

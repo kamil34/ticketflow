@@ -31,9 +31,9 @@ describe('MyTicketsPage', () => {
 
     const headings = await screen.findAllByRole('heading', { level: 2 })
     expect(headings.map(h => h.textContent)).toEqual(['Koncert', 'Teatr'])
-    expect(screen.getAllByText('Od: Anna Nowak')).toHaveLength(1)
-    expect(screen.getByRole('img', { name: 'Kod QR biletu A10' })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'Kod QR biletu B1' })).toBeInTheDocument()
+    expect(screen.getAllByText('From: Anna Nowak')).toHaveLength(1)
+    expect(screen.getByRole('img', { name: 'QR code of ticket A10' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'QR code of ticket B1' })).toBeInTheDocument()
   })
 
   it('marks tickets of a cancelled event and hides their QR codes', async () => {
@@ -41,17 +41,17 @@ describe('MyTicketsPage', () => {
     renderWithProviders(<MyTicketsPage />, { authUser: customer })
 
     const group = (await screen.findByRole('heading', { level: 2, name: 'Koncert' })).closest('article')!
-    expect(within(group).getByText('Odwołane')).toBeInTheDocument()
-    expect(within(group).getByText(/te bilety są nieważne/)).toBeInTheDocument()
-    expect(screen.queryByRole('img', { name: /Kod QR/ })).not.toBeInTheDocument()
+    expect(within(group).getByText('Cancelled')).toBeInTheDocument()
+    expect(within(group).getByText(/these tickets are no longer valid/)).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /QR code/ })).not.toBeInTheDocument()
   })
 
   it('shows an empty state', async () => {
     vi.mocked(api.myTickets).mockResolvedValue([])
     renderWithProviders(<MyTicketsPage />, { authUser: customer })
 
-    expect(await screen.findByText(/Nie masz aktywnych biletów/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Przeglądaj wydarzenia' })).toHaveAttribute('href', '/')
+    expect(await screen.findByText(/You don’t have any active tickets/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Browse events' })).toHaveAttribute('href', '/')
   })
 
   it('shows the error when loading fails', async () => {
@@ -66,12 +66,12 @@ describe('MyTicketsPage', () => {
     vi.mocked(api.transferTicket).mockResolvedValue(undefined)
     const { user } = renderWithProviders(<MyTicketsPage />, { authUser: customer })
 
-    await user.click(await screen.findByRole('button', { name: 'Przekaż bilet A10' }))
-    await user.type(screen.getByLabelText('E-mail odbiorcy'), 'jan@example.com')
-    await user.click(screen.getByRole('button', { name: 'Przekaż bilet' }))
+    await user.click(await screen.findByRole('button', { name: 'Pass on ticket A10' }))
+    await user.type(screen.getByLabelText('Recipient’s e-mail'), 'jan@example.com')
+    await user.click(screen.getByRole('button', { name: 'Pass on ticket' }))
 
     expect(api.transferTicket).toHaveBeenCalledWith('t1', 'jan@example.com')
-    expect(await screen.findByText(/Nie masz aktywnych biletów/)).toBeInTheDocument()
+    expect(await screen.findByText(/You don’t have any active tickets/)).toBeInTheDocument()
     expect(api.myTickets).toHaveBeenCalledTimes(2)
   })
 
@@ -83,6 +83,6 @@ describe('MyTicketsPage', () => {
     renderWithProviders(<MyTicketsPage />, { authUser: customer })
 
     expect(await screen.findByText(/^Wykorzystany /)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Przekaż/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Pass on/ })).not.toBeInTheDocument()
   })
 })

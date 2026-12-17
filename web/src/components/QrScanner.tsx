@@ -61,8 +61,8 @@ export default function QrScanner({ onScan, paused = false }: Props) {
         void tick()
       })
       .catch((e: Error) => setError(e.name === 'NotAllowedError'
-        ? 'Brak dostępu do kamery - zezwól w ustawieniach przeglądarki albo wpisz kod ręcznie.'
-        : 'Nie udało się uruchomić kamery - wpisz kod ręcznie.'))
+        ? 'No access to the camera - allow it in the browser settings or type the code in.'
+        : 'Couldn’t start the camera - type the code in.'))
 
     return () => {
       cancelled = true
@@ -75,7 +75,7 @@ export default function QrScanner({ onScan, paused = false }: Props) {
 
   return (
     <div className="scanner">
-      <video ref={videoRef} muted playsInline aria-label="Podgląd kamery" />
+      <video ref={videoRef} muted playsInline aria-label="Camera preview" />
       <div className="scanner-frame" aria-hidden />
     </div>
   )

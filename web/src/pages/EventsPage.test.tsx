@@ -25,13 +25,13 @@ describe('EventsPage paging', () => {
   it('moves between pages and goes back to page 1 on a new search', async () => {
     const { user } = renderWithProviders(<EventsPage />)
     expect(await screen.findByText('Koncert 1')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '← Poprzednia' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '← Previous' })).toBeDisabled()
 
-    await user.click(screen.getByRole('button', { name: 'Następna →' }))
+    await user.click(screen.getByRole('button', { name: 'Next →' }))
     expect(await screen.findByText('Koncert 2')).toBeInTheDocument()
-    expect(screen.getByText('Strona 2 z 3')).toBeInTheDocument()
+    expect(screen.getByText('Page 2 of 3')).toBeInTheDocument()
 
-    await user.type(screen.getByLabelText('Szukaj wydarzeń'), 'rock')
+    await user.type(screen.getByLabelText('Search events'), 'rock')
     expect(await screen.findByText('Koncert 1')).toBeInTheDocument()
     expect(api.getEvents).toHaveBeenLastCalledWith('rock', 1)
   })
@@ -41,6 +41,6 @@ describe('EventsPage paging', () => {
     renderWithProviders(<EventsPage />)
 
     expect(await screen.findByText('Koncert 1')).toBeInTheDocument()
-    expect(screen.queryByRole('navigation', { name: 'Strony wydarzeń' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Event pages' })).not.toBeInTheDocument()
   })
 })

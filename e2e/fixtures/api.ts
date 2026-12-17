@@ -72,8 +72,8 @@ export class TicketFlowApi {
   async createEvent(adminToken: string, options: CreateEventOptions = {}): Promise<CreatedEvent> {
     const suffix = uniqueSuffix()
     const event = {
-      title: options.title ?? `E2E Koncert ${suffix}`,
-      venue: options.venue ?? `Sala testowa ${suffix}`,
+      title: options.title ?? `E2E Concert ${suffix}`,
+      venue: options.venue ?? `Test hall ${suffix}`,
       startsAt: (options.startsAt ?? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)).toISOString(),
       rows: options.rows ?? [{ row: 'A', seatCount: 8, price: 50 }],
     }

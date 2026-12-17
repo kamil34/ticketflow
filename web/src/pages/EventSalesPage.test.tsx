@@ -11,7 +11,7 @@ vi.mock('../api/client', async importOriginal => ({
   api: { adminEventSales: vi.fn() },
 }))
 
-// getByText and toHaveTextContent collapse whitespace (incl. the NBSP Intl puts before "zł"), so do the same here.
+// getByText and toHaveTextContent collapse whitespace (incl. the NBSP Intl puts before the amount), so do the same here.
 const money = (value: number) => formatMoney(value).replace(/\s/g, ' ')
 
 const report: EventSales = {
@@ -59,83 +59,83 @@ describe('EventSalesPage', () => {
     await renderReport()
 
     expect(api.adminEventSales).toHaveBeenCalledWith('e1')
-    expect(screen.getByText('Zaplanowane')).toHaveClass('badge')
-    expect(tile('Sprzedane miejsca').getByText('120 / 200')).toBeInTheDocument()
-    expect(tile('Sprzedane miejsca').getByText('60% sali')).toBeInTheDocument()
-    expect(tile('Przychód').getByText(money(12000))).toBeInTheDocument()
-    expect(tile('Zwroty').getByText(money(300))).toBeInTheDocument()
-    expect(tile('Zarezerwowane').getByText('6')).toBeInTheDocument()
-    expect(tile('Wolne miejsca').getByText('74')).toBeInTheDocument()
-    expect(tile('Wolne miejsca').getByText('37% sali')).toBeInTheDocument()
-    expect(tile('Wejścia').getByText('30 / 120')).toBeInTheDocument()
-    expect(tile('Wejścia').getByText('25% sprzedanych biletów')).toBeInTheDocument()
-    expect(tile('Lista oczekujących').getByText('3')).toBeInTheDocument()
-    expect(tile('Lista oczekujących').getByText('osoby czekają na miejsca')).toBeInTheDocument()
+    expect(screen.getByText('Scheduled')).toHaveClass('badge')
+    expect(tile('Seats sold').getByText('120 / 200')).toBeInTheDocument()
+    expect(tile('Seats sold').getByText('60% of the hall')).toBeInTheDocument()
+    expect(tile('Revenue').getByText(money(12000))).toBeInTheDocument()
+    expect(tile('Refunds').getByText(money(300))).toBeInTheDocument()
+    expect(tile('Reserved').getByText('6')).toBeInTheDocument()
+    expect(tile('Free seats').getByText('74')).toBeInTheDocument()
+    expect(tile('Free seats').getByText('37% of the hall')).toBeInTheDocument()
+    expect(tile('Admitted').getByText('30 / 120')).toBeInTheDocument()
+    expect(tile('Admitted').getByText('25% of sold tickets')).toBeInTheDocument()
+    expect(tile('Waitlist').getByText('3')).toBeInTheDocument()
+    expect(tile('Waitlist').getByText('people waiting for seats')).toBeInTheDocument()
   })
 
   it('breaks the reservations down by status', async () => {
     await renderReport()
 
-    const list = screen.getByRole('list', { name: 'Rezerwacje według statusu' })
+    const list = screen.getByRole('list', { name: 'Reservations by status' })
     expect(within(list).getAllByRole('listitem').map(li => li.textContent)).toEqual([
-      'Oczekujące na płatność2 4%',
-      'Opłacone40 80%',
-      'Wygasłe5 10%',
-      'Anulowane2 4%',
-      'Zwrócone1 2%',
+      'Awaiting payment2 4%',
+      'Paid40 80%',
+      'Expired5 10%',
+      'Cancelled2 4%',
+      'Refunded1 2%',
     ])
-    expect(screen.getByText('50 rezerwacji łącznie')).toBeInTheDocument()
+    expect(screen.getByText('50 reservations in total')).toBeInTheDocument()
   })
 
   it('draws one bar per sales day and offers the numbers as a table', async () => {
     const { user } = await renderReport()
 
-    const chart = screen.getByRole('img', { name: /^Sprzedaż dzienna/ })
+    const chart = screen.getByRole('img', { name: /^Daily sales/ })
     expect(chart).toHaveAccessibleName(
-      'Sprzedaż dzienna: 120 miejsc w 3 dniach, od 1 lis 2026 do 5 lis 2026. Najlepszy dzień: 1 lis 2026 (50 miejsc).',
+      'Daily sales: 120 seats over 3 days, from 1 Nov 2026 to 5 Nov 2026. Best day: 1 Nov 2026 (50 seats).',
     )
     expect(chart.querySelectorAll('.chart-bar')).toHaveLength(report.salesByDay.length)
     // The two days without sales keep their place on the time axis.
     expect(chart.querySelectorAll('.day-chart-col')).toHaveLength(5)
 
-    await user.click(screen.getByText('Pokaż dane w tabeli'))
-    const rows = within(screen.getByRole('table', { name: 'Sprzedaż dzienna' })).getAllByRole('row')
+    await user.click(screen.getByText('Show the data as a table'))
+    const rows = within(screen.getByRole('table', { name: 'Daily sales' })).getAllByRole('row')
     expect(rows.map(cellsOf)).toEqual([
-      ['Dzień', 'Miejsca', 'Przychód'],
-      ['1 lis 2026', '50', money(5000)],
-      ['2 lis 2026', '20', money(2000)],
-      ['5 lis 2026', '50', money(5000)],
-      ['Razem', '120', money(12000)],
+      ['Day', 'Seats', 'Revenue'],
+      ['1 Nov 2026', '50', money(5000)],
+      ['2 Nov 2026', '20', money(2000)],
+      ['5 Nov 2026', '50', money(5000)],
+      ['Total', '120', money(12000)],
     ])
   })
 
   it('shows an empty state instead of the chart when nothing was sold', async () => {
     await renderReport({ ...report, soldSeats: 0, availableSeats: 194, revenue: 0, checkedIn: 0, salesByDay: [] })
 
-    expect(screen.getByText('Nie sprzedano jeszcze żadnego miejsca.')).toBeInTheDocument()
+    expect(screen.getByText('No seats sold yet.')).toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
-    expect(screen.queryByText('Pokaż dane w tabeli')).not.toBeInTheDocument()
-    expect(tile('Wejścia').getByText('brak sprzedanych biletów')).toBeInTheDocument()
+    expect(screen.queryByText('Show the data as a table')).not.toBeInTheDocument()
+    expect(tile('Admitted').getByText('no tickets sold')).toBeInTheDocument()
   })
 
   it('shows that the event was cancelled and why', async () => {
     await renderReport({
-      ...report, status: 'Cancelled', cancellationReason: 'Choroba artysty', revenue: 0, refunded: 12000, salesByDay: [],
+      ...report, status: 'Cancelled', cancellationReason: 'The artist is ill', revenue: 0, refunded: 12000, salesByDay: [],
     })
 
-    expect(screen.getByRole('heading', { name: 'Wydarzenie odwołane' })).toBeInTheDocument()
-    expect(screen.getByText('Powód: Choroba artysty')).toBeInTheDocument()
-    expect(screen.getByText('Odwołane')).toHaveClass('badge', 'danger')
-    expect(tile('Zwroty').getByText(money(12000))).toBeInTheDocument()
-    expect(screen.getByText(/po odwołaniu płatności wracają do kupujących/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Event cancelled' })).toBeInTheDocument()
+    expect(screen.getByText('Reason: The artist is ill')).toBeInTheDocument()
+    expect(screen.getByText('Cancelled', { selector: '.badge' })).toHaveClass('badge', 'danger')
+    expect(tile('Refunds').getByText(money(12000))).toBeInTheDocument()
+    expect(screen.getByText(/after the cancellation the payments go back to the buyers/)).toBeInTheDocument()
   })
 
   it('tells the admin when the event does not exist', async () => {
     vi.mocked(api.adminEventSales).mockRejectedValue(new ApiError(404, { title: 'Not Found' }))
     renderPage('/admin/sales/missing')
 
-    expect(await screen.findByText('Nie znaleziono wydarzenia.')).toHaveClass('alert', 'error')
+    expect(await screen.findByText('Event not found.')).toHaveClass('alert', 'error')
     expect(api.adminEventSales).toHaveBeenCalledWith('missing')
-    expect(screen.getByRole('link', { name: '← Lista sprzedaży' })).toHaveAttribute('href', '/admin/sales')
+    expect(screen.getByRole('link', { name: '← Sales overview' })).toHaveAttribute('href', '/admin/sales')
   })
 })

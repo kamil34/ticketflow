@@ -23,12 +23,12 @@ export default async function globalSetup(_config: FullConfig) {
     const password = 'E2eTest1234!'
     const api = await TicketFlowApi.create()
     try {
-      await api.register({ email, password, displayName: 'E2E Rywal' })
+      await api.register({ email, password, displayName: 'E2E Rival' })
     } finally {
       await api.dispose()
     }
     process.env.E2E_SECOND_USER_EMAIL = email
     process.env.E2E_SECOND_USER_PASSWORD = password
-    process.env.E2E_SECOND_USER_NAME = 'E2E Rywal'
+    process.env.E2E_SECOND_USER_NAME = 'E2E Rival'
   }
 }

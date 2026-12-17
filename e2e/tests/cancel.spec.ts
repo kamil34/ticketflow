@@ -7,11 +7,11 @@ test.describe('Cancellation', () => {
     await expect(page).toHaveURL(/\/reservations$/)
 
     const card = reservationCard(page, event.title)
-    await expect(card.getByText('Oczekuje na płatność')).toBeVisible()
+    await expect(card.getByText('Awaiting payment')).toBeVisible()
 
-    await card.getByRole('button', { name: 'Anuluj' }).click()
-    await expect(card.getByText('Anulowana')).toBeVisible()
-    await expect(card.getByRole('button', { name: 'Zapłać (symulacja)' })).toHaveCount(0)
+    await card.getByRole('button', { name: 'Cancel' }).click()
+    await expect(card.getByText('Cancelled')).toBeVisible()
+    await expect(card.getByRole('button', { name: 'Pay (simulated)' })).toHaveCount(0)
     await expect(card.getByText(/⏱/)).toHaveCount(0)
 
     await openEvent(page, event)
@@ -21,6 +21,6 @@ test.describe('Cancellation', () => {
     // ...and it can be picked again.
     await seat(page, 'A8').click()
     await expect(seat(page, 'A8')).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByRole('button', { name: 'Zarezerwuj' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Reserve' })).toBeEnabled()
   })
 })

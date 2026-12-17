@@ -9,7 +9,7 @@ vi.mock('../api/client', async importOriginal => ({
   api: { requestPasswordReset: vi.fn() },
 }))
 
-const NEUTRAL = 'Jeśli konto z tym adresem istnieje, wysłaliśmy link do zmiany hasła. Sprawdź skrzynkę.'
+const NEUTRAL = 'If an account with this address exists, we sent it a link for changing the password. Check your inbox.'
 
 const renderPage = () => renderWithProviders(<ForgotPasswordPage />, { route: '/forgot-password' })
 
@@ -22,9 +22,9 @@ describe('ForgotPasswordPage', () => {
     const { user } = renderPage()
 
     await user.type(screen.getByLabelText('E-mail'), ' jan@example.com ')
-    await user.click(screen.getByRole('button', { name: 'Wyślij link' }))
+    await user.click(screen.getByRole('button', { name: 'Send link' }))
 
-    expect(screen.getByRole('button', { name: 'Wysyłanie…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled()
     resolve()
 
     expect(await screen.findByText(NEUTRAL)).toHaveAttribute('role', 'status')
@@ -35,14 +35,14 @@ describe('ForgotPasswordPage', () => {
   })
 
   it('shows API errors such as rate limiting and keeps the form', async () => {
-    vi.mocked(api.requestPasswordReset).mockRejectedValue(new ApiError(429, { detail: 'Za dużo żądań - zwolnij trochę.' }))
+    vi.mocked(api.requestPasswordReset).mockRejectedValue(new ApiError(429, { detail: 'Too many requests - slow down a little.' }))
     const { user } = renderPage()
 
     await user.type(screen.getByLabelText('E-mail'), 'jan@example.com')
-    await user.click(screen.getByRole('button', { name: 'Wyślij link' }))
+    await user.click(screen.getByRole('button', { name: 'Send link' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Za dużo żądań - zwolnij trochę.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many requests - slow down a little.')
     expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Wyślij link' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Send link' })).toBeEnabled()
   })
 })

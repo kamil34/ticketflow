@@ -9,7 +9,7 @@ export type CheckInOutcome =
 /** Turns an API error into the short, unambiguous message a gate operator needs at a glance. */
 export function rejectionFrom(error: unknown): CheckInOutcome {
   if (!(error instanceof ApiError)) {
-    return { kind: 'rejected', title: 'Brak połączenia', detail: 'Nie udało się sprawdzić biletu - spróbuj ponownie.' }
+    return { kind: 'rejected', title: 'No connection', detail: 'Couldn’t check the ticket - try again.' }
   }
 
   const { problem } = error
@@ -17,24 +17,24 @@ export function rejectionFrom(error: unknown): CheckInOutcome {
     case 'Ticket.AlreadyCheckedIn':
       return {
         kind: 'rejected',
-        title: 'Bilet już wykorzystany',
-        detail: problem.checkedInAt ? `Wejście zarejestrowano o ${formatTime(problem.checkedInAt)}.` : undefined,
+        title: 'Ticket already used',
+        detail: problem.checkedInAt ? `Admitted at ${formatTime(problem.checkedInAt)}.` : undefined,
       }
     case 'Ticket.InvalidToken':
-      return { kind: 'rejected', title: 'Nieprawidłowy kod', detail: 'Kod jest uszkodzony lub podrobiony.' }
+      return { kind: 'rejected', title: 'Invalid code', detail: 'The code is damaged or forged.' }
     case 'Ticket.NotFound':
-      return { kind: 'rejected', title: 'Bilet nie istnieje' }
+      return { kind: 'rejected', title: 'Ticket doesn’t exist' }
     case 'Ticket.WrongEvent':
-      return { kind: 'rejected', title: 'Bilet na inne wydarzenie', detail: 'Sprawdź wybrane wydarzenie bramki.' }
+      return { kind: 'rejected', title: 'Ticket for another event', detail: 'Check the gate’s selected event.' }
     case 'Ticket.CheckInNotOpen':
       return {
         kind: 'rejected',
-        title: 'Wejście jeszcze nieotwarte',
-        detail: problem.opensAt ? `Bramki otwierają się ${formatDate(problem.opensAt)}.` : undefined,
+        title: 'Entry not open yet',
+        detail: problem.opensAt ? `Gates open ${formatDate(problem.opensAt)}.` : undefined,
       }
     case 'Ticket.CheckInClosed':
-      return { kind: 'rejected', title: 'Wejście zamknięte', detail: 'Okno wpuszczania na to wydarzenie minęło.' }
+      return { kind: 'rejected', title: 'Entry closed', detail: 'The entry window for this event is over.' }
     default:
-      return { kind: 'rejected', title: 'Odrzucono', detail: error.message }
+      return { kind: 'rejected', title: 'Rejected', detail: error.message }
   }
 }

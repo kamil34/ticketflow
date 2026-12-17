@@ -10,9 +10,9 @@ describe('describeDevice', () => {
     ['Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0', 'Firefox, Linux'],
     ['Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36', 'Chrome, Android'],
     ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', 'Safari, iPhone'],
-    ['curl/8.7.1', 'Nieznane urządzenie'],
-    ['', 'Nieznane urządzenie'],
-    [null, 'Nieznane urządzenie'],
+    ['curl/8.7.1', 'Unknown device'],
+    ['', 'Unknown device'],
+    [null, 'Unknown device'],
   ])('%s', (userAgent, expected) => {
     expect(describeDevice(userAgent)).toBe(expected)
   })

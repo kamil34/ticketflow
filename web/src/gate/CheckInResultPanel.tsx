@@ -12,10 +12,10 @@ export default function CheckInResultPanel({ outcome }: { outcome: CheckInOutcom
       <div className="gate-result ok" role="status">
         <span className="gate-result-icon" aria-hidden>✓</span>
         <div>
-          <strong className="gate-result-title">Wejście OK</strong>
-          <p className="gate-result-seat">Miejsce {result.seatLabel}</p>
+          <strong className="gate-result-title">Admitted</strong>
+          <p className="gate-result-seat">Seat {result.seatLabel}</p>
           <p>{result.holderName} · {result.eventTitle}</p>
-          <p className="small">Bilet {result.code} · {formatTime(result.checkedInAt)}</p>
+          <p className="small">Ticket {result.code} · {formatTime(result.checkedInAt)}</p>
         </div>
       </div>
     )

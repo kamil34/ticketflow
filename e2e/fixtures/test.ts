@@ -10,15 +10,15 @@ import { ADMIN_USER, DEMO_USER, TicketFlowApi, type CreatedEvent, type Credentia
 export async function loginAs(page: Page, user: Credentials) {
   if (!page.url().includes('/login')) await page.goto('/login')
   await page.getByLabel('E-mail').fill(user.email)
-  await page.getByLabel('Hasło').fill(user.password)
-  await page.getByRole('button', { name: 'Zaloguj', exact: true }).click()
-  await expect(page.getByRole('button', { name: /^Wyloguj/ })).toBeVisible()
+  await page.getByLabel('Password').fill(user.password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('button', { name: /^Sign out \(/ })).toBeVisible()
 }
 
-/** A seat on the seat map, e.g. seat(page, 'A1'). Seat buttons carry title "A1 · 50,00 zł". */
+/** A seat on the seat map, e.g. seat(page, 'A1'). Seat buttons carry title "A1 · PLN 50.00". */
 export const seat = (page: Page, label: string): Locator => page.locator(`button.seat[title^="${label} ·"]`)
 
-export const seatMap = (page: Page): Locator => page.getByRole('grid', { name: 'Mapa miejsc' })
+export const seatMap = (page: Page): Locator => page.getByRole('grid', { name: 'Seat map' })
 
 /**
  * Resolves once the SignalR hub (/hubs/events, JSON protocol over WebSockets) has completed an invocation
@@ -53,7 +53,7 @@ export async function reserveSeats(page: Page, labels: string[]) {
     await seat(page, label).click()
     await expect(seat(page, label)).toHaveAttribute('aria-pressed', 'true')
   }
-  await page.getByRole('button', { name: 'Zarezerwuj' }).click()
+  await page.getByRole('button', { name: 'Reserve' }).click()
 }
 
 /** Reservation card on /reservations for the given event (the demo account collects many over time). */
@@ -71,7 +71,7 @@ interface WorkerFixtures {
 }
 
 interface TestFixtures {
-  /** Fresh event (row A: 8 seats x 50 zł) created through the API for this test only. */
+  /** Fresh event (row A: 8 seats x PLN 50) created through the API for this test only. */
   event: CreatedEvent
   /** `page` logged in as the seeded demo customer. */
   customerPage: Page
@@ -94,7 +94,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     const email = process.env.E2E_SECOND_USER_EMAIL
     const password = process.env.E2E_SECOND_USER_PASSWORD
     if (!email || !password) throw new Error('Second user missing - global-setup did not run?')
-    await use({ email, password, displayName: process.env.E2E_SECOND_USER_NAME ?? 'E2E Rywal' })
+    await use({ email, password, displayName: process.env.E2E_SECOND_USER_NAME ?? 'E2E Rival' })
   }, { scope: 'worker' }],
 
   event: async ({ api, adminToken }, use) => {

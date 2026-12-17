@@ -12,12 +12,12 @@ test('a device logged out from the account page loses its session', async ({ pag
     await loginAs(page, account)
 
     await page.goto('/account')
-    const list = page.getByRole('region', { name: 'Zalogowane urządzenia' })
+    const list = page.getByRole('region', { name: 'Signed-in devices' })
     await expect(list.getByRole('listitem')).toHaveCount(3)
-    await expect(list.getByRole('listitem').first()).toContainText('To urządzenie')
-    await list.getByRole('button', { name: /^Wyloguj: Safari, iPhone/ }).click()
+    await expect(list.getByRole('listitem').first()).toContainText('This device')
+    await list.getByRole('button', { name: /^Sign out: Safari, iPhone/ }).click()
 
-    await expect(list.getByRole('status')).toHaveText('Wylogowano: Safari, iPhone.')
+    await expect(list.getByRole('status')).toHaveText('Signed out: Safari, iPhone.')
     await expect(list.getByRole('listitem')).toHaveCount(2)
     await phonePage.goto('/account') // a reload needs the refresh cookie
     await expect(phonePage).toHaveURL(/\/login$/)

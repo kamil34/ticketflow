@@ -14,7 +14,7 @@ export function groupByEvent(tickets: MyTicket[]): EventGroup[] {
   const sorted = [...tickets].sort((a, b) =>
     a.startsAt.localeCompare(b.startsAt)
     || a.eventId.localeCompare(b.eventId)
-    || a.seatLabel.localeCompare(b.seatLabel, 'pl', { numeric: true }))
+    || a.seatLabel.localeCompare(b.seatLabel, 'en', { numeric: true }))
   const groups: EventGroup[] = []
   for (const t of sorted) {
     const last = groups.at(-1)

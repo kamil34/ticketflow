@@ -15,15 +15,15 @@ describe('eventDraft', () => {
 
   it('treats row labels case- and whitespace-insensitively, like the server', () => {
     const errors = validateDraft(draft([row(0, 'a'), row(1, ' A ')]), now)
-    expect(errors.rows[1]).toEqual({ row: 'Rząd A już istnieje.' })
+    expect(errors.rows[1]).toEqual({ row: 'Row A already exists.' })
     expect(errors.rows[0]).toBeUndefined()
   })
 
   it('enforces the 2000 seat limit and requires at least one row', () => {
     const rows = Array.from({ length: 21 }, (_, i) => row(i, `R${i}`, '100'))
-    expect(validateDraft(draft(rows), now).layout).toBe('Wydarzenie może mieć maks. 2000 miejsc (obecnie 2100).')
+    expect(validateDraft(draft(rows), now).layout).toBe('An event can have at most 2000 seats (now 2100).')
     expect(validateDraft(draft(rows.slice(0, 20)), now).layout).toBeUndefined()
-    expect(validateDraft(draft([]), now).layout).toBe('Dodaj co najmniej jeden rząd.')
+    expect(validateDraft(draft([]), now).layout).toBe('Add at least one row.')
   })
 
   it('parses prices with a comma and rejects negatives / extra decimals', () => {

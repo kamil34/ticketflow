@@ -34,7 +34,7 @@ describe('ReservationsPage payment', () => {
     vi.mocked(api.confirm).mockResolvedValue({ ...pending, status: 'Confirmed' })
     const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
 
-    await user.click(await screen.findByRole('button', { name: 'Zapłać (symulacja)' }))
+    await user.click(await screen.findByRole('button', { name: 'Pay (simulated)' }))
 
     expect(api.confirm).toHaveBeenCalledWith('r1')
     expect(api.checkout).not.toHaveBeenCalled()
@@ -45,12 +45,12 @@ describe('ReservationsPage payment', () => {
     vi.mocked(api.confirm).mockResolvedValue({ ...pending, status: 'Confirmed' })
     const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
 
-    await user.click(await screen.findByRole('button', { name: 'Zapłać (symulacja)' }))
+    await user.click(await screen.findByRole('button', { name: 'Pay (simulated)' }))
 
     expect(screen.getByRole('heading', { level: 2, name: 'Koncert' })).toHaveFocus()
     const live = screen.getAllByRole('status').find(el => el.classList.contains('sr-only') && el.textContent)
-    expect(live).toHaveTextContent('Rezerwacja opłacona.')
-    expect(document.title).toBe('Moje rezerwacje · TicketFlow')
+    expect(live).toHaveTextContent('Reservation paid.')
+    expect(document.title).toBe('My reservations · TicketFlow')
   })
 
   it('sends the user to the Stripe checkout page', async () => {
@@ -58,19 +58,19 @@ describe('ReservationsPage payment', () => {
     vi.mocked(api.checkout).mockResolvedValue({ checkoutUrl: 'https://checkout.stripe.test/cs_1' })
     const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
 
-    await user.click(await screen.findByRole('button', { name: 'Zapłać kartą' }))
+    await user.click(await screen.findByRole('button', { name: 'Pay by card' }))
 
     expect(api.checkout).toHaveBeenCalledWith('r1')
     expect(api.confirm).not.toHaveBeenCalled()
     expect(assign).toHaveBeenCalledWith('https://checkout.stripe.test/cs_1')
-    expect(screen.getByRole('button', { name: 'Zapłać kartą' })).toBeDisabled() // until the browser leaves
+    expect(screen.getByRole('button', { name: 'Pay by card' })).toBeDisabled() // until the browser leaves
   })
 
   it('keeps the pay button disabled until the payment flow is known', async () => {
     vi.mocked(api.paymentConfig).mockReturnValue(new Promise(() => {})) // never answers
     renderWithProviders(<ReservationsPage />, { authUser: customer })
 
-    expect(await screen.findByRole('button', { name: 'Zapłać' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Pay' })).toBeDisabled()
   })
 
   it('falls back to the Stripe checkout when the server asks for it', async () => {
@@ -79,7 +79,7 @@ describe('ReservationsPage payment', () => {
     vi.mocked(api.checkout).mockResolvedValue({ checkoutUrl: 'https://checkout.stripe.test/cs_2' })
     const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
 
-    await user.click(await screen.findByRole('button', { name: 'Zapłać (symulacja)' }))
+    await user.click(await screen.findByRole('button', { name: 'Pay (simulated)' }))
 
     expect(api.checkout).toHaveBeenCalledWith('r1')
     expect(assign).toHaveBeenCalledWith('https://checkout.stripe.test/cs_2')
@@ -90,7 +90,7 @@ describe('ReservationsPage payment', () => {
     vi.mocked(api.paymentConfig).mockResolvedValue({ provider: 'Stripe' })
     renderWithProviders(<ReservationsPage />, { route: '/reservations?paid=r1', path: '/reservations', authUser: customer })
 
-    expect(await screen.findByText(/Płatność przyjęta/)).toHaveAttribute('role', 'status')
+    expect(await screen.findByText(/Payment received/)).toHaveAttribute('role', 'status')
   })
 })
 
@@ -101,9 +101,9 @@ describe('ReservationsPage refunded reservation', () => {
     vi.mocked(api.tickets).mockClear()
     renderWithProviders(<ReservationsPage />, { authUser: customer })
 
-    expect(await screen.findByText('Zwrócona')).toBeInTheDocument()
-    expect(screen.getByText(/bilety są nieważne/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Zapłać/ })).not.toBeInTheDocument()
+    expect(await screen.findByText('Refunded')).toBeInTheDocument()
+    expect(screen.getByText(/tickets are no longer valid/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Pay/ })).not.toBeInTheDocument()
     expect(api.tickets).not.toHaveBeenCalled()
   })
 })
@@ -123,8 +123,8 @@ describe('ReservationsPage ticket transfer', () => {
   })
 
   const openForm = async (user: ReturnType<typeof renderWithProviders>['user']) => {
-    await user.click(await screen.findByRole('button', { name: 'Przekaż bilet A1' }))
-    await user.type(screen.getByLabelText('E-mail odbiorcy'), 'anna@example.com')
+    await user.click(await screen.findByRole('button', { name: 'Pass on ticket A1' }))
+    await user.type(screen.getByLabelText('Recipient’s e-mail'), 'anna@example.com')
   }
 
   it('passes the ticket on and reloads the tickets of the reservation', async () => {
@@ -132,27 +132,27 @@ describe('ReservationsPage ticket transfer', () => {
     const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
 
     await openForm(user)
-    expect(screen.getByText('Bilet trafi na konto o tym adresie. Twój kod QR przestanie działać.')).toBeInTheDocument()
+    expect(screen.getByText('The ticket goes to the account with this address. Your QR code stops working.')).toBeInTheDocument()
     vi.mocked(api.tickets).mockResolvedValue([{ ...ticket, qrToken: '', transferredAt: '2030-01-02T10:00:00Z' }])
-    await user.click(screen.getByRole('button', { name: 'Przekaż bilet' }))
+    await user.click(screen.getByRole('button', { name: 'Pass on ticket' }))
 
     expect(api.transferTicket).toHaveBeenCalledWith('t1', 'anna@example.com')
-    expect(await screen.findByText(/^Przekazany /)).toBeInTheDocument()
+    expect(await screen.findByText(/^Passed on /)).toBeInTheDocument()
     expect(api.tickets).toHaveBeenCalledTimes(2)
-    expect(screen.queryByRole('img', { name: /Kod QR/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Przekaż/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /QR code/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Pass on/ })).not.toBeInTheDocument()
   })
 
   it.each([
-    ['Ticket.RecipientNotFound', 404, 'Nie ma konta z potwierdzonym tym adresem - poproś tę osobę o rejestrację i potwierdzenie e-maila.'],
-    ['Ticket.TransferToSelf', 400, 'To Twój własny adres.'],
+    ['Ticket.RecipientNotFound', 404, 'No account has confirmed this address - ask the person to sign up and confirm their e-mail.'],
+    ['Ticket.TransferToSelf', 400, 'This is your own address.'],
     ['Event.AlreadyStarted', 409, 'The event has already started.'],
   ])('shows a message for %s', async (code, status, message) => {
     vi.mocked(api.transferTicket).mockRejectedValue(new ApiError(status, { code, detail: 'The event has already started.' }))
     const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
 
     await openForm(user)
-    await user.click(screen.getByRole('button', { name: 'Przekaż bilet' }))
+    await user.click(screen.getByRole('button', { name: 'Pass on ticket' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(message)
     expect(api.tickets).toHaveBeenCalledOnce()
@@ -162,10 +162,10 @@ describe('ReservationsPage ticket transfer', () => {
     const { user } = renderWithProviders(<ReservationsPage />, { authUser: customer })
 
     await openForm(user)
-    const form = screen.getByLabelText('E-mail odbiorcy').closest('form')!
-    await user.click(within(form).getByRole('button', { name: 'Anuluj' }))
+    const form = screen.getByLabelText('Recipient’s e-mail').closest('form')!
+    await user.click(within(form).getByRole('button', { name: 'Cancel' }))
 
-    expect(screen.queryByLabelText('E-mail odbiorcy')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Recipient’s e-mail')).not.toBeInTheDocument()
     expect(api.transferTicket).not.toHaveBeenCalled()
   })
 
@@ -177,7 +177,7 @@ describe('ReservationsPage ticket transfer', () => {
     renderWithProviders(<ReservationsPage />, { authUser: customer })
 
     expect(await screen.findByText(/^Wykorzystany /)).toBeInTheDocument()
-    expect(screen.getByText(/^Przekazany /)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Przekaż/ })).not.toBeInTheDocument()
+    expect(screen.getByText(/^Passed on /)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Pass on/ })).not.toBeInTheDocument()
   })
 })

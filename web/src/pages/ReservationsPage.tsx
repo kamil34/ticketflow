@@ -11,11 +11,11 @@ import { useEventsHub, type WaitlistOffer } from '../realtime/useEventsHub'
 import { useDocumentTitle } from '../useDocumentTitle'
 
 const STATUS_LABEL: Record<Reservation['status'], string> = {
-  Pending: 'Oczekuje na płatność',
-  Confirmed: 'Opłacona',
-  Expired: 'Wygasła',
-  Cancelled: 'Anulowana',
-  Refunded: 'Zwrócona',
+  Pending: 'Awaiting payment',
+  Confirmed: 'Paid',
+  Expired: 'Expired',
+  Cancelled: 'Cancelled',
+  Refunded: 'Refunded',
 }
 
 export default function ReservationsPage() {
@@ -36,7 +36,7 @@ export default function ReservationsPage() {
     setAnnouncement(message)
     headings.current.get(id)?.focus()
   }
-  useDocumentTitle('Moje rezerwacje')
+  useDocumentTitle('My reservations')
 
   useEffect(() => {
     // On failure assume the simulated flow; the server corrects us with Payment.CheckoutRequired if that's wrong.
@@ -72,7 +72,7 @@ export default function ReservationsPage() {
 
   // After a transfer the passed-on ticket comes back marked as transferred, without its QR code.
   const reloadTickets = useCallback((reservationId: string, seatLabel: string) => {
-    setAnnouncement(`Bilet ${seatLabel} został przekazany.`)
+    setAnnouncement(`Ticket ${seatLabel} was passed on.`)
     api.tickets(reservationId)
       .then(t => setTickets(prev => ({ ...prev, [reservationId]: t })))
       .catch((e: Error) => setError(e.message))
@@ -86,7 +86,7 @@ export default function ReservationsPage() {
     setBusyId(id)
     try {
       await api.cancel(id)
-      done(id, 'Rezerwacja anulowana.')
+      done(id, 'Reservation cancelled.')
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -115,7 +115,7 @@ export default function ReservationsPage() {
     setBusyId(id)
     try {
       await api.confirm(id)
-      done(id, 'Rezerwacja opłacona. Bilety pojawią się za chwilę.')
+      done(id, 'Reservation paid. The tickets will show up in a moment.')
     } catch (e) {
       if (e instanceof ApiError && e.problem.code === 'Payment.CheckoutRequired') {
         // The config call failed and we guessed wrong: the server takes payments through Stripe.
@@ -130,16 +130,16 @@ export default function ReservationsPage() {
 
   const awaitingPayment = paidId !== null && reservations?.some(r => r.id === paidId && r.status === 'Pending')
 
-  if (!reservations) return error ? <p className="alert error" role="alert">{error}</p> : <p className="muted">Ładowanie…</p>
+  if (!reservations) return error ? <p className="alert error" role="alert">{error}</p> : <p className="muted">Loading…</p>
 
   return (
     <section>
-      <h1>Moje rezerwacje</h1>
+      <h1>My reservations</h1>
       <p className="sr-only" role="status">{announcement}</p>
       {offer && <OfferBanner offer={offer} showLink={false} onClose={() => setOffer(null)} />}
-      {awaitingPayment && <p className="alert info" role="status">Płatność przyjęta - potwierdzenie rezerwacji pojawi się za chwilę.</p>}
+      {awaitingPayment && <p className="alert info" role="status">Payment received - the reservation will be confirmed in a moment.</p>}
       {error && <p className="alert error" role="alert">{error}</p>}
-      {reservations.length === 0 && <p className="muted">Nie masz jeszcze rezerwacji.</p>}
+      {reservations.length === 0 && <p className="muted">You don’t have any reservations yet.</p>}
       <div className="stack">
         {reservations.map(r => (
           <article key={r.id} className={`card reservation${r.fromWaitlist ? ' from-waitlist' : ''}`}>
@@ -148,10 +148,10 @@ export default function ReservationsPage() {
                 <h2 tabIndex={-1} ref={el => { if (el) headings.current.set(r.id, el); else headings.current.delete(r.id) }}>
                   {r.eventTitle}
                 </h2>
-                <p className="muted">{formatDate(r.eventStartsAt)} · miejsca {r.items.map(i => i.seatLabel).join(', ')}</p>
+                <p className="muted">{formatDate(r.eventStartsAt)} · seats {r.items.map(i => i.seatLabel).join(', ')}</p>
               </div>
               <div className="badges">
-                {r.fromWaitlist && <span className="badge waitlist">Oferta z listy oczekujących</span>}
+                {r.fromWaitlist && <span className="badge waitlist">Waitlist offer</span>}
                 <span className={`badge status-${r.status.toLowerCase()}`}>{STATUS_LABEL[r.status]}</span>
               </div>
             </header>
@@ -163,14 +163,14 @@ export default function ReservationsPage() {
                   <Countdown until={r.expiresAt} onElapsed={load} />
                   <div className="actions">
                     <button className="primary" disabled={busyId === r.id || provider === null} onClick={() => pay(r.id)}>
-                      {provider === 'Stripe' ? 'Zapłać kartą' : provider === 'Simulated' ? 'Zapłać (symulacja)' : 'Zapłać'}
+                      {provider === 'Stripe' ? 'Pay by card' : provider === 'Simulated' ? 'Pay (simulated)' : 'Pay'}
                     </button>
-                    <button disabled={busyId === r.id} onClick={() => cancel(r.id)}>Anuluj</button>
+                    <button disabled={busyId === r.id} onClick={() => cancel(r.id)}>Cancel</button>
                   </div>
                 </>
               )}
-              {r.status === 'Confirmed' && !r.ticketsIssued && <span className="muted">Generowanie biletów…</span>}
-              {r.status === 'Refunded' && <span className="muted">Wydarzenie odwołane - bilety są nieważne, pieniądze wracają na Twoje konto.</span>}
+              {r.status === 'Confirmed' && !r.ticketsIssued && <span className="muted">Issuing tickets…</span>}
+              {r.status === 'Refunded' && <span className="muted">Event cancelled - the tickets are no longer valid and your money is on its way back.</span>}
             </div>
 
             {tickets[r.id] && r.status !== 'Refunded' && (

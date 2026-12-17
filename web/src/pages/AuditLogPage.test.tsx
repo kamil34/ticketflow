@@ -28,10 +28,10 @@ describe('AuditLogPage', () => {
     renderPage()
 
     const row = await screen.findByRole('listitem')
-    expect(within(row).getByRole('heading', { name: 'Odwołanie wydarzenia' })).toBeInTheDocument()
+    expect(within(row).getByRole('heading', { name: 'Event cancelled' })).toBeInTheDocument()
     expect(row).toHaveTextContent('Koncert: zalana hala')
     expect(row).toHaveTextContent('Ala Admin (ala@example.com) · 10.0.0.1')
-    expect(within(row).getByRole('link', { name: 'Zobacz wydarzenie' })).toHaveAttribute('href', '/events/e1')
+    expect(within(row).getByRole('link', { name: 'View event' })).toHaveAttribute('href', '/events/e1')
     expect(api.adminAudit).toHaveBeenCalledWith('', 1)
   })
 
@@ -45,17 +45,17 @@ describe('AuditLogPage', () => {
     const [signIn, unknown] = await screen.findAllByRole('listitem')
     expect(within(signIn).queryByRole('link')).not.toBeInTheDocument()
     expect(within(unknown).getByRole('heading', { name: 'something.new' })).toBeInTheDocument()
-    expect(unknown).toHaveTextContent('Usunięte konto u1')
+    expect(unknown).toHaveTextContent('Deleted account u1')
   })
 
   it('pages, and starts from the first page when the filter changes', async () => {
     vi.mocked(api.adminAudit).mockResolvedValue(pageOf([entry()], 1, 3))
     const { user } = renderPage()
 
-    await user.click(await screen.findByRole('button', { name: 'Starsze →' }))
+    await user.click(await screen.findByRole('button', { name: 'Older →' }))
     expect(api.adminAudit).toHaveBeenLastCalledWith('', 2)
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Rodzaj wpisu' }), 'Logowanie')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Entry type' }), 'Signed in')
     expect(api.adminAudit).toHaveBeenLastCalledWith('session.signed_in', 1)
   })
 
@@ -66,7 +66,7 @@ describe('AuditLogPage', () => {
       .mockResolvedValueOnce(pageOf([entry({ details: 'nowy filtr' })]))
     const { user } = renderPage()
 
-    await user.selectOptions(screen.getByRole('combobox'), 'Zmiana wydarzenia')
+    await user.selectOptions(screen.getByRole('combobox'), 'Event changed')
     expect(await screen.findByText('nowy filtr')).toBeInTheDocument()
     await act(async () => { answerFirst(pageOf([entry({ details: 'stary filtr' })])) })
 
@@ -77,8 +77,8 @@ describe('AuditLogPage', () => {
     vi.mocked(api.adminAudit).mockResolvedValueOnce(pageOf([])).mockRejectedValueOnce(new ApiError(403, { title: 'Forbidden' }))
     const { user } = renderPage()
 
-    expect(await screen.findByText('Brak wpisów.')).toBeInTheDocument()
-    await user.selectOptions(screen.getByRole('combobox'), 'Logowanie')
-    expect(await screen.findByRole('alert')).toHaveTextContent('Dziennik jest dostępny tylko dla administratorów.')
+    expect(await screen.findByText('No entries.')).toBeInTheDocument()
+    await user.selectOptions(screen.getByRole('combobox'), 'Signed in')
+    expect(await screen.findByRole('alert')).toHaveTextContent('The audit log is for administrators only.')
   })
 })

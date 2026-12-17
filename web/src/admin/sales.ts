@@ -2,20 +2,20 @@ import { ApiError } from '../api/client'
 import type { DailySales, EventStatus } from '../api/types'
 import { formatDay, pluralize } from '../format'
 
-export const seatsLabel = (count: number) => `${count} ${pluralize(count, ['miejsce', 'miejsca', 'miejsc'])}`
+export const seatsLabel = (count: number) => `${count} ${pluralize(count, ['seat', 'seats'])}`
 
 /** Status badge of an event in the sales views; a scheduled event that already started counts as past. */
 export function eventBadge(status: EventStatus, startsAt: string, now = Date.now()): { label: string; className: string } {
-  if (status === 'Cancelled') return { label: 'Odwołane', className: 'badge danger' }
+  if (status === 'Cancelled') return { label: 'Cancelled', className: 'badge danger' }
   return Date.parse(startsAt) <= now
-    ? { label: 'Odbyło się', className: 'badge sold' }
-    : { label: 'Zaplanowane', className: 'badge' }
+    ? { label: 'Took place', className: 'badge sold' }
+    : { label: 'Scheduled', className: 'badge' }
 }
 
-/** The API answers in English - the two errors an admin can expect here get a Polish message. */
+/** The API answers in English - the two errors an admin can expect here get a friendlier message. */
 export function salesErrorMessage(error: unknown): string {
-  if (error instanceof ApiError && error.status === 403) return 'Raporty sprzedaży są dostępne tylko dla administratorów.'
-  if (error instanceof ApiError && error.status === 404) return 'Nie znaleziono wydarzenia.'
+  if (error instanceof ApiError && error.status === 403) return 'Sales reports are for administrators only.'
+  if (error instanceof ApiError && error.status === 404) return 'Event not found.'
   return (error as Error).message
 }
 
@@ -59,10 +59,10 @@ export function chartDays(days: DailySales[]): ChartDay[] {
 /** Text alternative of the daily chart (`days` must not be empty): total, period and the best day. */
 export function dailySalesSummary(days: DailySales[]): string {
   const total = days.reduce((sum, d) => sum + d.seats, 0)
-  if (days.length === 1) return `Sprzedaż dzienna: ${seatsLabel(total)}, ${formatDay(days[0].date)}.`
+  if (days.length === 1) return `Daily sales: ${seatsLabel(total)}, ${formatDay(days[0].date)}.`
 
   const best = days.reduce((top, d) => (d.seats > top.seats ? d : top))
-  return `Sprzedaż dzienna: ${seatsLabel(total)} w ${days.length} dniach, `
-    + `od ${formatDay(days[0].date)} do ${formatDay(days[days.length - 1].date)}. `
-    + `Najlepszy dzień: ${formatDay(best.date)} (${seatsLabel(best.seats)}).`
+  return `Daily sales: ${seatsLabel(total)} over ${days.length} days, `
+    + `from ${formatDay(days[0].date)} to ${formatDay(days[days.length - 1].date)}. `
+    + `Best day: ${formatDay(best.date)} (${seatsLabel(best.seats)}).`
 }

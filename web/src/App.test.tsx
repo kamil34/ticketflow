@@ -17,13 +17,13 @@ describe('admin route guard', () => {
 
   it('shows the admin link and page to admins', () => {
     renderWithProviders(<App />, { route: '/admin/events/new', path: '*', authUser: admin })
-    expect(screen.getByRole('link', { name: 'Nowe wydarzenie' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Nowe wydarzenie' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'New event' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'New event' })).toBeInTheDocument()
   })
 
   it('hides the admin page from customers and anonymous users', () => {
     const { unmount } = renderWithProviders(<App />, { route: '/admin/events/new', path: '*', authUser: customer })
-    expect(screen.queryByRole('link', { name: 'Nowe wydarzenie' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'New event' })).not.toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/)
     unmount()
 
@@ -33,14 +33,14 @@ describe('admin route guard', () => {
 
   it('shows the sales link and report to admins only', async () => {
     const { unmount } = renderWithProviders(<App />, { route: '/admin/sales', path: '*', authUser: admin })
-    expect(screen.getByRole('link', { name: 'Sprzedaż' })).toHaveAttribute('href', '/admin/sales')
-    expect(screen.getByRole('heading', { level: 1, name: 'Sprzedaż' })).toBeInTheDocument()
-    expect(await screen.findByText(/^Brak nadchodzących wydarzeń/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sales' })).toHaveAttribute('href', '/admin/sales')
+    expect(screen.getByRole('heading', { level: 1, name: 'Sales' })).toBeInTheDocument()
+    expect(await screen.findByText(/^No upcoming events/)).toBeInTheDocument()
     unmount()
 
     for (const route of ['/admin/sales', '/admin/sales/e1']) {
       const view = renderWithProviders(<App />, { route, path: '*', authUser: customer })
-      expect(screen.queryByRole('link', { name: 'Sprzedaż' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Sales' })).not.toBeInTheDocument()
       expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/)
       view.unmount()
     }
@@ -51,11 +51,11 @@ describe('admin route guard', () => {
 describe('password reset routes', () => {
   it('are public', () => {
     const { unmount } = renderWithProviders(<App />, { route: '/forgot-password', path: '*' })
-    expect(screen.getByRole('heading', { name: 'Nie pamiętasz hasła?' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Forgot your password?' })).toBeInTheDocument()
     unmount()
 
     renderWithProviders(<App />, { route: '/reset-password?token=t', path: '*' })
-    expect(screen.getByRole('heading', { name: 'Zmiana hasła' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Change password' })).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/reset-password')
   })
 })
@@ -67,14 +67,14 @@ describe('account page', () => {
 
   it('is linked from the nav and shown to signed-in users', () => {
     renderWithProviders(<App />, { route: '/account', path: '*', authUser: customer })
-    expect(screen.getByRole('link', { name: 'Moje konto' })).toHaveAttribute('href', '/account')
-    expect(screen.getByRole('heading', { level: 1, name: 'Moje konto' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'My account' })).toHaveAttribute('href', '/account')
+    expect(screen.getByRole('heading', { level: 1, name: 'My account' })).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/account')
   })
 
   it('hides the link from anonymous users and sends them to the login page', () => {
     const { unmount } = renderWithProviders(<App />, { route: '/', path: '*' })
-    expect(screen.queryByRole('link', { name: 'Moje konto' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'My account' })).not.toBeInTheDocument()
     unmount()
 
     renderWithProviders(<App />, { route: '/account', path: '*' })
@@ -90,13 +90,13 @@ describe('my tickets page', () => {
 
   it('is linked from the nav and shown to signed-in users', async () => {
     renderWithProviders(<App />, { route: '/tickets', path: '*', authUser: customer })
-    expect(screen.getByRole('link', { name: 'Moje bilety' })).toHaveAttribute('href', '/tickets')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Moje bilety' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'My tickets' })).toHaveAttribute('href', '/tickets')
+    expect(await screen.findByRole('heading', { level: 1, name: 'My tickets' })).toBeInTheDocument()
   })
 
   it('hides the link from anonymous users and sends them to the login page', () => {
     const { unmount } = renderWithProviders(<App />, { route: '/', path: '*' })
-    expect(screen.queryByRole('link', { name: 'Moje bilety' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'My tickets' })).not.toBeInTheDocument()
     unmount()
 
     renderWithProviders(<App />, { route: '/tickets', path: '*' })
@@ -114,7 +114,7 @@ describe('page structure and focus', () => {
     const { user } = renderWithProviders(<App />, { route: '/', path: '*', authUser: customer })
 
     await user.tab()
-    const skip = screen.getByRole('link', { name: 'Przejdź do treści' })
+    const skip = screen.getByRole('link', { name: 'Skip to content' })
     expect(skip).toHaveFocus()
     await user.keyboard('{Enter}')
 
@@ -126,20 +126,20 @@ describe('page structure and focus', () => {
     renderWithProviders(<App />, { route: '/tickets', path: '*', authUser: customer })
 
     expect(screen.getByRole('banner')).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: 'Główna nawigacja' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Moje bilety' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'My tickets' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'TicketFlow' })).toHaveAttribute('href', '/') // emoji hidden from the name
   })
 
   it('moves focus to the main content and updates the title after navigating', async () => {
     const { user } = renderWithProviders(<App />, { route: '/', path: '*', authUser: customer })
     expect(screen.getByRole('main')).not.toHaveFocus() // not on the first load
-    expect(document.title).toBe('Wydarzenia · TicketFlow')
+    expect(document.title).toBe('Events · TicketFlow')
 
-    await user.click(screen.getByRole('link', { name: 'Moje bilety' }))
+    await user.click(screen.getByRole('link', { name: 'My tickets' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Moje bilety' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'My tickets' })).toBeInTheDocument()
     expect(screen.getByRole('main')).toHaveFocus()
-    expect(document.title).toBe('Moje bilety · TicketFlow')
+    expect(document.title).toBe('My tickets · TicketFlow')
   })
 })

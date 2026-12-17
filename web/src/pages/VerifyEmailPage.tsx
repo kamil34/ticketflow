@@ -13,7 +13,7 @@ export default function VerifyEmailPage() {
   const [status, setStatus] = useState<'ready' | 'done' | 'invalid-token'>(token ? 'ready' : 'invalid-token')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  useDocumentTitle('Potwierdzenie adresu')
+  useDocumentTitle('Confirm address')
   // The button disappears after the click - focus moves to the outcome message instead of falling to <body>.
   const outcomeRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (busy) return; outcomeRef.current?.focus() }, [status, busy])
@@ -38,26 +38,26 @@ export default function VerifyEmailPage() {
 
   return (
     <section className="auth card">
-      <h1>Potwierdzenie adresu</h1>
+      <h1>Confirm address</h1>
       {(status === 'done' || alreadyDone) && (
         <>
-          <p className="alert info" role="status" ref={outcomeRef} tabIndex={-1}>Adres {user.email} jest potwierdzony.</p>
-          <Link to="/account">Moje konto</Link>
+          <p className="alert info" role="status" ref={outcomeRef} tabIndex={-1}>Address {user.email} is confirmed.</p>
+          <Link to="/account">My account</Link>
         </>
       )}
       {status === 'invalid-token' && !alreadyDone && (
         <>
           <p className="alert error" role="alert" ref={outcomeRef} tabIndex={-1}>
-            Link jest nieprawidłowy, wygasł albo dotyczy innego konta. Jesteś zalogowany jako {user.email}.
+            The link is invalid, has expired or belongs to another account. You’re signed in as {user.email}.
           </p>
-          <Link to="/account">Wyślij nowy link z „Moje konto”</Link>
+          <Link to="/account">Send a new link from "My account"</Link>
         </>
       )}
       {status === 'ready' && !alreadyDone && (
         <>
-          <p>Potwierdź, że {user.email} to Twój adres.</p>
+          <p>Confirm that {user.email} is your address.</p>
           {error && <p className="alert error" role="alert">{error}</p>}
-          <button className="primary" onClick={confirm} disabled={busy}>{busy ? 'Potwierdzanie…' : 'Potwierdź adres'}</button>
+          <button className="primary" onClick={confirm} disabled={busy}>{busy ? 'Confirming…' : 'Confirm address'}</button>
         </>
       )}
     </section>

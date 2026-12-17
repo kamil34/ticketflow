@@ -10,15 +10,13 @@ describe('format', () => {
     expect(formatShare(0, 0)).toBeNull()
   })
 
-  it('picks the Polish plural form', () => {
-    const seats = (n: number) => `${n} ${pluralize(n, ['miejsce', 'miejsca', 'miejsc'])}`
-    expect([0, 1, 2, 4, 5, 12, 22, 25].map(seats)).toEqual([
-      '0 miejsc', '1 miejsce', '2 miejsca', '4 miejsca', '5 miejsc', '12 miejsc', '22 miejsca', '25 miejsc',
-    ])
+  it('picks the English plural form', () => {
+    const seats = (n: number) => `${n} ${pluralize(n, ['seat', 'seats'])}`
+    expect([0, 1, 2, 21].map(seats)).toEqual(['0 seats', '1 seat', '2 seats', '21 seats'])
   })
 
   it('formats calendar days', () => {
-    expect(formatDay('2026-11-01')).toBe('1 lis 2026')
-    expect(formatShortDay('2026-11-01')).toBe('1 lis')
+    expect(formatDay('2026-11-01')).toBe('1 Nov 2026')
+    expect(formatShortDay('2026-11-01')).toBe('1 Nov')
   })
 })

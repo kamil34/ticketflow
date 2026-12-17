@@ -45,11 +45,11 @@ public sealed class DbSeeder(
 
             AddUser(DemoEmail, "Demo User", UserRole.Customer, DemoPassword, now);
 
-            AddEvent("Symfonia Nowego Swiata", "Filharmonia Narodowa, Warszawa", now.AddDays(14),
+            AddEvent("New World Symphony", "National Philharmonic, Warsaw", now.AddDays(14),
                 [new("A", 12, 249m), new("B", 14, 199m), new("C", 14, 199m), new("D", 16, 149m), new("E", 16, 99m)], now);
-            AddEvent(".NET Conf Poland - afterparty", "Klub Hydrozagadka, Warszawa", now.AddDays(30),
+            AddEvent(".NET Conf Poland - afterparty", "Hydrozagadka Club, Warsaw", now.AddDays(30),
                 [new("A", 10, 59m), new("B", 10, 59m), new("C", 10, 39m)], now);
-            AddEvent("Stand-up: Koniec Sprintu", "Teatr Capitol, Wroclaw", now.AddDays(45),
+            AddEvent("Stand-up: End of the Sprint", "Capitol Theatre, Wrocław", now.AddDays(45),
                 [new("A", 8, 129m), new("B", 10, 109m), new("C", 12, 89m), new("D", 12, 89m)], now);
             logger.LogInformation("Seeding demo data: {Admin} / {Demo}", AdminEmail, DemoEmail);
         }

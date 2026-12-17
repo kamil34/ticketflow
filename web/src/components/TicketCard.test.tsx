@@ -18,7 +18,7 @@ describe('TicketCard', () => {
   it('renders a scannable QR code and the text fallback of the token', () => {
     render(<TicketCard ticket={ticket} eventTitle="Koncert" eventStartsAt="2026-11-20T19:00:00Z" />)
 
-    const qr = screen.getByRole('img', { name: 'Kod QR biletu A3' })
+    const qr = screen.getByRole('img', { name: 'QR code of ticket A3' })
     expect(qr.querySelector('path')?.getAttribute('d')).toMatch(/^M\d+ \d+h1v1h-1z/)
     expect(screen.getByText(ticket.qrToken)).toBeInTheDocument()
     expect(screen.queryByText(/Wykorzystany/)).not.toBeInTheDocument()
@@ -33,27 +33,27 @@ describe('TicketCard', () => {
   it('shows a passed-on ticket without the QR code', () => {
     render(<TicketCard ticket={{ ...ticket, qrToken: '', transferredAt: '2026-11-10T12:00:00Z' }} eventTitle="Koncert" eventStartsAt="2026-11-20T19:00:00Z" />)
 
-    expect(screen.getByText(/^Przekazany /)).toBeInTheDocument()
-    expect(screen.queryByRole('img', { name: /Kod QR/ })).not.toBeInTheDocument()
-    expect(screen.queryByText(/Kod tekstowy/)).not.toBeInTheDocument()
+    expect(screen.getByText(/^Passed on /)).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /QR code/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Text code/)).not.toBeInTheDocument()
   })
 
   it('hides the QR code of a ticket for a cancelled event and shows who passed the ticket on', () => {
     render(<TicketCard ticket={ticket} eventTitle="Koncert" eventStartsAt="2026-11-20T19:00:00Z" receivedFrom="Anna" eventCancelled />)
 
-    expect(screen.getByText('Wydarzenie odwołane')).toBeInTheDocument()
-    expect(screen.getByText('Od: Anna')).toBeInTheDocument()
-    expect(screen.queryByRole('img', { name: /Kod QR/ })).not.toBeInTheDocument()
+    expect(screen.getByText('Event cancelled')).toBeInTheDocument()
+    expect(screen.getByText('From: Anna')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /QR code/ })).not.toBeInTheDocument()
   })
 
   it('offers "add to calendar" on a valid, unused ticket only', () => {
     const { rerender } = render(<TicketCard ticketId="t1" ticket={ticket} eventTitle="Koncert" eventStartsAt="2026-11-20T19:00:00Z" />)
-    expect(screen.getByRole('button', { name: 'Dodaj do kalendarza: bilet A3' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add to calendar: ticket A3' })).toBeInTheDocument()
 
     rerender(<TicketCard ticketId="t1" ticket={{ ...ticket, checkedInAt: '2026-11-20T18:00:00Z' }} eventTitle="Koncert" eventStartsAt="2026-11-20T19:00:00Z" />)
-    expect(screen.queryByRole('button', { name: /Dodaj do kalendarza/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add to calendar/ })).not.toBeInTheDocument()
 
     rerender(<TicketCard ticketId="t1" ticket={{ ...ticket, transferredAt: '2026-11-19T10:00:00Z', qrToken: '' }} eventTitle="Koncert" eventStartsAt="2026-11-20T19:00:00Z" />)
-    expect(screen.queryByRole('button', { name: /Dodaj do kalendarza/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add to calendar/ })).not.toBeInTheDocument()
   })
 })

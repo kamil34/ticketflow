@@ -11,7 +11,7 @@ export default function EventsPage() {
   const [result, setResult] = useState<PagedResult<EventSummary> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const events = result?.items ?? null
-  useDocumentTitle('Wydarzenia')
+  useDocumentTitle('Events')
 
   useEffect(() => {
     // Debounce typing so we do not fire a request per keystroke.
@@ -31,18 +31,18 @@ export default function EventsPage() {
   return (
     <section>
       <div className="page-header">
-        <h1>Nadchodzące wydarzenia</h1>
-        <input type="search" placeholder="Szukaj po nazwie lub miejscu…" value={search}
-          onChange={e => changeSearch(e.target.value)} aria-label="Szukaj wydarzeń" />
+        <h1>Upcoming events</h1>
+        <input type="search" placeholder="Search by name or venue…" value={search}
+          onChange={e => changeSearch(e.target.value)} aria-label="Search events" />
       </div>
       {/* Results change while typing / paging without a page load - announce the count politely (WCAG 4.1.3). */}
       <p className="sr-only" role="status">
-        {result && `Znaleziono ${result.totalCount} ${pluralize(result.totalCount, ['wydarzenie', 'wydarzenia', 'wydarzeń'])}`
-          + (result.totalPages > 1 ? `, strona ${result.page} z ${result.totalPages}` : '')}
+        {result && `Found ${result.totalCount} ${pluralize(result.totalCount, ['event', 'events'])}`
+          + (result.totalPages > 1 ? `, page ${result.page} of ${result.totalPages}` : '')}
       </p>
       {error && <p className="alert error" role="alert">{error}</p>}
-      {!events && !error && <p className="muted">Ładowanie…</p>}
-      {events?.length === 0 && <p className="muted">Brak wydarzeń.</p>}
+      {!events && !error && <p className="muted">Loading…</p>}
+      {events?.length === 0 && <p className="muted">No events.</p>}
       <div className="grid">
         {events?.map(e => (
           <Link key={e.id} to={`/events/${e.id}`} className="card event-card">
@@ -50,19 +50,19 @@ export default function EventsPage() {
             <p className="muted">{e.venue}</p>
             <p>{formatDate(e.startsAt)}</p>
             <div className="event-card-footer">
-              <span>od {formatMoney(e.minPrice)}</span>
+              <span>from {formatMoney(e.minPrice)}</span>
               <span className={e.availableSeats === 0 ? 'badge sold' : 'badge'}>
-                {e.availableSeats === 0 ? 'Wyprzedane' : `${e.availableSeats}/${e.totalSeats} wolnych`}
+                {e.availableSeats === 0 ? 'Sold out' : `${e.availableSeats}/${e.totalSeats} free`}
               </span>
             </div>
           </Link>
         ))}
       </div>
       {result && result.totalPages > 1 && (
-        <nav className="pager" aria-label="Strony wydarzeń">
-          <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Poprzednia</button>
-          <span className="muted">Strona {result.page} z {result.totalPages}</span>
-          <button disabled={page >= result.totalPages} onClick={() => setPage(p => p + 1)}>Następna →</button>
+        <nav className="pager" aria-label="Event pages">
+          <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Previous</button>
+          <span className="muted">Page {result.page} of {result.totalPages}</span>
+          <button disabled={page >= result.totalPages} onClick={() => setPage(p => p + 1)}>Next →</button>
         </nav>
       )}
     </section>

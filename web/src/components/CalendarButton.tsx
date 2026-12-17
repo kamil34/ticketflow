@@ -12,7 +12,7 @@ export default function CalendarButton({ ticketId, seatLabel }: { ticketId: stri
     try {
       await api.downloadTicketCalendar(ticketId)
     } catch (e) {
-      setError((e as Error).message || 'Nie udało się pobrać pliku kalendarza.')
+      setError((e as Error).message || 'Couldn’t download the calendar file.')
     } finally {
       setBusy(false)
     }
@@ -20,8 +20,8 @@ export default function CalendarButton({ ticketId, seatLabel }: { ticketId: stri
 
   return (
     <>
-      <button type="button" className="link" disabled={busy} onClick={download} aria-label={`Dodaj do kalendarza: bilet ${seatLabel}`}>
-        {busy ? 'Pobieranie…' : 'Dodaj do kalendarza'}
+      <button type="button" className="link" disabled={busy} onClick={download} aria-label={`Add to calendar: ticket ${seatLabel}`}>
+        {busy ? 'Downloading…' : 'Add to calendar'}
       </button>
       {error && <p className="alert error" role="alert">{error}</p>}
     </>

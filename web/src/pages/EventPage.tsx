@@ -17,15 +17,15 @@ const ANNOUNCE_BATCH_MS = 1500
 /** Longer lists are announced as a count. */
 const ANNOUNCE_MAX_LABELS = 6
 
-const STATUS_NAME: Record<Seat['status'], string> = { Available: 'wolne', Held: 'zarezerwowane', Sold: 'sprzedane' }
+const STATUS_NAME: Record<Seat['status'], string> = { Available: 'free', Held: 'reserved', Sold: 'sold' }
 
 const seatLabel = (s: Seat) => `${s.row}${s.number}`
 
 /** Accessible name of a seat button: row, number, price and status - the visible "1" alone says nothing. */
 const seatName = (s: Seat, selected: boolean) =>
-  `Rząd ${s.row}, miejsce ${s.number}, ${formatMoney(s.price)}, ${selected ? 'wybrane' : STATUS_NAME[s.status]}`
+  `Row ${s.row}, seat ${s.number}, ${formatMoney(s.price)}, ${selected ? 'selected' : STATUS_NAME[s.status]}`
 
-const listSeats = (labels: string[]) => labels.length > ANNOUNCE_MAX_LABELS ? `${labels.length} miejsc` : labels.join(', ')
+const listSeats = (labels: string[]) => labels.length > ANNOUNCE_MAX_LABELS ? `${labels.length} seats` : labels.join(', ')
 
 /** Pending live-region message parts, keyed by what happened to the seats. */
 interface SeatNews {
@@ -37,9 +37,9 @@ const noNews = (): SeatNews => ({ lost: [], taken: [], freed: [] })
 
 function describeNews({ lost, taken, freed }: SeatNews) {
   const parts: string[] = []
-  if (lost.length) parts.push(`Ktoś inny zajął wybrane przez Ciebie miejsca: ${listSeats(lost)} - usunięto je z wyboru.`)
-  if (taken.length) parts.push(`Zajęte przez innych: ${listSeats(taken)}.`)
-  if (freed.length) parts.push(`Zwolnione: ${listSeats(freed)}.`)
+  if (lost.length) parts.push(`Someone else took seats you had chosen: ${listSeats(lost)} - they were removed from your choice.`)
+  if (taken.length) parts.push(`Taken by others: ${listSeats(taken)}.`)
+  if (freed.length) parts.push(`Released: ${listSeats(freed)}.`)
   return parts.join(' ')
 }
 
@@ -87,7 +87,7 @@ export default function EventPage() {
     pendingFocus.current = null
   })
 
-  useDocumentTitle(map?.title ?? 'Wydarzenie')
+  useDocumentTitle(map?.title ?? 'Event')
 
   // Several loads can overlap (initial load, hub subscribed, reconnect) - only the newest one may win.
   const latestLoad = useRef(0)
@@ -177,7 +177,7 @@ export default function EventPage() {
   const toggle = (seat: Seat) => {
     if (seat.status !== 'Available' || cancelled) return
     if (!selected.has(seat.id) && selected.size >= MAX_SEATS) {
-      setAnnouncement(`Możesz wybrać maksymalnie ${MAX_SEATS} miejsc.`)
+      setAnnouncement(`You can choose at most ${MAX_SEATS} seats.`)
       return
     }
     setSelected(sel => {
@@ -199,7 +199,7 @@ export default function EventPage() {
       await api.reserve(eventId, [...selected])
       navigate('/reservations')
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 409 ? `Ktoś był szybszy: ${e.message}` : (e as Error).message)
+      setError(e instanceof ApiError && e.status === 409 ? `Someone was faster: ${e.message}` : (e as Error).message)
       setSelected(new Set())
       await loadMap()
     } finally {
@@ -263,7 +263,7 @@ export default function EventPage() {
       await loadMap()
     } catch (e) {
       setError(e instanceof ApiError && e.problem.code === CONCURRENT_UPDATE
-        ? 'Wydarzenie zmienił w międzyczasie ktoś inny - sprawdź aktualne dane i spróbuj ponownie.'
+        ? 'Someone else changed the event meanwhile - check the current details and try again.'
         : (e as Error).message)
       // E.g. cancelled, already started or changed by another admin (409) - show the event as it is now.
       if (e instanceof ApiError && e.status === 409) void loadMap()
@@ -302,7 +302,7 @@ export default function EventPage() {
     seatRefs.current.get(next.id)?.focus()
   }
 
-  if (!map) return error ? <p className="alert error" role="alert">{error}</p> : <p className="muted">Ładowanie…</p>
+  if (!map) return error ? <p className="alert error" role="alert">{error}</p> : <p className="muted">Loading…</p>
 
   return (
     <section>
@@ -310,9 +310,9 @@ export default function EventPage() {
       <p className="muted">{map.venue} · {formatDate(map.startsAt)}</p>
       {cancelled && (
         <div className="card event-cancelled" role="alert" ref={cancelledBannerRef} tabIndex={-1}>
-          <h2>Wydarzenie odwołane</h2>
-          {map.cancellationReason && <p>Powód: {map.cancellationReason}</p>}
-          <p className="muted">Rezerwacja nie jest już możliwa. Opłacone bilety tracą ważność, a pieniądze wracają do kupujących.</p>
+          <h2>Event cancelled</h2>
+          {map.cancellationReason && <p>Reason: {map.cancellationReason}</p>}
+          <p className="muted">Reservations are closed. Paid tickets are no longer valid and buyers get their money back.</p>
         </div>
       )}
       {offer && !cancelled && <OfferBanner offer={offer} onClose={() => setOffer(null)} />}
@@ -321,47 +321,47 @@ export default function EventPage() {
       {isAdmin && !cancelled && (
         <div className="admin-cancel">
           {editDraft ? (
-            <form className="card" aria-label="Edycja wydarzenia" onSubmit={saveEvent}>
+            <form className="card" aria-label="Edit event" onSubmit={saveEvent}>
               <label>
-                Nazwa
+                Name
                 <input value={editDraft.title} maxLength={TITLE_MAX_LENGTH} disabled={saving} required autoFocus
                   onChange={e => setEditDraft(d => d && { ...d, title: e.target.value })} />
               </label>
               <label>
-                Miejsce
+                Venue
                 <input value={editDraft.venue} maxLength={VENUE_MAX_LENGTH} disabled={saving} required
                   onChange={e => setEditDraft(d => d && { ...d, venue: e.target.value })} />
               </label>
               <label>
-                Data i godzina
+                Date and time
                 <input type="datetime-local" value={editDraft.startsAt} disabled={saving} required
                   onChange={e => setEditDraft(d => d && { ...d, startsAt: e.target.value })} />
               </label>
-              <p className="muted">Zmiana daty lub miejsca wyśle e-mail do osób z opłaconymi biletami.</p>
+              <p className="muted">Changing the date or venue e-mails everyone with paid tickets.</p>
               <div className="actions">
                 <button type="submit" className="primary" disabled={!editChanged || !editValid || saving}>
-                  {saving ? 'Zapisuję…' : 'Zapisz zmiany'}
+                  {saving ? 'Saving…' : 'Save changes'}
                 </button>
-                <button type="button" disabled={saving} onClick={closeEditForm}>Anuluj</button>
+                <button type="button" disabled={saving} onClick={closeEditForm}>Cancel</button>
               </div>
             </form>
           ) : !cancelFormOpen ? (
             <div className="actions">
-              <button ref={editButtonRef} onClick={openEditForm}>Edytuj wydarzenie</button>
-              <button ref={cancelButtonRef} className="danger" onClick={() => setCancelFormOpen(true)}>Odwołaj wydarzenie</button>
+              <button ref={editButtonRef} onClick={openEditForm}>Edit event</button>
+              <button ref={cancelButtonRef} className="danger" onClick={() => setCancelFormOpen(true)}>Cancel event</button>
             </div>
           ) : (
-            <form className="card" aria-label="Odwołanie wydarzenia" onSubmit={submitCancel}>
+            <form className="card" aria-label="Cancel event" onSubmit={submitCancel}>
               <label>
-                Powód odwołania (zobaczą go kupujący)
+                Reason for cancelling (buyers will see it)
                 <textarea value={cancelReason} maxLength={500} rows={3} disabled={cancelling} required autoFocus
                   onChange={e => setCancelReason(e.target.value)} />
               </label>
               <div className="actions">
                 <button type="submit" className="danger" disabled={!cancelReason.trim() || cancelling}>
-                  {cancelling ? 'Odwołuję…' : 'Potwierdź odwołanie'}
+                  {cancelling ? 'Cancelling…' : 'Confirm cancellation'}
                 </button>
-                <button type="button" disabled={cancelling} onClick={closeCancelForm}>Anuluj</button>
+                <button type="button" disabled={cancelling} onClick={closeCancelForm}>Cancel</button>
               </div>
             </form>
           )}
@@ -370,13 +370,13 @@ export default function EventPage() {
 
       <div className="stage" aria-hidden="true">SCENA</div>
       <p id={helpId} className="sr-only">
-        Scena jest na górze mapy. Strzałki przenoszą między miejscami, spacja lub Enter wybiera miejsce.
-        Możesz wybrać do {MAX_SEATS} miejsc.
+        The stage is at the top of the map. Arrow keys move between seats, Space or Enter picks a seat.
+        You can choose up to {MAX_SEATS} seats.
       </p>
       {/* Unavailable seats stay focusable (aria-disabled, not disabled), so arrow keys reach and announce them. */}
-      <div className="seat-map" role="grid" aria-label="Mapa miejsc" aria-describedby={helpId}>
+      <div className="seat-map" role="grid" aria-label="Seat map" aria-describedby={helpId}>
         {rows.map(([row, seats], rowIndex) => (
-          <div key={row} className="seat-row" role="row" aria-label={`Rząd ${row}`}>
+          <div key={row} className="seat-row" role="row" aria-label={`Row ${row}`}>
             <span className="row-label" aria-hidden="true">{row}</span>
             {seats.map((seat, colIndex) => {
               const isSelected = selected.has(seat.id)
@@ -404,23 +404,23 @@ export default function EventPage() {
       <p className="sr-only" role="status">{announcement}</p>
 
       <div className="legend" aria-hidden="true">
-        <span><i className="seat available" /> wolne</span>
-        <span><i className="seat selected" /> wybrane</span>
-        <span><i className="seat held" /> zarezerwowane</span>
-        <span><i className="seat sold" /> sprzedane</span>
+        <span><i className="seat available" /> free</span>
+        <span><i className="seat selected" /> selected</span>
+        <span><i className="seat held" /> reserved</span>
+        <span><i className="seat sold" /> sold</span>
       </div>
 
       {error && <p className="alert error" role="alert">{error}</p>}
 
       {!cancelled && <div className="summary card">
         <div>
-          <strong>{selectedSeats.length ? selectedSeats.map(seatLabel).join(', ') : 'Wybierz miejsca'}</strong>
-          <p className="muted">Maks. {MAX_SEATS} miejsc · miejsca są trzymane przez 10 minut</p>
+          <strong>{selectedSeats.length ? selectedSeats.map(seatLabel).join(', ') : 'Choose seats'}</strong>
+          <p className="muted">Max {MAX_SEATS} seats · seats are held for 10 minutes</p>
         </div>
         <div className="summary-actions">
           <span className="total">{formatMoney(total)}</span>
           <button className="primary" disabled={!selected.size || busy} onClick={reserve}>
-            {busy ? 'Rezerwuję…' : 'Zarezerwuj'}
+            {busy ? 'Reserving…' : 'Reserve'}
           </button>
         </div>
       </div>}

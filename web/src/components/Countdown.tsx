@@ -24,11 +24,11 @@ export default function Countdown({ until, onElapsed }: { until: string; onElaps
   return (
     <>
       <span className={urgent ? 'countdown urgent' : 'countdown'} role="timer"
-        aria-label={`Czas na płatność: ${Math.floor(remaining / 60)} min ${remaining % 60} s`}>
+        aria-label={`Time left to pay: ${Math.floor(remaining / 60)} min ${remaining % 60} s`}>
         ⏱ {mm}:{ss}
       </span>
       <span className="sr-only" role="status">
-        {urgent && remaining > 0 ? 'Została mniej niż minuta na płatność.' : ''}
+        {urgent && remaining > 0 ? 'Less than a minute left to pay.' : ''}
       </span>
     </>
   )

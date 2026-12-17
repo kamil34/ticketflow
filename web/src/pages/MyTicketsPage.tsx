@@ -13,7 +13,7 @@ export default function MyTicketsPage() {
   const [error, setError] = useState<string | null>(null)
   // The passed-on ticket (and the focused form) disappears - say what happened (WCAG 4.1.3).
   const [announcement, setAnnouncement] = useState('')
-  useDocumentTitle('Moje bilety')
+  useDocumentTitle('My tickets')
 
   const load = useCallback(() => {
     api.myTickets().then(setTickets).catch((e: Error) => setError(e.message))
@@ -22,20 +22,20 @@ export default function MyTicketsPage() {
   useEffect(load, [load])
 
   const transferred = (seatLabel: string) => {
-    setAnnouncement(`Bilet ${seatLabel} został przekazany.`)
+    setAnnouncement(`Ticket ${seatLabel} was passed on.`)
     load()
   }
 
   const groups = useMemo(() => groupByEvent(tickets ?? []), [tickets])
 
-  if (!tickets) return error ? <p className="alert error" role="alert">{error}</p> : <p className="muted">Ładowanie…</p>
+  if (!tickets) return error ? <p className="alert error" role="alert">{error}</p> : <p className="muted">Loading…</p>
 
   return (
     <section>
-      <h1>Moje bilety</h1>
+      <h1>My tickets</h1>
       <p className="sr-only" role="status">{announcement}</p>
       {tickets.length === 0 && (
-        <p className="muted">Nie masz aktywnych biletów. <Link to="/">Przeglądaj wydarzenia</Link></p>
+        <p className="muted">You don’t have any active tickets. <Link to="/">Browse events</Link></p>
       )}
       <div className="stack">
         {groups.map(g => (
@@ -45,9 +45,9 @@ export default function MyTicketsPage() {
                 <h2><Link to={`/events/${g.eventId}`}>{g.title}</Link></h2>
                 <p className="muted">{formatDate(g.startsAt)} · {g.venue}</p>
               </div>
-              {g.cancelled && <span className="badge status-cancelled">Odwołane</span>}
+              {g.cancelled && <span className="badge status-cancelled">Cancelled</span>}
             </header>
-            {g.cancelled && <p className="alert error">Wydarzenie zostało odwołane - te bilety są nieważne.</p>}
+            {g.cancelled && <p className="alert error">The event was cancelled - these tickets are no longer valid.</p>}
             <ul className="tickets">
               {g.tickets.map(t => (
                 <TicketCard

@@ -3,12 +3,12 @@ import { expect, seat, seatMap, test } from '../fixtures/test'
 test.describe('Browsing events', () => {
   test('lists events, filters by name and venue, opens the seat map', async ({ page, event }) => {
     await page.goto('/')
-    await expect(page.getByRole('heading', { level: 1, name: 'Nadchodzące wydarzenia' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Upcoming events' })).toBeVisible()
 
     const cards = page.getByRole('link').filter({ has: page.getByRole('heading', { level: 2 }) })
     await expect(cards.first()).toBeVisible()
 
-    const search = page.getByPlaceholder('Szukaj po nazwie lub miejscu…')
+    const search = page.getByPlaceholder('Search by name or venue…')
 
     await test.step('search by title', async () => {
       await search.fill(event.title)
@@ -16,8 +16,8 @@ test.describe('Browsing events', () => {
       const card = cards.first()
       await expect(card.getByRole('heading', { name: event.title })).toBeVisible()
       await expect(card).toContainText(event.venue)
-      await expect(card).toContainText('8/8 wolnych')
-      await expect(card).toContainText(/od 50,00\s*zł/)
+      await expect(card).toContainText('8/8 free')
+      await expect(card).toContainText(/from PLN\s*50\.00/)
     })
 
     await test.step('search by venue', async () => {
@@ -27,8 +27,8 @@ test.describe('Browsing events', () => {
     })
 
     await test.step('no results', async () => {
-      await search.fill(`brak-takiego-wydarzenia-${Date.now()}`)
-      await expect(page.getByText('Brak wydarzeń.')).toBeVisible()
+      await search.fill(`no-such-event-${Date.now()}`)
+      await expect(page.getByText('No events.')).toBeVisible()
       await expect(cards).toHaveCount(0)
     })
 
@@ -41,9 +41,9 @@ test.describe('Browsing events', () => {
       const seats = seatMap(page).locator('button.seat')
       await expect(seats).toHaveCount(8)
       await expect(seatMap(page).locator('button.seat.available')).toHaveCount(8)
-      await expect(seat(page, 'A1')).toHaveAttribute('title', /^A1 · 50,00\s*zł$/)
-      await expect(page.getByText('Wybierz miejsca')).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Zarezerwuj' })).toBeDisabled()
+      await expect(seat(page, 'A1')).toHaveAttribute('title', /^A1 · PLN\s*50\.00$/)
+      await expect(page.getByText('Choose seats')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Reserve' })).toBeDisabled()
     })
   })
 })

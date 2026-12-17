@@ -60,21 +60,21 @@ export default function App() {
 
   return (
     <>
-      <a href="#main" className="skip-link" onClick={skipToMain}>Przejdź do treści</a>
+      <a href="#main" className="skip-link" onClick={skipToMain}>Skip to content</a>
       <header className="topbar">
         <NavLink to="/" className="brand"><span aria-hidden="true">🎟 </span>TicketFlow</NavLink>
-        <nav aria-label="Główna nawigacja">
-          <NavLink to="/" end>Wydarzenia</NavLink>
-          {user && <NavLink to="/reservations">Moje rezerwacje</NavLink>}
-          {user && <NavLink to="/tickets">Moje bilety</NavLink>}
-          {user?.role === 'Admin' && <NavLink to="/admin/events/new">Nowe wydarzenie</NavLink>}
-          {user?.role === 'Admin' && <NavLink to="/admin/sales">Sprzedaż</NavLink>}
-          {user?.role === 'Admin' && <NavLink to="/admin/audit">Dziennik</NavLink>}
-          {user && GATE_ROLES.includes(user.role) && <NavLink to="/gate">Bramka</NavLink>}
-          {user && <NavLink to="/account">Moje konto</NavLink>}
+        <nav aria-label="Main navigation">
+          <NavLink to="/" end>Events</NavLink>
+          {user && <NavLink to="/reservations">My reservations</NavLink>}
+          {user && <NavLink to="/tickets">My tickets</NavLink>}
+          {user?.role === 'Admin' && <NavLink to="/admin/events/new">New event</NavLink>}
+          {user?.role === 'Admin' && <NavLink to="/admin/sales">Sales</NavLink>}
+          {user?.role === 'Admin' && <NavLink to="/admin/audit">Audit log</NavLink>}
+          {user && GATE_ROLES.includes(user.role) && <NavLink to="/gate">Gate</NavLink>}
+          {user && <NavLink to="/account">My account</NavLink>}
           {user
-            ? <button className="link" onClick={logout}>Wyloguj ({user.displayName})</button>
-            : <NavLink to="/login">Zaloguj</NavLink>}
+            ? <button className="link" onClick={logout}>Sign out ({user.displayName})</button>
+            : <NavLink to="/login">Sign in</NavLink>}
         </nav>
       </header>
       <main id="main" className="container" ref={mainRef} tabIndex={-1}>

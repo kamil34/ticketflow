@@ -21,5 +21,5 @@ const find = (list: [RegExp, string][], text: string) => list.find(([pattern]) =
 /** "Chrome, macOS" - a hint for people, good enough to recognise an own device. The header can say anything. */
 export function describeDevice(userAgent: string | null): string {
   const parts = userAgent ? [find(BROWSERS, userAgent), find(SYSTEMS, userAgent)].filter(Boolean) : []
-  return parts.join(', ') || 'Nieznane urządzenie'
+  return parts.join(', ') || 'Unknown device'
 }

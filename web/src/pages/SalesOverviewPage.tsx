@@ -10,7 +10,7 @@ import { useDocumentTitle } from '../useDocumentTitle'
 export default function SalesOverviewPage() {
   const [items, setItems] = useState<SalesOverviewItem[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  useDocumentTitle('Sprzedaż')
+  useDocumentTitle('Sales')
 
   useEffect(() => {
     api.adminSales().then(setItems).catch((e: unknown) => setError(salesErrorMessage(e)))
@@ -18,11 +18,11 @@ export default function SalesOverviewPage() {
 
   return (
     <section>
-      <h1>Sprzedaż</h1>
-      <p className="muted">Nadchodzące wydarzenia i te z ostatnich 30 dni. Wybierz wydarzenie, aby zobaczyć szczegóły.</p>
+      <h1>Sales</h1>
+      <p className="muted">Upcoming events and those from the last 30 days. Choose an event to see the details.</p>
       {error && <p className="alert error" role="alert">{error}</p>}
-      {!items && !error && <p className="muted">Ładowanie…</p>}
-      {items?.length === 0 && <p className="muted">Brak nadchodzących wydarzeń i wydarzeń z ostatnich 30 dni.</p>}
+      {!items && !error && <p className="muted">Loading…</p>}
+      {items?.length === 0 && <p className="muted">No upcoming events and none from the last 30 days.</p>}
       {items && items.length > 0 && (
         <ul className="sales-list">
           {items.map(item => <SalesRow key={item.eventId} item={item} />)}
@@ -47,19 +47,19 @@ function SalesRow({ item }: { item: SalesOverviewItem }) {
       </div>
       <dl className="sales-stats">
         <div>
-          <dt>Sprzedane</dt>
+          <dt>Sold</dt>
           <dd>
             {item.soldSeats} / {item.totalSeats} <span className="muted small">{formatShare(item.soldSeats, item.totalSeats)}</span>
             <Meter value={item.soldSeats} max={item.totalSeats} />
           </dd>
         </div>
         <div>
-          <dt>Przychód</dt>
+          <dt>Revenue</dt>
           {/* A cancelled event keeps its seats sold, but every payment goes back to the buyer. */}
-          <dd>{formatMoney(item.revenue)}{cancelled && <span className="muted small"> po zwrotach</span>}</dd>
+          <dd>{formatMoney(item.revenue)}{cancelled && <span className="muted small"> after refunds</span>}</dd>
         </div>
         <div>
-          <dt>Wejścia</dt>
+          <dt>Admitted</dt>
           <dd>{item.checkedIn}</dd>
         </div>
       </dl>

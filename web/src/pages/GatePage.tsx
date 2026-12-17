@@ -28,7 +28,7 @@ export default function GatePage() {
   const [error, setError] = useState<string | null>(null)
   const checkingRef = useRef(false)
   const scannerSupported = isScannerSupported()
-  useDocumentTitle('Bramka wejściowa')
+  useDocumentTitle('Entry gate')
 
   useEffect(() => {
     api.checkInEvents()
@@ -87,7 +87,7 @@ export default function GatePage() {
     setManualToken('')
   }
 
-  if (!events) return error ? <p className="alert error" role="alert">{error}</p> : <p className="muted">Ładowanie…</p>
+  if (!events) return error ? <p className="alert error" role="alert">{error}</p> : <p className="muted">Loading…</p>
 
   const selected = events.find(e => e.id === eventId)
   // Never show the previous event's counter while the new one loads.
@@ -95,16 +95,16 @@ export default function GatePage() {
 
   return (
     <section className="gate">
-      <h1>Bramka wejściowa</h1>
+      <h1>Entry gate</h1>
 
       {events.length === 0
-        ? <p className="muted">Brak wydarzeń, na które można teraz wpuszczać.</p>
+        ? <p className="muted">No events to admit people to right now.</p>
         : (
           <label className="gate-event">
-            <span className="small muted">Wydarzenie</span>
+            <span className="small muted">Event</span>
             <select value={eventId} onChange={e => selectEvent(e.target.value)}>
               {events.map(e => (
-                <option key={e.id} value={e.id}>{e.title} · {formatDate(e.startsAt)}{e.isOpen ? '' : ' (zamknięte)'}</option>
+                <option key={e.id} value={e.id}>{e.title} · {formatDate(e.startsAt)}{e.isOpen ? '' : ' (closed)'}</option>
               ))}
             </select>
           </label>
@@ -114,44 +114,44 @@ export default function GatePage() {
         <>
           {/* Not a live region: the poll would repeat the counter every few seconds over the verdicts. */}
           <div className="gate-counter card">
-            <span className="small muted">Wpuszczono</span>
+            <span className="small muted">Admitted</span>
             <strong>{stats ? `${stats.checkedIn} / ${stats.total}` : '–'}</strong>
             {stats && stats.total > 0 && (
-              <progress max={stats.total} value={stats.checkedIn} aria-label="Postęp wpuszczania" />
+              <progress max={stats.total} value={stats.checkedIn} aria-label="Entry progress" />
             )}
             {!selected.isOpen && (
-              <span className="small muted">Wpuszczanie: {formatDate(selected.checkInOpensAt)} – {formatDate(selected.checkInClosesAt)}</span>
+              <span className="small muted">Entry: {formatDate(selected.checkInOpensAt)} – {formatDate(selected.checkInClosesAt)}</span>
             )}
           </div>
 
           {outcome
             ? <CheckInResultPanel outcome={outcome} />
-            : <div className="gate-result idle">{checking ? 'Sprawdzanie…' : 'Gotowe do skanowania'}</div>}
+            : <div className="gate-result idle">{checking ? 'Checking…' : 'Ready to scan'}</div>}
 
           {scannerSupported
             ? (
               <div className="gate-camera">
                 <button type="button" onClick={() => setCameraOn(on => !on)}>
-                  {cameraOn ? 'Wyłącz kamerę' : 'Skanuj kamerą'}
+                  {cameraOn ? 'Turn the camera off' : 'Scan with the camera'}
                 </button>
                 {cameraOn && <QrScanner onScan={token => void verify(token)} paused={checking} />}
               </div>
             )
-            : <p className="small muted">Ta przeglądarka nie obsługuje skanowania kamerą - wklej lub wpisz kod z biletu.</p>}
+            : <p className="small muted">This browser can’t scan with the camera - paste or type the code from the ticket.</p>}
 
           <form className="gate-manual" onSubmit={submitManual}>
-            <label htmlFor="gate-token" className="small muted">Kod biletu</label>
+            <label htmlFor="gate-token" className="small muted">Ticket code</label>
             <div className="gate-manual-row">
               <input
                 id="gate-token"
                 value={manualToken}
                 onChange={e => setManualToken(e.target.value)}
-                placeholder="Wklej kod z biletu"
+                placeholder="Paste the code from the ticket"
                 autoComplete="off"
                 autoCapitalize="off"
                 spellCheck={false}
               />
-              <button className="primary" type="submit" disabled={checking || !manualToken.trim()}>Sprawdź</button>
+              <button className="primary" type="submit" disabled={checking || !manualToken.trim()}>Check</button>
             </div>
           </form>
         </>

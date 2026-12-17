@@ -26,7 +26,7 @@ export default function CreateEventPage() {
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [serverError, setServerError] = useState<Error | null>(null)
-  useDocumentTitle('Nowe wydarzenie')
+  useDocumentTitle('New event')
 
   // A rejected submit moves focus to the first invalid field, so its error is read out (WCAG 3.3.1).
   const formRef = useRef<HTMLFormElement>(null)
@@ -77,46 +77,46 @@ export default function CreateEventPage() {
 
   return (
     <section>
-      <h1>Nowe wydarzenie</h1>
-      <p className="muted">Uzupełnij dane i zdefiniuj rzędy - podgląd sali aktualizuje się na bieżąco. Wszystkie pola są wymagane.</p>
+      <h1>New event</h1>
+      <p className="muted">Fill in the details and define the rows - the hall preview updates as you type. All fields are required.</p>
 
       <form className="admin-form" onSubmit={submit} noValidate ref={formRef}>
         <div className="card form-grid">
-          <Field label="Nazwa" error={shown.title}>
+          <Field label="Name" error={shown.title}>
             <input value={draft.title} onChange={e => setField('title', e.target.value)} maxLength={200} required />
           </Field>
-          <Field label="Miejsce" error={shown.venue}>
+          <Field label="Venue" error={shown.venue}>
             <input value={draft.venue} onChange={e => setField('venue', e.target.value)} maxLength={200} required />
           </Field>
-          <Field label="Data i godzina" error={shown.startsAt}>
+          <Field label="Date and time" error={shown.startsAt}>
             <input type="datetime-local" value={draft.startsAt} onChange={e => setField('startsAt', e.target.value)} required />
           </Field>
         </div>
 
         <div className="card">
           <div className="page-header">
-            <h2>Rzędy</h2>
-            <button type="button" onClick={addRow}>+ Dodaj rząd</button>
+            <h2>Rows</h2>
+            <button type="button" onClick={addRow}>+ Add row</button>
           </div>
-          {draft.rows.length === 0 && <p className="muted">Brak rzędów.</p>}
+          {draft.rows.length === 0 && <p className="muted">No rows.</p>}
           <div className="stack row-list">
             {draft.rows.map((r, i) => {
               const rowErrors = shown.rows[r.key] ?? {}
               return (
                 <fieldset key={r.key} className="row-editor">
-                  <legend className="sr-only">Rząd {i + 1}</legend>
-                  <Field label="Rząd" error={rowErrors.row}>
-                    <input aria-label={`Oznaczenie rzędu ${i + 1}`} value={r.row} onChange={e => setRow(r.key, 'row', e.target.value)} maxLength={5} required />
+                  <legend className="sr-only">Row {i + 1}</legend>
+                  <Field label="Row" error={rowErrors.row}>
+                    <input aria-label={`Label of row ${i + 1}`} value={r.row} onChange={e => setRow(r.key, 'row', e.target.value)} maxLength={5} required />
                   </Field>
-                  <Field label="Liczba miejsc" error={rowErrors.seatCount}>
-                    <input aria-label={`Liczba miejsc w rzędzie ${i + 1}`} type="number" inputMode="numeric" min={1} max={100} value={r.seatCount}
+                  <Field label="Number of seats" error={rowErrors.seatCount}>
+                    <input aria-label={`Seats in row ${i + 1}`} type="number" inputMode="numeric" min={1} max={100} value={r.seatCount}
                       onChange={e => setRow(r.key, 'seatCount', e.target.value)} required />
                   </Field>
-                  <Field label="Cena (zł)" error={rowErrors.price}>
-                    <input aria-label={`Cena w rzędzie ${i + 1}`} inputMode="decimal" value={r.price} onChange={e => setRow(r.key, 'price', e.target.value)} required />
+                  <Field label="Price (PLN)" error={rowErrors.price}>
+                    <input aria-label={`Price in row ${i + 1}`} inputMode="decimal" value={r.price} onChange={e => setRow(r.key, 'price', e.target.value)} required />
                   </Field>
                   <button type="button" className="danger" onClick={() => removeRow(r.key)}
-                    aria-label={`Usuń rząd ${i + 1}`}>Usuń</button>
+                    aria-label={`Remove row ${i + 1}`}>Remove</button>
                 </fieldset>
               )
             })}
@@ -124,10 +124,10 @@ export default function CreateEventPage() {
         </div>
 
         <div className="card">
-          <h2>Podgląd sali</h2>
+          <h2>Hall preview</h2>
           <div className="stage" aria-hidden="true">SCENA</div>
           {/* One image for assistive tech (an aria-label on a plain div is ignored); its numbers are in the summary below. */}
-          <div className="seat-map preview" role="img" aria-label="Podgląd układu miejsc">
+          <div className="seat-map preview" role="img" aria-label="Seat layout preview">
             {draft.rows.map(r => {
               const seats = parseSeatCount(r.seatCount) ?? 0
               const price = parsePrice(r.price)
@@ -145,13 +145,13 @@ export default function CreateEventPage() {
           </div>
           <dl className="layout-summary">
             <div>
-              <dt>Łącznie miejsc</dt>
+              <dt>Seats in total</dt>
               <dd className={summary.totalSeats > MAX_TOTAL_SEATS ? 'over-limit' : undefined} data-testid="total-seats">
                 {summary.totalSeats} / {MAX_TOTAL_SEATS}
               </dd>
             </div>
             <div>
-              <dt>Wartość sali</dt>
+              <dt>Hall value</dt>
               <dd data-testid="capacity-value">{formatMoney(summary.capacityValue)}</dd>
             </div>
           </dl>
@@ -167,8 +167,8 @@ export default function CreateEventPage() {
         )}
 
         <div className="summary card">
-          <span className="muted">{draft.rows.length} rzędów · {summary.totalSeats} miejsc</span>
-          <button className="primary" disabled={busy}>{busy ? 'Tworzę…' : 'Utwórz wydarzenie'}</button>
+          <span className="muted">{draft.rows.length} rows · {summary.totalSeats} seats</span>
+          <button className="primary" disabled={busy}>{busy ? 'Creating…' : 'Create event'}</button>
         </div>
       </form>
     </section>

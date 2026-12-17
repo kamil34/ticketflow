@@ -35,23 +35,23 @@ describe('sales', () => {
   })
 
   it('summarises the chart for screen readers', () => {
-    expect(dailySalesSummary([day('2026-11-01', 1)])).toBe('Sprzedaż dzienna: 1 miejsce, 1 lis 2026.')
+    expect(dailySalesSummary([day('2026-11-01', 1)])).toBe('Daily sales: 1 seat, 1 Nov 2026.')
     expect(dailySalesSummary([day('2026-11-01', 3), day('2026-11-03', 22)])).toBe(
-      'Sprzedaż dzienna: 25 miejsc w 2 dniach, od 1 lis 2026 do 3 lis 2026. Najlepszy dzień: 3 lis 2026 (22 miejsca).',
+      'Daily sales: 25 seats over 2 days, from 1 Nov 2026 to 3 Nov 2026. Best day: 3 Nov 2026 (22 seats).',
     )
   })
 
   it('labels cancelled, past and upcoming events', () => {
     const now = Date.parse('2026-11-24T12:00:00Z')
 
-    expect(eventBadge('Cancelled', '2026-12-01T18:00:00Z', now)).toEqual({ label: 'Odwołane', className: 'badge danger' })
-    expect(eventBadge('Scheduled', '2026-11-20T18:00:00Z', now).label).toBe('Odbyło się')
-    expect(eventBadge('Scheduled', '2026-12-01T18:00:00Z', now).label).toBe('Zaplanowane')
+    expect(eventBadge('Cancelled', '2026-12-01T18:00:00Z', now)).toEqual({ label: 'Cancelled', className: 'badge danger' })
+    expect(eventBadge('Scheduled', '2026-11-20T18:00:00Z', now).label).toBe('Took place')
+    expect(eventBadge('Scheduled', '2026-12-01T18:00:00Z', now).label).toBe('Scheduled')
   })
 
-  it('explains the expected API errors in Polish', () => {
-    expect(salesErrorMessage(new ApiError(404, { title: 'Not Found' }))).toBe('Nie znaleziono wydarzenia.')
-    expect(salesErrorMessage(new ApiError(403, {}))).toBe('Raporty sprzedaży są dostępne tylko dla administratorów.')
+  it('explains the expected API errors in plain words', () => {
+    expect(salesErrorMessage(new ApiError(404, { title: 'Not Found' }))).toBe('Event not found.')
+    expect(salesErrorMessage(new ApiError(403, {}))).toBe('Sales reports are for administrators only.')
     expect(salesErrorMessage(new ApiError(500, { detail: 'Boom.' }))).toBe('Boom.')
     expect(salesErrorMessage(new TypeError('Failed to fetch'))).toBe('Failed to fetch')
   })

@@ -2,11 +2,11 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api/client'
 
 const ERROR_MESSAGES: Record<string, string> = {
-  'Ticket.RecipientNotFound': 'Nie ma konta z potwierdzonym tym adresem - poproś tę osobę o rejestrację i potwierdzenie e-maila.',
-  'Ticket.TransferToSelf': 'To Twój własny adres.',
+  'Ticket.RecipientNotFound': 'No account has confirmed this address - ask the person to sign up and confirm their e-mail.',
+  'Ticket.TransferToSelf': 'This is your own address.',
 }
 
-/** Polish message for a failed transfer; codes without a dedicated text fall back to the API message. */
+/** Friendlier message for a failed transfer; codes without a dedicated text fall back to the API message. */
 function transferErrorMessage(e: unknown): string {
   const code = e instanceof ApiError ? e.problem.code : undefined
   return (code && ERROR_MESSAGES[code]) ?? (e as Error).message
@@ -19,7 +19,7 @@ interface Props {
   onTransferred: () => void
 }
 
-/** "Przekaż" button that unfolds an inline form for passing the ticket on to another account. */
+/** "Pass on" button that unfolds an inline form for passing the ticket on to another account. */
 export default function TicketTransfer({ ticketId, seatLabel, onTransferred }: Props) {
   const [open, setOpen] = useState(false)
   const [email, setEmail] = useState('')
@@ -27,7 +27,7 @@ export default function TicketTransfer({ ticketId, seatLabel, onTransferred }: P
   const [error, setError] = useState<string | null>(null)
   const id = useId()
   const openButton = useRef<HTMLButtonElement>(null)
-  // Set when the form is cancelled: focus goes back to the "Przekaż" button instead of falling to <body>.
+  // Set when the form is cancelled: focus goes back to the "Pass on" button instead of falling to <body>.
   const restoreFocus = useRef(false)
   useEffect(() => {
     if (open || !restoreFocus.current) return
@@ -63,24 +63,24 @@ export default function TicketTransfer({ ticketId, seatLabel, onTransferred }: P
   if (!open) {
     return (
       <div className="actions ticket-actions">
-        <button ref={openButton} type="button" onClick={() => setOpen(true)} aria-label={`Przekaż bilet ${seatLabel}`}>Przekaż</button>
+        <button ref={openButton} type="button" onClick={() => setOpen(true)} aria-label={`Pass on ticket ${seatLabel}`}>Pass on</button>
       </div>
     )
   }
 
   return (
-    <form className="ticket-transfer" onSubmit={submit} aria-label={`Przekazanie biletu ${seatLabel}`}>
-      <label className="field">E-mail odbiorcy
+    <form className="ticket-transfer" onSubmit={submit} aria-label={`Passing on ticket ${seatLabel}`}>
+      <label className="field">Recipient’s e-mail
         {/* Someone else's address - the browser must not offer the user's own e-mail (autocomplete off). */}
         <input type="email" required autoFocus value={email} onChange={e => setEmail(e.target.value)} disabled={busy}
           autoComplete="off" aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-hint ${id}-error` : `${id}-hint`} />
       </label>
-      <p id={`${id}-hint`} className="muted small">Bilet trafi na konto o tym adresie. Twój kod QR przestanie działać.</p>
+      <p id={`${id}-hint`} className="muted small">The ticket goes to the account with this address. Your QR code stops working.</p>
       {error && <p id={`${id}-error`} className="alert error" role="alert">{error}</p>}
       <div className="actions">
-        <button type="submit" className="primary" disabled={busy || email.trim() === ''}>Przekaż bilet</button>
-        <button type="button" onClick={cancel} disabled={busy}>Anuluj</button>
+        <button type="submit" className="primary" disabled={busy || email.trim() === ''}>Pass on ticket</button>
+        <button type="button" onClick={cancel} disabled={busy}>Cancel</button>
       </div>
     </form>
   )

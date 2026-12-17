@@ -12,7 +12,7 @@ export default function ResetPasswordPage() {
   const [status, setStatus] = useState<'form' | 'done' | 'invalid-token'>('form')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  useDocumentTitle('Zmiana hasła')
+  useDocumentTitle('Change password')
   // The form disappears after submitting - focus moves to the outcome message instead of falling to <body>.
   const outcomeRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (status !== 'form') outcomeRef.current?.focus() }, [status])
@@ -20,9 +20,9 @@ export default function ResetPasswordPage() {
   if (!token) {
     return (
       <section className="auth card">
-        <h1>Zmiana hasła</h1>
-        <p className="alert error" role="alert">Brak tokenu w linku - otwórz link z wiadomości e-mail.</p>
-        <Link to="/forgot-password">Wyślij nowy link</Link>
+        <h1>Change password</h1>
+        <p className="alert error" role="alert">The link has no token - open the link from the e-mail.</p>
+        <Link to="/forgot-password">Send a new link</Link>
       </section>
     )
   }
@@ -30,7 +30,7 @@ export default function ResetPasswordPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (password !== repeat) {
-      setError('Hasła nie są takie same.')
+      setError('The passwords don’t match.')
       return
     }
     setBusy(true)
@@ -48,32 +48,32 @@ export default function ResetPasswordPage() {
 
   return (
     <section className="auth card">
-      <h1>Zmiana hasła</h1>
+      <h1>Change password</h1>
       {status === 'done' && (
         <>
-          <p className="alert info" role="status" ref={outcomeRef} tabIndex={-1}>Hasło zostało zmienione.</p>
-          <Link to="/login">Zaloguj się</Link>
+          <p className="alert info" role="status" ref={outcomeRef} tabIndex={-1}>Your password was changed.</p>
+          <Link to="/login">Sign in</Link>
         </>
       )}
       {status === 'invalid-token' && (
         <>
-          <p className="alert error" role="alert" ref={outcomeRef} tabIndex={-1}>Link jest nieprawidłowy lub wygasł.</p>
-          <Link to="/forgot-password">Wyślij nowy link</Link>
+          <p className="alert error" role="alert" ref={outcomeRef} tabIndex={-1}>The link is invalid or has expired.</p>
+          <Link to="/forgot-password">Send a new link</Link>
         </>
       )}
       {status === 'form' && (
         <form onSubmit={submit}>
-          <label>Nowe hasło
+          <label>New password
             <input type="password" value={password} onChange={e => setPassword(e.target.value)} required
               autoComplete="new-password" aria-describedby="reset-password-hint" />
           </label>
-          <span id="reset-password-hint" className="muted small">Co najmniej 8 znaków, w tym wielka litera i cyfra.</span>
-          <label>Powtórz nowe hasło
+          <span id="reset-password-hint" className="muted small">At least 8 characters, including a capital letter and a digit.</span>
+          <label>Repeat the new password
             <input type="password" value={repeat} onChange={e => setRepeat(e.target.value)} required
               autoComplete="new-password" />
           </label>
           {error && <p className="alert error" role="alert">{error}</p>}
-          <button className="primary" disabled={busy}>{busy ? 'Zapisywanie…' : 'Zmień hasło'}</button>
+          <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
         </form>
       )}
     </section>

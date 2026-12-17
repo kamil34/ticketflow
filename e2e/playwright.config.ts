@@ -18,7 +18,7 @@ export default defineConfig({
     : [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env.BASE_URL ?? 'http://localhost:8080',
-    locale: 'pl-PL',
+    locale: 'en-GB',
     timezoneId: 'Europe/Warsaw',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',

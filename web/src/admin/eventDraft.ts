@@ -84,37 +84,37 @@ export function validateDraft(draft: EventDraft, now: Date = new Date()): DraftE
   const errors: DraftErrors = { rows: {} }
 
   const title = draft.title.trim()
-  if (!title) errors.title = 'Podaj nazwę wydarzenia.'
-  else if (title.length > TITLE_MAX_LENGTH) errors.title = `Nazwa może mieć maks. ${TITLE_MAX_LENGTH} znaków.`
+  if (!title) errors.title = 'Enter the event name.'
+  else if (title.length > TITLE_MAX_LENGTH) errors.title = `The name can have at most ${TITLE_MAX_LENGTH} characters.`
 
   const venue = draft.venue.trim()
-  if (!venue) errors.venue = 'Podaj miejsce wydarzenia.'
-  else if (venue.length > VENUE_MAX_LENGTH) errors.venue = `Miejsce może mieć maks. ${VENUE_MAX_LENGTH} znaków.`
+  if (!venue) errors.venue = 'Enter the venue.'
+  else if (venue.length > VENUE_MAX_LENGTH) errors.venue = `The venue can have at most ${VENUE_MAX_LENGTH} characters.`
 
   const startsAt = draft.startsAt ? new Date(draft.startsAt) : null
-  if (!startsAt || Number.isNaN(startsAt.getTime())) errors.startsAt = 'Podaj datę i godzinę rozpoczęcia.'
-  else if (startsAt <= now) errors.startsAt = 'Wydarzenie musi rozpoczynać się w przyszłości.'
+  if (!startsAt || Number.isNaN(startsAt.getTime())) errors.startsAt = 'Enter the start date and time.'
+  else if (startsAt <= now) errors.startsAt = 'The event must start in the future.'
 
-  if (draft.rows.length === 0) errors.layout = 'Dodaj co najmniej jeden rząd.'
+  if (draft.rows.length === 0) errors.layout = 'Add at least one row.'
 
   const seen = new Set<string>()
   for (const r of draft.rows) {
     const rowErrors: RowErrors = {}
     const label = normalizeRowLabel(r.row)
-    if (!label) rowErrors.row = 'Podaj oznaczenie rzędu.'
-    else if (label.length > ROW_LABEL_MAX_LENGTH) rowErrors.row = `Maks. ${ROW_LABEL_MAX_LENGTH} znaków.`
-    else if (seen.has(label)) rowErrors.row = `Rząd ${label} już istnieje.`
+    if (!label) rowErrors.row = 'Enter the row label.'
+    else if (label.length > ROW_LABEL_MAX_LENGTH) rowErrors.row = `At most ${ROW_LABEL_MAX_LENGTH} characters.`
+    else if (seen.has(label)) rowErrors.row = `Row ${label} already exists.`
     seen.add(label)
 
-    if (parseSeatCount(r.seatCount) === null) rowErrors.seatCount = `Liczba miejsc: 1–${MAX_SEATS_PER_ROW}.`
-    if (parsePrice(r.price) === null) rowErrors.price = 'Cena musi być liczbą ≥ 0 (maks. 2 miejsca po przecinku).'
+    if (parseSeatCount(r.seatCount) === null) rowErrors.seatCount = `Seats: 1–${MAX_SEATS_PER_ROW}.`
+    if (parsePrice(r.price) === null) rowErrors.price = 'The price must be a number ≥ 0 (at most 2 decimal places).'
 
     if (Object.keys(rowErrors).length) errors.rows[r.key] = rowErrors
   }
 
   const { totalSeats } = summarizeLayout(draft.rows)
   if (totalSeats > MAX_TOTAL_SEATS) {
-    errors.layout = `Wydarzenie może mieć maks. ${MAX_TOTAL_SEATS} miejsc (obecnie ${totalSeats}).`
+    errors.layout = `An event can have at most ${MAX_TOTAL_SEATS} seats (now ${totalSeats}).`
   }
 
   return errors

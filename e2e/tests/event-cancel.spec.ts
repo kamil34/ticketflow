@@ -9,8 +9,8 @@ test.describe('Event cancellation', () => {
         await reserveSeats(page, ['A1'])
         await expect(page).toHaveURL(/\/reservations$/)
         const card = reservationCard(page, event.title)
-        await card.getByRole('button', { name: 'Zapłać (symulacja)' }).click()
-        await expect(card.getByText('Opłacona')).toBeVisible()
+        await card.getByRole('button', { name: 'Pay (simulated)' }).click()
+        await expect(card.getByText('Paid')).toBeVisible()
       })
 
       await test.step('admin cancels the event with a reason', async () => {
@@ -22,24 +22,24 @@ test.describe('Event cancellation', () => {
         const admin = await context.newPage()
         await loginAs(admin, ADMIN_USER)
         await openEvent(admin, event)
-        await admin.getByRole('button', { name: 'Odwołaj wydarzenie' }).click()
-        await admin.getByLabel(/Powód odwołania/).fill('Artysta zachorował')
-        await admin.getByRole('button', { name: 'Potwierdź odwołanie' }).click()
-        await expect(admin.getByRole('alert')).toContainText('Wydarzenie odwołane')
-        await expect(admin.getByRole('alert')).toContainText('Artysta zachorował')
+        await admin.getByRole('button', { name: 'Cancel event' }).click()
+        await admin.getByLabel(/Reason for cancelling/).fill('The artist is ill')
+        await admin.getByRole('button', { name: 'Confirm cancellation' }).click()
+        await expect(admin.getByRole('alert')).toContainText('Event cancelled')
+        await expect(admin.getByRole('alert')).toContainText('The artist is ill')
         await context.close()
       })
 
       await test.step('worker refunds the reservation - the card updates without reload', async () => {
         const card = reservationCard(page, event.title)
-        await expect(card.getByText('Zwrócona')).toBeVisible({ timeout: 60_000 })
+        await expect(card.getByText('Refunded')).toBeVisible({ timeout: 60_000 })
         await expect(card.getByRole('listitem')).toHaveCount(0) // no tickets for a refunded reservation
       })
 
       await test.step('the event page is closed for reservations', async () => {
         await page.goto(`/events/${event.id}`)
-        await expect(page.getByRole('alert')).toContainText('Wydarzenie odwołane')
-        await expect(page.getByRole('button', { name: 'Zarezerwuj' })).toHaveCount(0)
+        await expect(page.getByRole('alert')).toContainText('Event cancelled')
+        await expect(page.getByRole('button', { name: 'Reserve' })).toHaveCount(0)
       })
     })
 })

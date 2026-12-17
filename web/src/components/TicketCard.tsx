@@ -34,21 +34,21 @@ export default function TicketCard({ ticket, eventTitle, eventStartsAt, venue, r
   return (
     <li className={`ticket-card${inactive ? ' used' : ''}`}>
       <div className="ticket-info">
-        <span className="ticket-kicker">Bilet wstępu</span>
+        <span className="ticket-kicker">Admission ticket</span>
         <strong className="ticket-title">{eventTitle}</strong>
         <span className="muted small">{formatDate(eventStartsAt)}{venue && ` · ${venue}`}</span>
-        {receivedFrom && <span className="small">Od: {receivedFrom}</span>}
+        {receivedFrom && <span className="small">From: {receivedFrom}</span>}
         <dl className="ticket-meta">
-          <div><dt>Miejsce</dt><dd>{ticket.seatLabel}</dd></div>
-          <div><dt>Cena</dt><dd>{formatMoney(ticket.price)}</dd></div>
-          <div><dt>Kod</dt><dd><code>{ticket.code}</code></dd></div>
+          <div><dt>Seat</dt><dd>{ticket.seatLabel}</dd></div>
+          <div><dt>Price</dt><dd>{formatMoney(ticket.price)}</dd></div>
+          <div><dt>Code</dt><dd><code>{ticket.code}</code></dd></div>
         </dl>
         {used && <span className="ticket-stamp">Wykorzystany {formatDate(ticket.checkedInAt!)}</span>}
-        {transferred && <span className="ticket-stamp">Przekazany {formatDate(ticket.transferredAt!)}</span>}
-        {eventCancelled && <span className="ticket-stamp cancelled">Wydarzenie odwołane</span>}
+        {transferred && <span className="ticket-stamp">Passed on {formatDate(ticket.transferredAt!)}</span>}
+        {eventCancelled && <span className="ticket-stamp cancelled">Event cancelled</span>}
         {showQr && (
           <details className="ticket-token">
-            <summary>Kod tekstowy (gdy skaner nie działa)</summary>
+            <summary>Text code (when the scanner doesn’t work)</summary>
             <code>{ticket.qrToken}</code>
           </details>
         )}
@@ -57,7 +57,7 @@ export default function TicketCard({ ticket, eventTitle, eventStartsAt, venue, r
       </div>
       {showQr && (
         <div className="ticket-qr">
-          <QrCode value={ticket.qrToken} label={`Kod QR biletu ${ticket.seatLabel}`} />
+          <QrCode value={ticket.qrToken} label={`QR code of ticket ${ticket.seatLabel}`} />
         </div>
       )}
     </li>

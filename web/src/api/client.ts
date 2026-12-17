@@ -110,8 +110,8 @@ async function request<T>(path: string, init: RequestInit = {}, retryOnUnauthori
   }
   if (!response.ok) {
     const problem: ProblemDetails = await response.json().catch(() => ({ status: response.status }))
-    if (response.status === 429) problem.detail ??= 'Za dużo żądań - zwolnij trochę.'
-    if (response.status === 401) problem.detail ??= 'Sesja wygasła - zaloguj się ponownie.'
+    if (response.status === 429) problem.detail ??= 'Too many requests - slow down a little.'
+    if (response.status === 401) problem.detail ??= 'Your session has expired - please sign in again.'
     throw new ApiError(response.status, problem)
   }
   // 202 Accepted / 204 No Content carry no body.

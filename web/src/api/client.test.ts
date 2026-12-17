@@ -270,7 +270,7 @@ describe('api client', () => {
     expect(onUnauthorized).not.toHaveBeenCalled()
 
     tokenStore.set('expired-token')
-    await expect(api.myReservations()).rejects.toThrow('Sesja wygasła - zaloguj się ponownie.')
+    await expect(api.myReservations()).rejects.toThrow('Your session has expired - please sign in again.')
     expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/api/auth/refresh')
     expect(onUnauthorized).toHaveBeenCalledOnce()
     expect(tokenStore.get()).toBeNull()

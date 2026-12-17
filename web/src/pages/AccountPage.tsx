@@ -12,8 +12,8 @@ const WRONG_PASSWORD = 'Account.WrongPassword'
 const SESSION_NOT_FOUND = 'Auth.SessionNotFound'
 
 const ROLE_LABELS: Record<UserRole, string> = {
-  Customer: 'Klient',
-  Staff: 'Obsługa',
+  Customer: 'Customer',
+  Staff: 'Gate staff',
   Admin: 'Administrator',
 }
 
@@ -30,7 +30,7 @@ function EmailConfirmation() {
     setError(null)
     try {
       await api.requestEmailVerification()
-      setMessage(`Wysłaliśmy link na ${user.email}. Jest ważny 24 godziny; kolejny możesz wysłać po 2 minutach.`)
+      setMessage(`We sent a link to ${user.email}. It is valid for 24 hours; you can send another one after 2 minutes.`)
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -40,12 +40,12 @@ function EmailConfirmation() {
 
   return (
     <section className="card account-section" aria-labelledby="confirm-heading">
-      <h2 id="confirm-heading">Potwierdź adres e-mail</h2>
-      <p className="muted small">Otwórz link z wiadomości, którą wysłaliśmy. Bez tego nikt nie przekaże Ci biletu.</p>
+      <h2 id="confirm-heading">Confirm your e-mail address</h2>
+      <p className="muted small">Open the link in the message we sent. Until then nobody can pass a ticket on to you.</p>
       {message && <p className="alert info" role="status">{message}</p>}
       {error && <p className="alert error" role="alert">{error}</p>}
       <div className="actions">
-        <button onClick={send} disabled={busy}>{busy ? 'Wysyłanie…' : 'Wyślij link ponownie'}</button>
+        <button onClick={send} disabled={busy}>{busy ? 'Sending…' : 'Send the link again'}</button>
       </div>
     </section>
   )
@@ -70,7 +70,7 @@ function ProfileForm() {
       const updated = await api.updateProfile(trimmed)
       updateUser(updated)
       setDisplayName(updated.displayName)
-      setMessage('Zapisano.')
+      setMessage('Saved.')
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -80,15 +80,15 @@ function ProfileForm() {
 
   return (
     <form className="card account-section" onSubmit={submit}>
-      <h2>Nazwa wyświetlana</h2>
-      <label>Nazwa wyświetlana
+      <h2>Display name</h2>
+      <label>Display name
         {/* A plain input never contains line breaks, which the API rejects. */}
         <input value={displayName} onChange={e => { setDisplayName(e.target.value); setMessage(null) }} required
           maxLength={100} autoComplete="nickname" />
       </label>
       {message && <p className="alert info" role="status">{message}</p>}
       {error && <p className="alert error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy || !trimmed || unchanged}>{busy ? 'Zapisywanie…' : 'Zapisz'}</button>
+      <button className="primary" disabled={busy || !trimmed || unchanged}>{busy ? 'Saving…' : 'Save'}</button>
     </form>
   )
 }
@@ -110,7 +110,7 @@ function ChangePasswordForm({ onChanged }: { onChanged: () => void }) {
     e.preventDefault()
     setMessage(null)
     if (password !== repeat) {
-      setError('Hasła nie są takie same.')
+      setError('The passwords don’t match.')
       return
     }
     setBusy(true)
@@ -120,11 +120,11 @@ function ChangePasswordForm({ onChanged }: { onChanged: () => void }) {
       setCurrent('')
       setPassword('')
       setRepeat('')
-      setMessage(`Hasło zostało zmienione. Wylogowano z innych urządzeń: ${endedSessions}.`)
+      setMessage(`Password changed. Signed out of other devices: ${endedSessions}.`)
       onChanged()
     } catch (err) {
       setError(err instanceof ApiError && err.problem.code === WRONG_PASSWORD
-        ? 'Obecne hasło jest nieprawidłowe.'
+        ? 'The current password is not correct.'
         : tooManyAttemptsMessage(err) ?? (err as Error).message)
     } finally {
       setBusy(false)
@@ -133,25 +133,25 @@ function ChangePasswordForm({ onChanged }: { onChanged: () => void }) {
 
   return (
     <form className="card account-section" onSubmit={submit}>
-      <h2>Zmiana hasła</h2>
-      <label>Obecne hasło
+      <h2>Change password</h2>
+      <label>Current password
         <input type="password" value={current} onChange={e => setCurrent(e.target.value)} required
           autoComplete="current-password" />
       </label>
-      <label>Nowe hasło
+      <label>New password
         <input type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8}
           autoComplete="new-password" aria-describedby={hintId} />
       </label>
-      <span id={hintId} className="muted small">Co najmniej 8 znaków, w tym wielka litera i cyfra.</span>
-      <label>Powtórz nowe hasło
+      <span id={hintId} className="muted small">At least 8 characters, including a capital letter and a digit.</span>
+      <label>Repeat the new password
         <input type="password" value={repeat} onChange={e => setRepeat(e.target.value)} required
           autoComplete="new-password" aria-invalid={mismatch}
           aria-describedby={mismatch && !error ? mismatchId : undefined} />
       </label>
-      {mismatch && !error && <span id={mismatchId} className="field-error">Hasła nie są takie same.</span>}
+      {mismatch && !error && <span id={mismatchId} className="field-error">The passwords don’t match.</span>}
       {message && <p className="alert info" role="status">{message}</p>}
       {error && <p className="alert error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>{busy ? 'Zapisywanie…' : 'Zmień hasło'}</button>
+      <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
     </form>
   )
 }
@@ -169,7 +169,7 @@ function SessionList({ version }: { version: number }) {
     let stale = false
     api.sessions()
       .then(loaded => { if (!stale) setSessions(loaded) })
-      .catch(() => { if (!stale) setError('Nie udało się wczytać listy sesji.') })
+      .catch(() => { if (!stale) setError('Couldn’t load the session list.') })
     return () => { stale = true }
   }, [version, reload])
 
@@ -179,14 +179,14 @@ function SessionList({ version }: { version: number }) {
     setError(null)
     try {
       await api.endSession(session.id)
-      setMessage(`Wylogowano: ${describeDevice(session.userAgent)}.`)
+      setMessage(`Signed out: ${describeDevice(session.userAgent)}.`)
     } catch (err) {
       if (!(err instanceof ApiError && err.problem.code === SESSION_NOT_FOUND)) {
         setError((err as Error).message)
         setEnding(null)
         return
       }
-      setMessage('Ta sesja była już zakończona.')
+      setMessage('That session had already ended.')
     }
     setSessions(list => list?.filter(s => s.id !== session.id) ?? null)
     setEnding(null)
@@ -196,13 +196,13 @@ function SessionList({ version }: { version: number }) {
 
   return (
     <section className="card account-section" aria-labelledby="devices-heading">
-      <h2 id="devices-heading" ref={heading} tabIndex={-1}>Zalogowane urządzenia</h2>
+      <h2 id="devices-heading" ref={heading} tabIndex={-1}>Signed-in devices</h2>
       <p className="muted small">
-        Nie rozpoznajesz urządzenia? Wyloguj je i zmień hasło. Wylogowane urządzenie traci dostęp najpóźniej po 15 minutach.
+        Don’t recognise a device? Sign it out and change your password. A signed-out device loses access within 15 minutes.
       </p>
       {message && <p className="alert info" role="status">{message}</p>}
       {error && <p className="alert error" role="alert">{error}</p>}
-      {!sessions && !error && <p className="muted">Ładowanie…</p>}
+      {!sessions && !error && <p className="muted">Loading…</p>}
       {sessions && (
         <ul className="session-list">
           {sessions.map(session => {
@@ -212,16 +212,16 @@ function SessionList({ version }: { version: number }) {
               <li key={session.id}>
                 <div>
                   <strong>{device}</strong>{' '}
-                  {session.isCurrent && <span className="badge">To urządzenie</span>}
+                  {session.isCurrent && <span className="badge">This device</span>}
                   <p className="muted small">
-                    Zalogowano {signedIn} · ostatnio aktywne {formatDate(session.lastUsedAt)}
+                    Signed in {signedIn} · last active {formatDate(session.lastUsedAt)}
                     {session.ipAddress && ` · ${session.ipAddress}`}
                   </p>
                 </div>
                 {!session.isCurrent && (
                   <button onClick={() => end(session)} disabled={ending !== null}
-                    aria-label={`Wyloguj: ${device}, zalogowano ${signedIn}`}>
-                    {ending === session.id ? 'Wylogowywanie…' : 'Wyloguj'}
+                    aria-label={`Sign out: ${device}, signed in ${signedIn}`}>
+                    {ending === session.id ? 'Signing out…' : 'Sign out'}
                   </button>
                 )}
               </li>
@@ -254,19 +254,19 @@ function LogoutEverywhere() {
 
   return (
     <section className="card account-section" aria-labelledby="sessions-heading">
-      <h2 id="sessions-heading">Sesje</h2>
-      <p className="muted small">Kończy wszystkie sesje konta - także tę. Trzeba będzie zalogować się ponownie.</p>
+      <h2 id="sessions-heading">Sessions</h2>
+      <p className="muted small">Ends every session of the account - this one too. You’ll have to sign in again.</p>
       {confirming ? (
-        <div className="actions" role="group" aria-label="Potwierdzenie wylogowania">
-          <span>Na pewno wylogować ze wszystkich urządzeń?</span>
+        <div className="actions" role="group" aria-label="Confirm signing out">
+          <span>Sign out of every device?</span>
           <button className="danger" onClick={confirm} disabled={busy}>
-            {busy ? 'Wylogowywanie…' : 'Tak, wyloguj wszędzie'}
+            {busy ? 'Signing out…' : 'Yes, sign out everywhere'}
           </button>
-          <button onClick={() => setConfirming(false)} disabled={busy}>Anuluj</button>
+          <button onClick={() => setConfirming(false)} disabled={busy}>Cancel</button>
         </div>
       ) : (
         <div className="actions">
-          <button className="danger" onClick={() => setConfirming(true)}>Wyloguj ze wszystkich urządzeń</button>
+          <button className="danger" onClick={() => setConfirming(true)}>Sign out of every device</button>
         </div>
       )}
       {error && <p className="alert error" role="alert">{error}</p>}
@@ -292,24 +292,24 @@ function DataExport() {
 
   return (
     <section className="card account-section" aria-labelledby="export-heading">
-      <h2 id="export-heading">Twoje dane</h2>
+      <h2 id="export-heading">Your data</h2>
       <p className="muted small">
-        Plik JSON ze wszystkim, co o Tobie przechowujemy: konto, sesje, rezerwacje, bilety (bez kodów QR) i listy oczekujących.
+        A JSON file with everything we keep about you: account, sessions, reservations, tickets (without QR codes) and waitlists.
       </p>
       {error && <p className="alert error" role="alert">{error}</p>}
       <div className="actions">
-        <button onClick={download} disabled={busy}>{busy ? 'Przygotowywanie…' : 'Pobierz moje dane'}</button>
+        <button onClick={download} disabled={busy}>{busy ? 'Preparing…' : 'Download my data'}</button>
       </div>
     </section>
   )
 }
 
 const DELETE_ERRORS: Record<string, string> = {
-  [WRONG_PASSWORD]: 'Obecne hasło jest nieprawidłowe.',
-  'Account.HasPendingReservations': 'Masz rezerwację czekającą na płatność. Opłać ją albo anuluj.',
-  'Account.HasUpcomingTickets': 'Masz bilety na nadchodzące wydarzenia. Przekaż je komuś albo usuń konto po wydarzeniu.',
-  'Account.HasOpenPayments': 'Twoje bilety albo zwrot pieniędzy są jeszcze w drodze. Spróbuj później.',
-  'User.ConcurrentUpdate': 'Coś się właśnie zmieniło na koncie. Spróbuj ponownie.',
+  [WRONG_PASSWORD]: 'The current password is not correct.',
+  'Account.HasPendingReservations': 'You have a reservation waiting for payment. Pay for it or cancel it.',
+  'Account.HasUpcomingTickets': 'You have tickets for upcoming events. Pass them on, or delete the account after the event.',
+  'Account.HasOpenPayments': 'Your tickets or a refund are still on their way. Try again later.',
+  'User.ConcurrentUpdate': 'Something on the account just changed. Please try again.',
 }
 
 function DeleteAccount() {
@@ -343,25 +343,25 @@ function DeleteAccount() {
 
   return (
     <section className="card account-section" aria-labelledby="delete-heading">
-      <h2 id="delete-heading">Usunięcie konta</h2>
+      <h2 id="delete-heading">Delete account</h2>
       <p className="muted small">
-        Usuwa Twój e-mail, nazwę i zapisane urządzenia. Historia zakupów zostaje bez danych osobowych. Tego nie da się cofnąć.
+        Removes your e-mail, name and saved devices. The purchase history stays, without personal data. This cannot be undone.
       </p>
       {open ? (
         <form className="account-section" onSubmit={submit}>
-          <label>Hasło, żeby potwierdzić
+          <label>Password, to confirm
             <input type="password" value={password} onChange={e => setPassword(e.target.value)} required autoFocus
               autoComplete="current-password" />
           </label>
           {error && <p className="alert error" role="alert">{error}</p>}
           <div className="actions">
-            <button className="danger" disabled={busy}>{busy ? 'Usuwanie…' : 'Usuń konto na zawsze'}</button>
-            <button type="button" onClick={close} disabled={busy}>Anuluj</button>
+            <button className="danger" disabled={busy}>{busy ? 'Deleting…' : 'Delete the account for good'}</button>
+            <button type="button" onClick={close} disabled={busy}>Cancel</button>
           </div>
         </form>
       ) : (
         <div className="actions">
-          <button className="danger" onClick={() => setOpen(true)}>Usuń konto</button>
+          <button className="danger" onClick={() => setOpen(true)}>Delete account</button>
         </div>
       )}
     </section>
@@ -371,19 +371,19 @@ function DeleteAccount() {
 export default function AccountPage() {
   const { user } = useAuth()
   const [sessionsVersion, setSessionsVersion] = useState(0)
-  useDocumentTitle('Moje konto')
+  useDocumentTitle('My account')
   if (!user) return null // guarded by RequireAuth
 
   return (
     <div className="account stack">
-      <h1>Moje konto</h1>
+      <h1>My account</h1>
       <dl className="card layout-summary">
         <div>
           <dt>E-mail</dt>
-          <dd>{user.email} {user.emailVerified && <span className="badge">Potwierdzony</span>}</dd>
+          <dd>{user.email} {user.emailVerified && <span className="badge">Confirmed</span>}</dd>
         </div>
         <div>
-          <dt>Rola</dt>
+          <dt>Role</dt>
           <dd>{ROLE_LABELS[user.role]}</dd>
         </div>
       </dl>

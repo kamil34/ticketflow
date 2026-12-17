@@ -21,12 +21,12 @@ const event: CheckInEvent = {
 
 async function renderGate() {
   render(<GatePage />)
-  return screen.findByLabelText('Kod biletu')
+  return screen.findByLabelText('Ticket code')
 }
 
 function submitToken(input: HTMLElement, token: string) {
   fireEvent.change(input, { target: { value: token } })
-  fireEvent.click(screen.getByRole('button', { name: 'Sprawdź' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Check' }))
 }
 
 describe('GatePage', () => {
@@ -38,8 +38,8 @@ describe('GatePage', () => {
   it('offers manual entry when the browser cannot scan with the camera', async () => {
     await renderGate() // jsdom has no BarcodeDetector
 
-    expect(screen.getByText(/nie obsługuje skanowania kamerą/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Skanuj kamerą' })).not.toBeInTheDocument()
+    expect(screen.getByText(/can’t scan with the camera/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Scan with the camera' })).not.toBeInTheDocument()
     expect(await screen.findByText('3 / 10')).toBeInTheDocument()
   })
 
@@ -54,8 +54,8 @@ describe('GatePage', () => {
 
     const verdict = await screen.findByRole('status')
     expect(verdict).toHaveClass('ok')
-    expect(verdict.textContent).toContain('Wejście OK')
-    expect(verdict.textContent).toContain('Miejsce B7')
+    expect(verdict.textContent).toContain('Admitted')
+    expect(verdict.textContent).toContain('Seat B7')
     expect(verdict.textContent).toContain('Jan Kowalski')
     expect(api.checkIn).toHaveBeenCalledWith(event.id, 'signed.token')
   })
@@ -70,8 +70,8 @@ describe('GatePage', () => {
 
     const verdict = await screen.findByRole('alert')
     expect(verdict).toHaveClass('fail')
-    expect(verdict.textContent).toContain('Bilet już wykorzystany')
-    expect(verdict.textContent).toMatch(/Wejście zarejestrowano o \d{1,2}:\d{2}:\d{2}/)
+    expect(verdict.textContent).toContain('Ticket already used')
+    expect(verdict.textContent).toMatch(/Admitted at \d{1,2}:\d{2}:\d{2}/)
   })
 
   it('tells forged codes apart from connection problems', async () => {
@@ -81,9 +81,9 @@ describe('GatePage', () => {
     const input = await renderGate()
 
     submitToken(input, 'forged')
-    expect((await screen.findByRole('alert')).textContent).toContain('Nieprawidłowy kod')
+    expect((await screen.findByRole('alert')).textContent).toContain('Invalid code')
 
     submitToken(input, 'another')
-    expect(await screen.findByText('Brak połączenia')).toBeInTheDocument()
+    expect(await screen.findByText('No connection')).toBeInTheDocument()
   })
 })
