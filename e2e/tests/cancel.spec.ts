@@ -21,6 +21,6 @@ test.describe('Cancellation', () => {
     // ...and it can be picked again.
     await seat(page, 'A8').click()
     await expect(seat(page, 'A8')).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByRole('button', { name: 'Reserve' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Reserve', exact: true })).toBeEnabled()
   })
 })

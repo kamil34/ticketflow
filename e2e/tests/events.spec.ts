@@ -43,7 +43,7 @@ test.describe('Browsing events', () => {
       await expect(seatMap(page).locator('button.seat.available')).toHaveCount(8)
       await expect(seat(page, 'A1')).toHaveAttribute('title', /^A1 · PLN\s*50\.00$/)
       await expect(page.getByText('Choose seats')).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Reserve' })).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Reserve', exact: true })).toBeDisabled()
     })
   })
 })

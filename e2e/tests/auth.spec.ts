@@ -19,7 +19,7 @@ test.describe('Authentication', () => {
   test('anonymous user is sent to login when reserving and returns to the event afterwards', async ({ page, event }) => {
     await openEvent(page, event)
     await seat(page, 'A2').click()
-    await page.getByRole('button', { name: 'Reserve' }).click()
+    await page.getByRole('button', { name: 'Reserve', exact: true }).click()
 
     await expect(page).toHaveURL(/\/login$/)
     await loginAs(page, DEMO_USER)

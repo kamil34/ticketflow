@@ -39,7 +39,7 @@ test.describe('Event cancellation', () => {
       await test.step('the event page is closed for reservations', async () => {
         await page.goto(`/events/${event.id}`)
         await expect(page.getByRole('alert')).toContainText('Event cancelled')
-        await expect(page.getByRole('button', { name: 'Reserve' })).toHaveCount(0)
+        await expect(page.getByRole('button', { name: 'Reserve', exact: true })).toHaveCount(0)
       })
     })
 })

@@ -53,7 +53,7 @@ export async function reserveSeats(page: Page, labels: string[]) {
     await seat(page, label).click()
     await expect(seat(page, label)).toHaveAttribute('aria-pressed', 'true')
   }
-  await page.getByRole('button', { name: 'Reserve' }).click()
+  await page.getByRole('button', { name: 'Reserve', exact: true }).click()
 }
 
 /** Reservation card on /reservations for the given event (the demo account collects many over time). */
@@ -112,11 +112,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       locale: testInfo.project.use.locale,
       timezoneId: testInfo.project.use.timezoneId,
     })
-    if (testInfo.retry > 0) await context.tracing.start({ screenshots: true, snapshots: true })
     const page = await context.newPage()
     await loginAs(page, secondUser)
     await use(page)
-    if (testInfo.retry > 0) await context.tracing.stop({ path: testInfo.outputPath('rival-trace.zip') })
     await context.close()
   },
 })

@@ -15,7 +15,7 @@ test.describe('Purchase', () => {
     })
 
     await test.step('reserve - pending reservation with a countdown', async () => {
-      await page.getByRole('button', { name: 'Reserve' }).click()
+      await page.getByRole('button', { name: 'Reserve', exact: true }).click()
       await expect(page).toHaveURL(/\/reservations$/)
     })
 

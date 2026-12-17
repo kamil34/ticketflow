@@ -22,7 +22,7 @@ test.describe('Seat conflict', () => {
     })
 
     await test.step('loser submits the stale selection and gets a conflict', async () => {
-      await loser.getByRole('button', { name: 'Reserve' }).click()
+      await loser.getByRole('button', { name: 'Reserve', exact: true }).click()
       await expect(loser.getByText(/Someone was faster/)).toBeVisible()
       await expect(loser).toHaveURL(new RegExp(`/events/${event.id}$`))
     })
@@ -31,7 +31,7 @@ test.describe('Seat conflict', () => {
       await expect(seat(loser, 'A5')).toHaveClass(/\bheld\b/)
       await expect(seat(loser, 'A5')).toBeDisabled()
       await expect(loser.getByText('Choose seats')).toBeVisible()
-      await expect(loser.getByRole('button', { name: 'Reserve' })).toBeDisabled()
+      await expect(loser.getByRole('button', { name: 'Reserve', exact: true })).toBeDisabled()
     })
   })
 })
