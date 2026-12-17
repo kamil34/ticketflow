@@ -166,7 +166,7 @@ Open Jaeger at http://localhost:16686, pick service `ticketflow-api` and the `PO
 - Frontend testing: Vitest, Testing Library (React, user-event, jest-dom), jsdom
 - E2E: Playwright
 - DevOps: Docker (multi-stage, non-root images), Docker Compose, Kubernetes (Kustomize), GitHub Actions CI (build, test, lint, push images to GHCR), Azure Container Apps + Bicep, deploy workflow with OIDC
-- Practices: Clean Architecture, DDD (aggregates, domain events), CQRS, Result pattern, RFC 9457 ProblemDetails, health checks (liveness/readiness), central package management, warnings as errors with .NET analyzers
+- Practices: Clean Architecture, DDD (aggregates, domain events), CQRS with hand-written handlers instead of MediatR ([ADR 0003](docs/adr/0003-no-mediatr.md)), Result pattern, RFC 9457 ProblemDetails, health checks (liveness/readiness), central package management, warnings as errors with .NET analyzers
 
 ## Running locally
 
