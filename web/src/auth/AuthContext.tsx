@@ -14,26 +14,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const [user, setUser] = useState<User | null>(null)
   const [ready, setReady] = useState(false)
+  // Who is signed in, for the cross-tab messages. Set together with the state, not in an effect after the render:
+  // a message arriving in between would otherwise be compared with the previous user and reload the tab for nothing.
+  const userId = useRef<string | null>(null)
+  const show = useCallback((next: User | null) => {
+    userId.current = next?.id ?? null
+    setUser(next)
+  }, [])
 
   const apply = useCallback((response: AuthResponse | null) => {
     tokenStore.set(response?.accessToken ?? null)
-    setUser(response?.user ?? null)
-  }, [])
+    show(response?.user ?? null)
+  }, [show])
 
   useEffect(() => {
-    setSessionRefreshedHandler(session => setUser(session.user))
+    setSessionRefreshedHandler(session => show(session.user))
     setUnauthorizedHandler(() => {
       apply(null)
-      navigate('/login', { replace: true, state: { from: window.location.pathname + window.location.search } })
+      navigate('/login', { replace: true, state: { from: window.location.pathname + window.location.search + window.location.hash } })
     })
     return () => {
       setSessionRefreshedHandler(null)
       setUnauthorizedHandler(null)
     }
-  }, [apply, navigate])
-
-  const userId = useRef<string | null>(null)
-  useEffect(() => { userId.current = user?.id ?? null }, [user])
+  }, [apply, navigate, show])
 
   const channel = useRef<ReturnType<typeof openSessionChannel> | null>(null)
   useEffect(() => {
@@ -52,11 +56,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => null) // API unreachable: start logged out
       .then(session => {
         if (cancelled) return
-        if (session) setUser(session.user)
+        if (session) show(session.user)
         setReady(true)
       })
     return () => { cancelled = true }
-  }, [])
+  }, [show])
 
   const signIn = useCallback((session: AuthResponse) => {
     apply(session)
@@ -83,8 +87,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await api.deleteAccount(password)
       signOut()
     },
-    updateUser: setUser,
-  }), [user, signIn, signOut])
+    updateUser: show,
+  }), [user, signIn, signOut, show])
 
   return (
     <AuthContext.Provider value={value}>
