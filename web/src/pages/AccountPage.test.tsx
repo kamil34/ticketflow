@@ -95,18 +95,18 @@ describe('AccountPage', () => {
   it('changes the password and reports how many other devices were logged out', async () => {
     vi.mocked(api.changePassword).mockResolvedValue({ endedSessions: 2 })
     const session = renderPage()
-    await fillPassword(session, 'Stare1234', 'Nowe1234')
+    await fillPassword(session, 'Old12345', 'New12345')
 
     expect(await screen.findByText('Password changed. Signed out of other devices: 2.'))
       .toHaveAttribute('role', 'status')
-    expect(api.changePassword).toHaveBeenCalledExactlyOnceWith('Stare1234', 'Nowe1234')
+    expect(api.changePassword).toHaveBeenCalledExactlyOnceWith('Old12345', 'New12345')
     expect(screen.getByLabelText('Current password')).toHaveValue('')
     expect(session.auth.logout).not.toHaveBeenCalled() // this session stays
   })
 
   it('blocks submit when the new passwords do not match', async () => {
     const session = renderPage()
-    await fillPassword(session, 'Stare1234', 'Nowe1234', 'Nowe12345')
+    await fillPassword(session, 'Old12345', 'New12345', 'New123456')
 
     expect(screen.getByRole('alert')).toHaveTextContent('The passwords don’t match.')
     expect(screen.getByLabelText('Repeat the new password')).toHaveAttribute('aria-invalid', 'true')
@@ -117,7 +117,7 @@ describe('AccountPage', () => {
     const { user } = renderPage()
     expect(screen.getByLabelText('New password')).toHaveAccessibleDescription('At least 8 characters, including a capital letter and a digit.')
 
-    await user.type(screen.getByLabelText('New password'), 'Nowe1234')
+    await user.type(screen.getByLabelText('New password'), 'New12345')
     await user.type(screen.getByLabelText('Repeat the new password'), 'Nowe')
 
     expect(screen.getByLabelText('Repeat the new password')).toHaveAttribute('aria-invalid', 'true')
@@ -128,7 +128,7 @@ describe('AccountPage', () => {
     vi.mocked(api.changePassword).mockRejectedValue(
       new ApiError(400, { status: 400, title: 'Wrong password', code: 'Account.WrongPassword' }))
     const session = renderPage()
-    await fillPassword(session, 'Zle12345', 'Nowe1234')
+    await fillPassword(session, 'Wrong123', 'New12345')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The current password is not correct.')
     expect(screen.getByRole('button', { name: 'Change password' })).toBeEnabled()
@@ -138,7 +138,7 @@ describe('AccountPage', () => {
     vi.mocked(api.changePassword).mockRejectedValue(
       new ApiError(429, { code: 'User.TooManyAttempts', detail: 'Too many.', retryAfterSeconds: 300 }))
     const session = renderPage()
-    await fillPassword(session, 'Zle12345', 'Nowe1234')
+    await fillPassword(session, 'Wrong123', 'New12345')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many wrong passwords for this account. Try again in 5 minutes')
   })
@@ -147,7 +147,7 @@ describe('AccountPage', () => {
     vi.mocked(api.changePassword).mockRejectedValue(
       new ApiError(400, { errors: { NewPassword: ['Password must contain a digit.'] } }))
     const session = renderPage()
-    await fillPassword(session, 'Stare1234', 'Nowehaslo')
+    await fillPassword(session, 'Old12345', 'newpassword')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Password must contain a digit.')
   })
@@ -257,7 +257,7 @@ describe('AccountPage devices', () => {
     const session = renderPage()
     await row('Safari, iPhone')
     vi.mocked(api.sessions).mockResolvedValue([current])
-    await fillPassword(session, 'Stare1234', 'Nowe1234')
+    await fillPassword(session, 'Old12345', 'New12345')
 
     await vi.waitFor(() => expect(screen.queryByText('Safari, iPhone')).not.toBeInTheDocument())
     expect(api.sessions).toHaveBeenCalledTimes(2)
@@ -269,7 +269,7 @@ describe('AccountPage account deletion', () => {
 
   const submit = async ({ user }: Session) => {
     await user.click(screen.getByRole('button', { name: 'Delete account' }))
-    await user.type(screen.getByLabelText('Password, to confirm'), 'Haslo123')
+    await user.type(screen.getByLabelText('Password, to confirm'), 'Password123')
     await user.click(screen.getByRole('button', { name: 'Delete the account for good' }))
   }
 
@@ -280,7 +280,7 @@ describe('AccountPage account deletion', () => {
 
     await submit(session)
 
-    expect(session.auth.deleteAccount).toHaveBeenCalledExactlyOnceWith('Haslo123')
+    expect(session.auth.deleteAccount).toHaveBeenCalledExactlyOnceWith('Password123')
     expect(await screen.findByTestId('location')).toHaveTextContent(/^\/$/)
   })
 

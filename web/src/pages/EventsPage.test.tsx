@@ -11,7 +11,7 @@ vi.mock('../api/client', async importOriginal => ({
 }))
 
 const event = (n: number): EventSummary => ({
-  id: `e${n}`, title: `Koncert ${n}`, venue: 'Hala', startsAt: '2030-06-01T18:00:00Z', totalSeats: 10, availableSeats: 5, minPrice: 50,
+  id: `e${n}`, title: `Concert ${n}`, venue: 'Hall', startsAt: '2030-06-01T18:00:00Z', totalSeats: 10, availableSeats: 5, minPrice: 50,
 })
 
 const pageOf = (page: number, totalPages: number): PagedResult<EventSummary> =>
@@ -24,15 +24,15 @@ describe('EventsPage paging', () => {
 
   it('moves between pages and goes back to page 1 on a new search', async () => {
     const { user } = renderWithProviders(<EventsPage />)
-    expect(await screen.findByText('Koncert 1')).toBeInTheDocument()
+    expect(await screen.findByText('Concert 1')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '← Previous' })).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Next →' }))
-    expect(await screen.findByText('Koncert 2')).toBeInTheDocument()
+    expect(await screen.findByText('Concert 2')).toBeInTheDocument()
     expect(screen.getByText('Page 2 of 3')).toBeInTheDocument()
 
     await user.type(screen.getByLabelText('Search events'), 'rock')
-    expect(await screen.findByText('Koncert 1')).toBeInTheDocument()
+    expect(await screen.findByText('Concert 1')).toBeInTheDocument()
     expect(api.getEvents).toHaveBeenLastCalledWith('rock', 1)
   })
 
@@ -40,7 +40,7 @@ describe('EventsPage paging', () => {
     vi.mocked(api.getEvents).mockResolvedValue(pageOf(1, 1))
     renderWithProviders(<EventsPage />)
 
-    expect(await screen.findByText('Koncert 1')).toBeInTheDocument()
+    expect(await screen.findByText('Concert 1')).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Event pages' })).not.toBeInTheDocument()
   })
 })

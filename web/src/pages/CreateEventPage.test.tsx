@@ -44,7 +44,7 @@ describe('CreateEventPage', () => {
     expect(api.createEvent).not.toHaveBeenCalled()
 
     // Errors update live once shown.
-    await user.type(screen.getByLabelText('Name'), 'Koncert')
+    await user.type(screen.getByLabelText('Name'), 'Concert')
     expect(screen.queryByText('Enter the event name.')).not.toBeInTheDocument()
   })
 
@@ -80,7 +80,7 @@ describe('CreateEventPage', () => {
     vi.mocked(api.createEvent).mockResolvedValue({ id: 'new-event' })
     const { user } = renderPage()
 
-    await user.type(screen.getByLabelText('Name'), '  Jazz nad Odrą ')
+    await user.type(screen.getByLabelText('Name'), '  Jazz by the Oder ')
     await user.type(screen.getByLabelText('Venue'), 'Wrocław, Narodowe Forum Muzyki')
     fireEvent.change(screen.getByLabelText('Date and time'), { target: { value: '2030-05-01T19:30' } })
     await user.clear(screen.getByLabelText('Label of row 2'))
@@ -91,7 +91,7 @@ describe('CreateEventPage', () => {
     await user.click(submitButton())
 
     expect(api.createEvent).toHaveBeenCalledExactlyOnceWith({
-      title: 'Jazz nad Odrą',
+      title: 'Jazz by the Oder',
       venue: 'Wrocław, Narodowe Forum Muzyki',
       startsAt: new Date('2030-05-01T19:30').toISOString(),
       rows: [
@@ -110,8 +110,8 @@ describe('CreateEventPage', () => {
       })
     })
     const { user } = renderPage()
-    await user.type(screen.getByLabelText('Name'), 'Koncert')
-    await user.type(screen.getByLabelText('Venue'), 'Hala')
+    await user.type(screen.getByLabelText('Name'), 'Concert')
+    await user.type(screen.getByLabelText('Venue'), 'Hall')
     fireEvent.change(screen.getByLabelText('Date and time'), { target: { value: '2030-05-01T19:30' } })
 
     await user.click(submitButton())

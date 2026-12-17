@@ -37,7 +37,7 @@ describe('LoginPage', () => {
     vi.mocked(auth.login).mockRejectedValue(
       new ApiError(429, { code: 'User.TooManyAttempts', detail: 'Too many failed attempts.', retryAfterSeconds }))
     await user.type(screen.getByLabelText('E-mail'), 'a@example.com')
-    await user.type(screen.getByLabelText('Password'), 'Haslo123')
+    await user.type(screen.getByLabelText('Password'), 'Password123')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(text)

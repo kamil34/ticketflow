@@ -16,7 +16,7 @@ const money = (value: number) => formatMoney(value).replace(/\s/g, ' ')
 
 const report: EventSales = {
   eventId: 'e1',
-  title: 'Koncert jesienny',
+  title: 'Autumn concert',
   venue: 'Hala Stulecia',
   startsAt: '2030-06-01T18:00:00Z',
   status: 'Scheduled',

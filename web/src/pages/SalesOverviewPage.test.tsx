@@ -15,7 +15,7 @@ vi.mock('../api/client', async importOriginal => ({
 const money = (value: number) => formatMoney(value).replace(/\s/g, ' ')
 
 const item = (overrides: Partial<SalesOverviewItem> = {}): SalesOverviewItem => ({
-  eventId: 'e1', title: 'Koncert jesienny', venue: 'Hala Stulecia', startsAt: '2030-06-01T18:00:00Z', status: 'Scheduled',
+  eventId: 'e1', title: 'Autumn concert', venue: 'Hala Stulecia', startsAt: '2030-06-01T18:00:00Z', status: 'Scheduled',
   totalSeats: 200, soldSeats: 120, revenue: 12345, checkedIn: 0, ...overrides,
 })
 
@@ -32,17 +32,17 @@ describe('SalesOverviewPage', () => {
   it('lists sold seats, revenue and check-ins of every event', async () => {
     vi.mocked(api.adminSales).mockResolvedValue([
       item(),
-      item({ eventId: 'e2', title: 'Jazz nocą', startsAt: '2026-11-01T19:00:00Z', totalSeats: 50, soldSeats: 50, revenue: 5000, checkedIn: 41 }),
+      item({ eventId: 'e2', title: 'Jazz at night', startsAt: '2026-11-01T19:00:00Z', totalSeats: 50, soldSeats: 50, revenue: 5000, checkedIn: 41 }),
     ])
     renderPage()
 
-    const upcoming = await rowOf('Koncert jesienny')
+    const upcoming = await rowOf('Autumn concert')
     expect(stat(upcoming, 'Sold')).toHaveTextContent('120 / 200 60%')
     expect(stat(upcoming, 'Revenue')).toHaveTextContent(money(12345))
     expect(stat(upcoming, 'Admitted')).toHaveTextContent(/^0$/)
     expect(upcoming).toHaveTextContent('Scheduled')
 
-    const past = await rowOf('Jazz nocą')
+    const past = await rowOf('Jazz at night')
     expect(stat(past, 'Sold')).toHaveTextContent('50 / 50 100%')
     expect(stat(past, 'Revenue')).toHaveTextContent(money(5000))
     expect(stat(past, 'Admitted')).toHaveTextContent(/^41$/)
@@ -53,7 +53,7 @@ describe('SalesOverviewPage', () => {
     vi.mocked(api.adminSales).mockResolvedValue([item()])
     const { user } = renderPage()
 
-    const link = await screen.findByRole('link', { name: 'Koncert jesienny' })
+    const link = await screen.findByRole('link', { name: 'Autumn concert' })
     expect(link).toHaveAttribute('href', '/admin/sales/e1')
 
     await user.click(link)
@@ -64,7 +64,7 @@ describe('SalesOverviewPage', () => {
     vi.mocked(api.adminSales).mockResolvedValue([item({ status: 'Cancelled', revenue: 0 })])
     renderPage()
 
-    const row = await rowOf('Koncert jesienny')
+    const row = await rowOf('Autumn concert')
     expect(row).toHaveClass('cancelled')
     expect(within(row).getByText('Cancelled')).toHaveClass('badge', 'danger')
     expect(stat(row, 'Revenue')).toHaveTextContent(`${money(0)} after refunds`)

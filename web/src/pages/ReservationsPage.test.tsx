@@ -12,7 +12,7 @@ vi.mock('../api/client', async importOriginal => ({
 vi.mock('../realtime/useEventsHub', () => ({ useEventsHub: vi.fn() }))
 
 const pending: Reservation = {
-  id: 'r1', eventId: 'e1', eventTitle: 'Koncert', eventStartsAt: '2030-06-01T18:00:00Z', status: 'Pending',
+  id: 'r1', eventId: 'e1', eventTitle: 'Concert', eventStartsAt: '2030-06-01T18:00:00Z', status: 'Pending',
   createdAt: '2030-01-01T10:00:00Z', expiresAt: '2999-01-01T00:00:00Z', confirmedAt: null, ticketsIssued: false,
   totalPrice: 100, items: [{ seatId: 's1', seatLabel: 'A1', price: 100 }], fromWaitlist: false,
 }
@@ -47,7 +47,7 @@ describe('ReservationsPage payment', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Pay (simulated)' }))
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Koncert' })).toHaveFocus()
+    expect(screen.getByRole('heading', { level: 2, name: 'Concert' })).toHaveFocus()
     const live = screen.getAllByRole('status').find(el => el.classList.contains('sr-only') && el.textContent)
     expect(live).toHaveTextContent('Reservation paid.')
     expect(document.title).toBe('My reservations · TicketFlow')
@@ -176,7 +176,7 @@ describe('ReservationsPage ticket transfer', () => {
     ])
     renderWithProviders(<ReservationsPage />, { authUser: customer })
 
-    expect(await screen.findByText(/^Wykorzystany /)).toBeInTheDocument()
+    expect(await screen.findByText(/^Used /)).toBeInTheDocument()
     expect(screen.getByText(/^Passed on /)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Pass on/ })).not.toBeInTheDocument()
   })

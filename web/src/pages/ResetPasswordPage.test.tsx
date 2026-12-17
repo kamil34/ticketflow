@@ -31,13 +31,13 @@ describe('ResetPasswordPage', () => {
   it('still reads the token from links sent before it moved after #', async () => {
     vi.mocked(api.resetPassword).mockResolvedValue(undefined)
     const { user } = renderPage('?token=old456')
-    await fill(user, 'Nowe1234')
-    expect(api.resetPassword).toHaveBeenCalledExactlyOnceWith('old456', 'Nowe1234')
+    await fill(user, 'New12345')
+    expect(api.resetPassword).toHaveBeenCalledExactlyOnceWith('old456', 'New12345')
   })
 
   it('blocks submit when the passwords do not match', async () => {
     const { user } = renderPage()
-    await fill(user, 'Nowe1234', 'Nowe12345')
+    await fill(user, 'New12345', 'New123456')
 
     expect(screen.getByRole('alert')).toHaveTextContent('The passwords don’t match.')
     expect(api.resetPassword).not.toHaveBeenCalled()
@@ -46,10 +46,10 @@ describe('ResetPasswordPage', () => {
   it('changes the password and links to the login page', async () => {
     vi.mocked(api.resetPassword).mockResolvedValue(undefined)
     const { user } = renderPage()
-    await fill(user, 'Nowe1234')
+    await fill(user, 'New12345')
 
     expect(await screen.findByText('Your password was changed.')).toHaveAttribute('role', 'status')
-    expect(api.resetPassword).toHaveBeenCalledExactlyOnceWith('abc123', 'Nowe1234')
+    expect(api.resetPassword).toHaveBeenCalledExactlyOnceWith('abc123', 'New12345')
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
     expect(screen.queryByLabelText('New password')).not.toBeInTheDocument()
   })
@@ -58,7 +58,7 @@ describe('ResetPasswordPage', () => {
     vi.mocked(api.resetPassword).mockRejectedValue(
       new ApiError(400, { status: 400, title: 'Invalid token', code: 'PasswordReset.InvalidToken' }))
     const { user } = renderPage()
-    await fill(user, 'Nowe1234')
+    await fill(user, 'New12345')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The link is invalid or has expired.')
     expect(screen.getByRole('link', { name: 'Send a new link' })).toHaveAttribute('href', '/forgot-password')
@@ -69,7 +69,7 @@ describe('ResetPasswordPage', () => {
     vi.mocked(api.resetPassword).mockRejectedValue(
       new ApiError(400, { errors: { NewPassword: ['Password must contain a digit.'] } }))
     const { user } = renderPage()
-    await fill(user, 'Nowehaslo')
+    await fill(user, 'newpassword')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Password must contain a digit.')
     expect(screen.getByRole('button', { name: 'Change password' })).toBeEnabled()

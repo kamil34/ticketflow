@@ -22,7 +22,7 @@ function Probe() {
     )
     : (
       <>
-        <p>Niezalogowany</p>
+        <p>Signed out</p>
         <button onClick={() => void login('demo', 'pass')}>Sign in</button>
       </>
     )
@@ -57,12 +57,12 @@ describe('AuthProvider', () => {
   it('starts logged out when there is no session or the API is unreachable', async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }))
     const { unmount } = renderProvider()
-    expect(await screen.findByText('Niezalogowany')).toBeInTheDocument()
+    expect(await screen.findByText('Signed out')).toBeInTheDocument()
     unmount()
 
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     renderProvider()
-    expect(await screen.findByText('Niezalogowany')).toBeInTheDocument()
+    expect(await screen.findByText('Signed out')).toBeInTheDocument()
   })
 
   it('logout clears the in-memory token and revokes the session on the server', async () => {
@@ -73,7 +73,7 @@ describe('AuthProvider', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Sign out Demo' }))
 
-    expect(screen.getByText('Niezalogowany')).toBeInTheDocument()
+    expect(screen.getByText('Signed out')).toBeInTheDocument()
     expect(tokenStore.get()).toBeNull()
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/auth/logout')
   })
@@ -100,7 +100,7 @@ describe('AuthProvider', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Sign out everywhere' }))
 
-    expect(await screen.findByText('Niezalogowany')).toBeInTheDocument()
+    expect(await screen.findByText('Signed out')).toBeInTheDocument()
     expect(tokenStore.get()).toBeNull()
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/auth/logout-everywhere')
   })
@@ -135,7 +135,7 @@ describe('AuthProvider', () => {
 
     tab.post({ type: 'signed-out' })
 
-    expect(await screen.findByText('Niezalogowany')).toBeInTheDocument()
+    expect(await screen.findByText('Signed out')).toBeInTheDocument()
     expect(tokenStore.get()).toBeNull()
     expect(fetchMock).toHaveBeenCalledOnce() // the refresh on start
     await new Promise(resolve => setTimeout(resolve, 50)) // an echo would arrive now
@@ -183,7 +183,7 @@ describe('AuthProvider', () => {
 
     await expect(refresh).resolves.toBeNull()
     expect(tokenStore.get()).toBeNull()
-    expect(screen.getByText('Niezalogowany')).toBeInTheDocument()
+    expect(screen.getByText('Signed out')).toBeInTheDocument()
   })
 
   it('logoutEverywhere keeps the session when the server call fails', async () => {

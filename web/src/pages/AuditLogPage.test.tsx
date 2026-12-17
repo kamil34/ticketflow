@@ -12,7 +12,7 @@ vi.mock('../api/client', async importOriginal => ({
 
 const entry = (overrides: Partial<AuditEntry> = {}): AuditEntry => ({
   id: 'a1', occurredAt: '2030-06-01T18:00:00Z', action: 'event.cancelled', actorId: 'u1', actorName: 'Ala Admin',
-  actorEmail: 'ala@example.com', subjectId: 'e1', details: 'Koncert: zalana hala', ipAddress: '10.0.0.1', ...overrides,
+  actorEmail: 'ala@example.com', subjectId: 'e1', details: 'Concert: flooded hall', ipAddress: '10.0.0.1', ...overrides,
 })
 
 const pageOf = (items: AuditEntry[], page = 1, totalPages = 1): PagedResult<AuditEntry> =>
@@ -29,7 +29,7 @@ describe('AuditLogPage', () => {
 
     const row = await screen.findByRole('listitem')
     expect(within(row).getByRole('heading', { name: 'Event cancelled' })).toBeInTheDocument()
-    expect(row).toHaveTextContent('Koncert: zalana hala')
+    expect(row).toHaveTextContent('Concert: flooded hall')
     expect(row).toHaveTextContent('Ala Admin (ala@example.com) · 10.0.0.1')
     expect(within(row).getByRole('link', { name: 'View event' })).toHaveAttribute('href', '/events/e1')
     expect(api.adminAudit).toHaveBeenCalledWith('', 1)

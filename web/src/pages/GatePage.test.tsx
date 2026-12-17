@@ -11,8 +11,8 @@ vi.mock('../api/client', async importOriginal => ({
 
 const event: CheckInEvent = {
   id: 'event-1',
-  title: 'Koncert',
-  venue: 'Hala',
+  title: 'Concert',
+  venue: 'Hall',
   startsAt: '2026-11-09T19:00:00Z',
   checkInOpensAt: '2026-11-09T13:00:00Z',
   checkInClosesAt: '2026-11-10T01:00:00Z',

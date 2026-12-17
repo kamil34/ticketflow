@@ -43,7 +43,7 @@ export default function TicketCard({ ticket, eventTitle, eventStartsAt, venue, r
           <div><dt>Price</dt><dd>{formatMoney(ticket.price)}</dd></div>
           <div><dt>Code</dt><dd><code>{ticket.code}</code></dd></div>
         </dl>
-        {used && <span className="ticket-stamp">Wykorzystany {formatDate(ticket.checkedInAt!)}</span>}
+        {used && <span className="ticket-stamp">Used {formatDate(ticket.checkedInAt!)}</span>}
         {transferred && <span className="ticket-stamp">Passed on {formatDate(ticket.transferredAt!)}</span>}
         {eventCancelled && <span className="ticket-stamp cancelled">Event cancelled</span>}
         {showQr && (

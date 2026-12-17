@@ -16,7 +16,7 @@ public class TicketCalendarTests(ApiFactory factory)
     [Fact]
     public async Task Calendar_ForMyTicket_IsAValidIcsFile()
     {
-        var (eventId, buyer, ticket) = await BuyTicketAsync("Koncert; z, przecinkiem");
+        var (eventId, buyer, ticket) = await BuyTicketAsync("Concert; with, commas");
 
         var response = await buyer.GetAsync($"/api/tickets/{ticket.Id}/calendar.ics", Ct);
         var ics = await response.Content.ReadAsStringAsync(Ct);
@@ -26,7 +26,7 @@ public class TicketCalendarTests(ApiFactory factory)
         Assert.EndsWith(".ics", response.Content.Headers.ContentDisposition!.FileName!.Trim('"'));
         Assert.StartsWith("BEGIN:VCALENDAR\r\n", ics);
         Assert.Contains($"UID:{ticket.Id}@ticketflow\r\n", ics);
-        Assert.Contains(@"SUMMARY:Koncert\; z\, przecinkiem", ics);
+        Assert.Contains(@"SUMMARY:Concert\; with\, commas", ics);
         Assert.Contains("STATUS:CONFIRMED", ics);
         Assert.Contains(ticket.Code, ics.Replace("\r\n ", "", StringComparison.Ordinal));
         Assert.EndsWith("END:VCALENDAR\r\n", ics);

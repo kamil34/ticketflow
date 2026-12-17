@@ -6,7 +6,7 @@ import {
 
 const now = new Date('2030-01-01T12:00:00')
 const row = (key: number, label: string, seatCount = '10', price = '100'): RowDraft => ({ key, row: label, seatCount, price })
-const draft = (rows: RowDraft[]): EventDraft => ({ title: 'Koncert', venue: 'Hala', startsAt: '2030-02-01T19:00', rows })
+const draft = (rows: RowDraft[]): EventDraft => ({ title: 'Concert', venue: 'Hall', startsAt: '2030-02-01T19:00', rows })
 
 describe('eventDraft', () => {
   it('accepts a valid draft', () => {
@@ -37,7 +37,7 @@ describe('eventDraft', () => {
     const rows = [row(0, ' b ', '5', '10,50'), row(1, 'C', 'abc', '20')]
     expect(summarizeLayout(rows)).toEqual({ totalSeats: 5, capacityValue: 52.5 })
     expect(toCreateEventRequest(draft(rows.slice(0, 1)))).toEqual({
-      title: 'Koncert', venue: 'Hala', startsAt: new Date('2030-02-01T19:00').toISOString(),
+      title: 'Concert', venue: 'Hall', startsAt: new Date('2030-02-01T19:00').toISOString(),
       rows: [{ row: 'B', seatCount: 5, price: 10.5 }],
     })
   })

@@ -22,7 +22,7 @@ const seat = (number: number, status: Seat['status'] = 'Available'): Seat =>
 
 const seatMap: EventSeatMap = {
   id: 'e1',
-  title: 'Koncert testowy',
+  title: 'Test concert',
   venue: 'Hala Stulecia',
   startsAt: '2030-06-01T18:00:00Z',
   seats: [...Array.from({ length: 8 }, (_, i) => seat(i + 1)), seat(9, 'Held')],
@@ -36,7 +36,7 @@ const hub = () => vi.mocked(useEventsHub).mock.calls.at(-1)![0]
 
 async function renderEventPage(authUser = customer) {
   const view = renderWithProviders(<EventPage />, { route: '/events/e1', path: '/events/:eventId', authUser })
-  await screen.findByRole('heading', { name: 'Koncert testowy' })
+  await screen.findByRole('heading', { name: 'Test concert' })
   return view
 }
 
@@ -143,10 +143,10 @@ describe('EventPage cancelled event', () => {
   }
 
   it('shows the banner and no selectable seats for a cancelled event', async () => {
-    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), status: 'Cancelled', cancellationReason: 'Choroba artysty' })
+    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), status: 'Cancelled', cancellationReason: 'The artist is ill' })
     await renderEventPage()
 
-    expectCancelledState('Choroba artysty')
+    expectCancelledState('The artist is ill')
     expect(screen.queryByRole('button', { name: 'Cancel event' })).not.toBeInTheDocument()
   })
 
@@ -154,9 +154,9 @@ describe('EventPage cancelled event', () => {
     const { user } = await renderEventPage()
     await user.click(seatButton(1))
 
-    act(() => hub().onEventCancelled?.({ eventId: 'e1', reason: 'Awaria sceny' }))
+    act(() => hub().onEventCancelled?.({ eventId: 'e1', reason: 'Stage failure' }))
 
-    expectCancelledState('Awaria sceny')
+    expectCancelledState('Stage failure')
     expect(seatButton(1)).toHaveAttribute('aria-pressed', 'false')
   })
 
@@ -166,11 +166,11 @@ describe('EventPage cancelled event', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cancel event' }))
     expect(screen.getByRole('button', { name: 'Confirm cancellation' })).toBeDisabled() // a reason is required
-    await user.type(screen.getByLabelText(/Reason for cancelling/), 'Choroba artysty')
+    await user.type(screen.getByLabelText(/Reason for cancelling/), 'The artist is ill')
     await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
 
-    expect(api.cancelEvent).toHaveBeenCalledWith('e1', 'Choroba artysty')
-    expectCancelledState('Choroba artysty')
+    expect(api.cancelEvent).toHaveBeenCalledWith('e1', 'The artist is ill')
+    expectCancelledState('The artist is ill')
   })
 
   it('shows the current state when another admin cancelled first', async () => {
@@ -213,7 +213,7 @@ describe('EventPage editing', () => {
   })
 
   it('does not offer editing on a cancelled event', async () => {
-    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), status: 'Cancelled', cancellationReason: 'Choroba artysty' })
+    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), status: 'Cancelled', cancellationReason: 'The artist is ill' })
     await renderEventPage(admin)
 
     expect(editButton()).not.toBeInTheDocument()
@@ -223,7 +223,7 @@ describe('EventPage editing', () => {
     const { user } = await renderEventPage(admin)
     await user.click(editButton()!)
 
-    expect(screen.getByLabelText('Name')).toHaveValue('Koncert testowy')
+    expect(screen.getByLabelText('Name')).toHaveValue('Test concert')
     expect(screen.getByLabelText('Venue')).toHaveValue('Hala Stulecia')
     expect(screen.getByLabelText('Date and time')).toHaveValue(toDateTimeLocal(seatMap.startsAt))
     expect(screen.getByText('Changing the date or venue e-mails everyone with paid tickets.')).toBeInTheDocument()
@@ -243,18 +243,18 @@ describe('EventPage editing', () => {
     await user.click(editButton()!)
 
     await user.clear(screen.getByLabelText('Name'))
-    await user.type(screen.getByLabelText('Name'), 'Nowy koncert')
+    await user.type(screen.getByLabelText('Name'), 'New concert')
     await user.clear(screen.getByLabelText('Venue'))
     await user.type(screen.getByLabelText('Venue'), 'Spodek')
     await user.clear(screen.getByLabelText('Date and time'))
     await user.type(screen.getByLabelText('Date and time'), '2030-07-02T20:30')
-    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), title: 'Nowy koncert', venue: 'Spodek' })
+    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), title: 'New concert', venue: 'Spodek' })
     await user.click(saveButton())
 
     expect(api.updateEvent).toHaveBeenCalledWith('e1', {
-      title: 'Nowy koncert', venue: 'Spodek', startsAt: new Date('2030-07-02T20:30').toISOString(), version: 7,
+      title: 'New concert', venue: 'Spodek', startsAt: new Date('2030-07-02T20:30').toISOString(), version: 7,
     })
-    expect(await screen.findByRole('heading', { name: 'Nowy koncert' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'New concert' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Name')).not.toBeInTheDocument()
     expect(api.getSeatMap).toHaveBeenCalledTimes(2)
   })
@@ -268,7 +268,7 @@ describe('EventPage editing', () => {
     await user.click(saveButton())
 
     expect(api.updateEvent).toHaveBeenCalledWith('e1', {
-      title: 'Koncert testowy 2', venue: 'Hala Stulecia', startsAt: seatMap.startsAt, version: 7,
+      title: 'Test concert 2', venue: 'Hala Stulecia', startsAt: seatMap.startsAt, version: 7,
     })
   })
 
@@ -277,14 +277,14 @@ describe('EventPage editing', () => {
       new ApiError(409, { code: 'Event.ConcurrentUpdate', detail: 'The event was changed by someone else.' }))
     const { user } = await renderEventPage(admin)
     await user.click(editButton()!)
-    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), title: 'Zmienione przez innego admina' })
+    vi.mocked(api.getSeatMap).mockResolvedValue({ ...structuredClone(seatMap), title: 'Changed by another admin' })
 
     await user.type(screen.getByLabelText('Venue'), ' B')
     await user.click(saveButton())
 
     expect(await screen.findByText(
       'Someone else changed the event meanwhile - check the current details and try again.')).toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Zmienione przez innego admina' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Changed by another admin' })).toBeInTheDocument()
     expect(api.getSeatMap).toHaveBeenCalledTimes(2)
   })
 })
@@ -391,6 +391,6 @@ describe('EventPage accessibility', () => {
   it('sets the page title to the event name', async () => {
     await renderEventPage()
 
-    expect(document.title).toBe('Koncert testowy · TicketFlow')
+    expect(document.title).toBe('Test concert · TicketFlow')
   })
 })

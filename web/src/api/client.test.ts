@@ -43,7 +43,7 @@ describe('api client', () => {
     fetchMock.mockResolvedValue(json({ id: 'e1' }, 201))
 
     const created = await api.createEvent({
-      title: 'Koncert', venue: 'Hala', startsAt: '2030-01-01T18:00:00.000Z', rows: [{ row: 'A', seatCount: 5, price: 50 }],
+      title: 'Concert', venue: 'Hall', startsAt: '2030-01-01T18:00:00.000Z', rows: [{ row: 'A', seatCount: 5, price: 50 }],
     })
 
     const { url, init, headers } = lastRequest()
@@ -52,7 +52,7 @@ describe('api client', () => {
     expect(init.method).toBe('POST')
     expect(headers.get('Authorization')).toBe('Bearer jwt-123')
     expect(headers.get('Content-Type')).toBe('application/json')
-    expect(JSON.parse(init.body as string)).toMatchObject({ title: 'Koncert', rows: [{ row: 'A', seatCount: 5, price: 50 }] })
+    expect(JSON.parse(init.body as string)).toMatchObject({ title: 'Concert', rows: [{ row: 'A', seatCount: 5, price: 50 }] })
   })
 
   it('sends no Authorization header when logged out', async () => {
@@ -127,14 +127,14 @@ describe('api client', () => {
   it('sends account changes with the bearer token, and the cookie + CSRF header where the session is involved', async () => {
     tokenStore.set('jwt-123')
     fetchMock.mockResolvedValueOnce(json({ endedSessions: 2 }))
-    await expect(api.changePassword('Stare1234', 'Nowe1234')).resolves.toEqual({ endedSessions: 2 })
+    await expect(api.changePassword('Old12345', 'New12345')).resolves.toEqual({ endedSessions: 2 })
     let { url, init, headers } = lastRequest()
     expect(url).toBe('/api/auth/change-password')
     expect(init.method).toBe('POST')
     expect(init.credentials).toBe('include')
     expect(headers.get('X-Requested-With')).toBe('XMLHttpRequest')
     expect(headers.get('Authorization')).toBe('Bearer jwt-123')
-    expect(JSON.parse(init.body as string)).toEqual({ currentPassword: 'Stare1234', newPassword: 'Nowe1234' })
+    expect(JSON.parse(init.body as string)).toEqual({ currentPassword: 'Old12345', newPassword: 'New12345' })
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
     await expect(api.logoutEverywhere()).resolves.toBeUndefined()
@@ -176,12 +176,12 @@ describe('api client', () => {
 
   it('confirms a password reset and exposes the InvalidToken code', async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
-    await expect(api.resetPassword('tok', 'Nowe1234')).resolves.toBeUndefined()
+    await expect(api.resetPassword('tok', 'New12345')).resolves.toBeUndefined()
     expect(lastRequest().url).toBe('/api/auth/password-reset/confirm')
-    expect(JSON.parse(lastRequest().init.body as string)).toEqual({ token: 'tok', newPassword: 'Nowe1234' })
+    expect(JSON.parse(lastRequest().init.body as string)).toEqual({ token: 'tok', newPassword: 'New12345' })
 
     fetchMock.mockResolvedValueOnce(json({ status: 400, code: 'PasswordReset.InvalidToken', title: 'Invalid token' }, 400))
-    const error = await api.resetPassword('used', 'Nowe1234').catch((e: unknown) => e)
+    const error = await api.resetPassword('used', 'New12345').catch((e: unknown) => e)
     expect(error).toBeInstanceOf(ApiError)
     expect((error as ApiError).problem.code).toBe('PasswordReset.InvalidToken')
   })
