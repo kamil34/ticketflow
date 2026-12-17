@@ -128,6 +128,28 @@ public class WaitlistTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task ReleaseMissedByTheOfferRun_IsFoundByTheSweep_AndOffered()
+    {
+        var map = await CreateEventAsync(factory, seats: 1);
+        using var holder = await factory.CreateAuthenticatedClientAsync();
+        var reservation = await ReserveAsync(holder, map.Id, map.Seats);
+        using var waiting = await factory.CreateAuthenticatedClientAsync();
+        await JoinAsync(waiting, map.Id, 1);
+        Assert.DoesNotContain(map.Id, await EventsWithMissedOffersAsync());
+
+        // The seat is released, but the offer run never sees the entry (the join raced it): nothing is offered.
+        await ExpireAsync(reservation.Id);
+        await ResolveAsync(reservation.Id);
+        Assert.Equal(WaitlistStatus.Waiting, (await GetMyEntryAsync(waiting, map.Id))!.Status);
+        Assert.Contains(map.Id, await EventsWithMissedOffersAsync());
+
+        // What WaitlistSweepService does for every event it finds.
+        Assert.Equal(1, await MakeOffersAsync(map.Id));
+        Assert.Equal(WaitlistStatus.Offered, (await GetMyEntryAsync(waiting, map.Id))!.Status);
+        Assert.DoesNotContain(map.Id, await EventsWithMissedOffersAsync());
+    }
+
+    [Fact]
     public async Task ConfirmingAnOffer_FulfilsTheEntry_AndResolveIsIdempotent()
     {
         var map = await CreateEventAsync(factory, seats: 1);
@@ -247,6 +269,14 @@ public class WaitlistTests(ApiFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         var result = await scope.ServiceProvider.GetRequiredService<ICommandHandler<ResolveWaitlistOfferCommand, bool>>()
             .Handle(new ResolveWaitlistOfferCommand(reservationId), Ct);
+        return result.Value;
+    }
+
+    private async Task<IReadOnlyList<Guid>> EventsWithMissedOffersAsync()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var result = await scope.ServiceProvider.GetRequiredService<IQueryHandler<GetEventsWithMissedOffersQuery, IReadOnlyList<Guid>>>()
+            .Handle(new GetEventsWithMissedOffersQuery(BatchSize: 10_000), Ct);
         return result.Value;
     }
 

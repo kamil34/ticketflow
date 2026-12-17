@@ -114,8 +114,8 @@ savepoint, so a failed attempt rolls back without aborting the outer transaction
 
 - Released seats are offered in row/number order, so a group of 3 may get seats that aren't together.
 - If someone joins at the exact moment seats are released, and the join commits after the offer run read
-  the queue, those seats stay `Available` on the seat map instead of being offered. A periodic sweep
-  would fix that.
+  the queue, those seats stay `Available` until the worker's sweep (`Jobs:WaitlistSweepInterval`, 1 minute)
+  finds the event and offers them. Until then a normal buyer can still take them.
 - An entry isn't removed if the user buys seats directly later. They can leave the list or decline.
 - Waiting entries of past events aren't cleaned up. They just never get an offer.
 - The cached event list (`GET /api/events`, 30 s HybridCache) can show stale availability for a bit. The

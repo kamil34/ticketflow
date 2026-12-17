@@ -27,6 +27,30 @@ public sealed record ResolveWaitlistOfferCommand(Guid ReservationId);
 /// <summary>Triggered by WaitlistOfferMade: tells the user that seats are held for them.</summary>
 public sealed record SendWaitlistOfferEmailCommand(Guid ReservationId);
 
+/// <summary>
+/// Upcoming events that have Available seats and people waiting at the same time. Normally an offer run follows every
+/// release right away; this finds the ones it missed (someone joined while the run was reading the queue) so the
+/// worker's sweep can run <see cref="MakeWaitlistOffersCommand"/> for them.
+/// </summary>
+public sealed record GetEventsWithMissedOffersQuery(int BatchSize = 100);
+
+internal sealed class GetEventsWithMissedOffersQueryHandler(IAppDbContext db, TimeProvider clock)
+    : IQueryHandler<GetEventsWithMissedOffersQuery, IReadOnlyList<Guid>>
+{
+    public async Task<Result<IReadOnlyList<Guid>>> Handle(GetEventsWithMissedOffersQuery query, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        return await db.Events.AsNoTracking()
+            .Where(e => e.Status == EventStatus.Scheduled && e.StartsAt > now)
+            .Where(e => db.WaitlistEntries.Any(w => w.EventId == e.Id && w.Status == WaitlistStatus.Waiting))
+            .Where(e => db.Seats.Any(s => s.EventId == e.Id && s.Status == SeatStatus.Available))
+            .OrderBy(e => e.StartsAt)
+            .Select(e => e.Id)
+            .Take(query.BatchSize)
+            .ToListAsync(cancellationToken);
+    }
+}
+
 internal sealed class MakeWaitlistOffersCommandHandler(
     IAppDbContext db,
     TimeProvider clock,
