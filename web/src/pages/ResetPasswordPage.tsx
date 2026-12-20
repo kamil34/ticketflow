@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { useLinkToken } from '../useLinkToken'
 import { api, ApiError } from '../api/client'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { useLinkToken } from '../useLinkToken'
 
 const INVALID_TOKEN = 'PasswordReset.InvalidToken'
 

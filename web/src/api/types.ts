@@ -197,7 +197,7 @@ export interface CheckInStats {
   total: number
 }
 
-/** Admin sales overview: one row per upcoming event, then events that started in the last 30 days. */
+/** One audit log entry (admin). */
 export interface AuditEntry {
   id: string
   occurredAt: string
@@ -211,6 +211,7 @@ export interface AuditEntry {
   ipAddress: string | null
 }
 
+/** Admin sales overview: one row per upcoming event, then events that started in the last 30 days. */
 export interface SalesOverviewItem {
   eventId: string
   title: string

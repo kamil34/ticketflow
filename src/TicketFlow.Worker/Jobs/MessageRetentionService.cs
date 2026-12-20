@@ -3,7 +3,7 @@ using TicketFlow.Infrastructure.Outbox;
 
 namespace TicketFlow.Worker.Jobs;
 
-/// <summary>Deletes old relayed outbox rows, old inbox rows and tokens of long ended sessions once per <see cref="RetentionOptions.Interval"/>.</summary>
+/// <summary>Runs <see cref="MessageRetention"/> (old messages, keys, sessions and audit IPs) once per <see cref="RetentionOptions.Interval"/>.</summary>
 internal sealed class MessageRetentionService(
     IServiceScopeFactory scopeFactory,
     IOptions<RetentionOptions> options,

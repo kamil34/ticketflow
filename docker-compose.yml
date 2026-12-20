@@ -5,9 +5,8 @@
 #   Mailpit (SMTP) . http://localhost:8025
 #   Jaeger (traces)  http://localhost:16686
 #
-# Only the web app (8080) is reachable from the local network, e.g. to open it on a phone. Databases, broker,
-# tools and the API itself listen on 127.0.0.1 - their demo passwords must not be exposed to the LAN, and the API
-# trusts X-Forwarded-For, which is only safe when the proxy in front of it is the way in.
+# Everything listens on 127.0.0.1 only: the demo passwords (also shown on the login page) must not be exposed to
+# the LAN, and the API trusts X-Forwarded-For, which is only safe when the proxy in front of it is the way in.
 name: ticketflow
 
 x-dotnet-env: &dotnet-env

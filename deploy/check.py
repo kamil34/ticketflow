@@ -115,7 +115,7 @@ def check_compose():
     check("Jwt__SigningKey" not in services["worker"]["environment"], "compose: the worker gets the JWT key")
     for name, service in services.items():
         for port in service.get("ports", []):
-            check(name == "web" or port.get("host_ip") == "127.0.0.1", f"compose: {name} is open to the network on {port['published']}")
+            check(port.get("host_ip") == "127.0.0.1", f"compose: {name} is open to the network on {port['published']}")
 
 
 check_azure()

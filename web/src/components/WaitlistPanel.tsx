@@ -78,8 +78,8 @@ export default function WaitlistPanel({ eventId, soldOut, loggedIn, refreshKey =
 
       {!loggedIn && (
         <p>
-          All seats are taken. <Link to="/login" state={{ from: `/events/${eventId}` }}>Sign in</Link>,
-          to join the waitlist.
+          All seats are taken. <Link to="/login" state={{ from: `/events/${eventId}` }}>Sign in</Link> to join
+          the waitlist.
         </p>
       )}
 

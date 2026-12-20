@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useLinkToken } from '../useLinkToken'
 import { api, ApiError } from '../api/client'
 import { useAuth } from '../auth/useAuth'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { useLinkToken } from '../useLinkToken'
 
 const INVALID_TOKEN = 'EmailVerification.InvalidToken'
 

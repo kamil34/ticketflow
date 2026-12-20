@@ -53,7 +53,7 @@ public interface IAppDbContext
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 
-/// <summary>Provider-neutral translation of a unique index violation (PostgreSQL 23505), raised by the infrastructure.</summary>
+/// <summary>How <see cref="IAppDbContext.LockActiveUserAsync"/> locks the user's row.</summary>
 public enum UserRowLock
 {
     /// <summary>FOR SHARE: many at once, but not together with <see cref="Exclusive"/>.</summary>
@@ -66,6 +66,7 @@ public enum UserRowLock
     Exclusive,
 }
 
+/// <summary>Provider-neutral translation of a unique index violation (PostgreSQL 23505), raised by the infrastructure.</summary>
 public sealed class UniqueConstraintViolationException(string? constraintName, Exception innerException)
     : Exception($"Unique constraint '{constraintName}' was violated.", innerException)
 {

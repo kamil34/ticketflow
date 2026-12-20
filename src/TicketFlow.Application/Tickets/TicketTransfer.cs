@@ -36,8 +36,8 @@ internal sealed class TransferTicketCommandHandler(IAppDbContext db, ICurrentUse
         }
 
         // Only to accounts with a confirmed address: anyone can register with a friend's e-mail and wait for the ticket.
-        // This does tell a signed-in ticket holder whether an e-mail has an
-        // account - accepted for a feature you use with people you know; the endpoint is rate limited.
+        // This does tell a signed-in ticket holder whether an e-mail has an account - accepted for a feature you use
+        // with people you know; the endpoint is rate limited.
         var email = User.NormalizeEmail(command.RecipientEmail);
         var recipientId = await db.Users
             .Where(u => u.Email == email && (u.EmailVerifiedAt != null || u.Id == currentUser.UserId)) // yourself: a clearer error below

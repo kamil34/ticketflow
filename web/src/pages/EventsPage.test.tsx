@@ -36,6 +36,25 @@ describe('EventsPage paging', () => {
     expect(api.getEvents).toHaveBeenLastCalledWith('rock', 1)
   })
 
+  it('ignores a slow answer for an older search', async () => {
+    let answerOld: (page: PagedResult<EventSummary>) => void = () => {}
+    vi.mocked(api.getEvents).mockImplementation(async (search = '') => search === 'jaz'
+      ? new Promise<PagedResult<EventSummary>>(resolve => { answerOld = resolve })
+      : { items: [{ ...event(1), title: `Result for ${search || 'all'}` }], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 })
+    const { user } = renderWithProviders(<EventsPage />)
+    expect(await screen.findByText('Result for all')).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Search events'), 'jaz')
+    await vi.waitFor(() => expect(api.getEvents).toHaveBeenLastCalledWith('jaz', 1))
+    await user.type(screen.getByLabelText('Search events'), 'z')
+    expect(await screen.findByText('Result for jazz')).toBeInTheDocument()
+
+    answerOld({ items: [{ ...event(1), title: 'Result for jaz' }], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 })
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(screen.getByText('Result for jazz')).toBeInTheDocument()
+    expect(screen.queryByText('Result for jaz')).not.toBeInTheDocument()
+  })
+
   it('hides the pager when everything fits on one page', async () => {
     vi.mocked(api.getEvents).mockResolvedValue(pageOf(1, 1))
     renderWithProviders(<EventsPage />)

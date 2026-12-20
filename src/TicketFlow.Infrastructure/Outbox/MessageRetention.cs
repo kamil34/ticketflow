@@ -29,9 +29,10 @@ public sealed class RetentionOptions
 }
 
 /// <summary>
-/// Keeps outbox_messages, inbox_processed_messages, idempotency_keys and refresh_tokens from growing forever,
-/// and clears IP addresses of audit entries older than <see cref="Domain.Audit.AuditEntry.IpRetention"/>. Outbox rows that were never relayed
-/// (including the ones that gave up after MaxAttempts and need manual action) are never deleted.
+/// Keeps outbox_messages, inbox_processed_messages, idempotency_keys, login_attempts and refresh_tokens from growing
+/// forever, and clears IP addresses of audit entries older than <see cref="Domain.Audit.AuditEntry.IpRetention"/>.
+/// Outbox rows that were never relayed (including the ones that gave up after MaxAttempts and need manual action)
+/// are never deleted.
 /// Safe with several worker replicas: concurrent deletes of the same rows just find less to delete.
 /// </summary>
 public sealed class MessageRetention(TicketFlowDbContext db, TimeProvider clock)

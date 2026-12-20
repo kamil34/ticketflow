@@ -9,8 +9,8 @@ namespace TicketFlow.Infrastructure.Persistence;
 /// <summary>
 /// The account the API and the worker connect with (Database:AppUser:Name / Password). Migrations run as the owner
 /// of the schema, which then gives this account only what the app needs: rows, no DDL, and in the audit log only
-/// reading, adding and clearing old IP addresses. Runs after every migration, so new tables are covered; running it again changes nothing
-/// but the password. Without a configured name it does nothing.
+/// reading, adding and clearing old IP addresses. Runs after every migration, so new tables are covered; running it
+/// again changes nothing but the password. Without a configured name it does nothing.
 /// </summary>
 public sealed class DatabaseAppUser(IConfiguration configuration, ILogger<DatabaseAppUser> logger)
 {

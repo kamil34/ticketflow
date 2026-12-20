@@ -14,13 +14,18 @@ export default function EventsPage() {
   useDocumentTitle('Events')
 
   useEffect(() => {
-    // Debounce typing so we do not fire a request per keystroke.
+    // Debounce typing so we do not fire a request per keystroke. A slow answer for an older search must not
+    // replace the newer one, so answers arriving after the next search started are dropped.
+    let stale = false
     const handle = setTimeout(() => {
       api.getEvents(search, page)
-        .then(r => { setResult(r); setError(null) })
-        .catch((e: Error) => setError(e.message))
+        .then(r => { if (!stale) { setResult(r); setError(null) } })
+        .catch((e: Error) => { if (!stale) setError(e.message) })
     }, 250)
-    return () => clearTimeout(handle)
+    return () => {
+      stale = true
+      clearTimeout(handle)
+    }
   }, [search, page])
 
   const changeSearch = (value: string) => {
