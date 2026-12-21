@@ -31,7 +31,7 @@
     <PackageVersion Include="Serilog.Extensions.Hosting" Version="10.0.0" />
     <PackageVersion Include="Serilog.Settings.Configuration" Version="10.0.1" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
-    <PackageVersion Include="StackExchange.Redis" Version="2.13.23" />
+    <PackageVersion Include="StackExchange.Redis" Version="2.13.26" />
     <PackageVersion Include="Stripe.net" Version="53.2.1" />
   </ItemGroup>
   <ItemGroup Label="Testing">
